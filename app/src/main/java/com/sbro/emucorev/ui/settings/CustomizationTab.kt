@@ -312,6 +312,10 @@ fun CustomizationTab(
             onSelected = viewModel::updateGameMenuLayoutStyle
         )
 
+        if (touchSettingsShown()) SectionCard(title = stringResource(R.string.game_menu_edge_handle), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+            GameMenuEdgeHandleSettingsContent()
+        }
+
         SectionCard(
             title = stringResource(R.string.customization_text_and_fonts),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)

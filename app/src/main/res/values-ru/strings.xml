@@ -265,6 +265,9 @@
     <string name="settings_gpu_driver_none_installed">Пользовательские драйверы GPU пока не установлены.</string>
     <string name="settings_gpu_driver_install_failed">Не удалось установить драйвер GPU.</string>
     <string name="gpu_driver_start_failed_toast">Драйвер GPU %1$s дважды подряд не запустился. На этот раз используется системный драйвер.</string>
+    <string name="picture_restarted_toast">Экран оставался чёрным, поэтому игра запущена заново.</string>
+    <string name="picture_system_driver_toast">С драйвером GPU %1$s экран оставался чёрным, поэтому эта игра работает на системном драйвере.</string>
+    <string name="picture_standard_settings_toast">Экран оставался чёрным, поэтому эта игра работает на системном драйвере и со стандартными настройками изображения. Измените её настройки, чтобы снова попробовать свои.</string>
     <string name="settings_gpu_driver_install_success">Установлен драйвер GPU: %1$s</string>
     <string name="settings_gpu_driver_status_system">Выбран системный драйвер Vulkan</string>
     <string name="settings_gpu_driver_status_system_desc">Для следующего запуска выбран системный драйвер Vulkan.</string>
@@ -2223,8 +2226,13 @@
     <string name="controls_hotkeys">Горячие клавиши геймпада</string>
     <string name="controls_hotkeys_help">Полезно, когда на контроллере нет свободных кнопок. Когда срабатывает горячая клавиша, игра не получает эту комбинацию, поэтому Select отдельно в играх работает как раньше.</string>
     <string name="controls_hotkeys_configure">Настроить горячие клавиши</string>
-    <string name="controls_hotkeys_configure_desc">Выберите кнопку в паре с Select для каждого действия</string>
-    <string name="controls_hotkeys_dialog_desc">Зажмите Select, затем нажмите вторую кнопку.</string>
+    <string name="controls_hotkeys_configure_desc">Для каждого действия: одна любая кнопка или Select с кнопкой</string>
+    <string name="controls_hotkeys_dialog_desc">Нажмите на действие и выберите одну кнопку или Select со второй кнопкой: зажмите Select, затем нажмите её.</string>
+    <string name="controls_hotkeys_one_button">Одна кнопка…</string>
+    <string name="controls_hotkeys_one_button_prompt">Нажмите на геймпаде кнопку для этого действия. Игра её больше не получит.</string>
+    <string name="controls_hotkeys_rear_touch">Задний сенсор вкл/выкл</string>
+    <string name="rear_touch_on_toast">Задний сенсор включён</string>
+    <string name="rear_touch_off_toast">Задний сенсор выключен</string>
     <string name="controls_floating_left_stick">Плавающий левый стик</string>
     <string name="controls_floating_right_stick">Плавающий правый стик</string>
     <string name="controls_floating_stick_desc">Стик появляется там, куда ложится палец в его зоне.</string>
@@ -2333,7 +2341,7 @@
     <string name="controls_editor_layout_applied">Макет применён</string>
     <string name="controls_editor_layout_delete">Удалить</string>
     <string name="controls_editor_layout_delete_confirm">Нажмите «Удалить» ещё раз, чтобы убрать макет</string>
-    <string name="controls_hotkeys_desc_v">Зажмите Select и нажмите кнопку, чтобы сохранить, загрузить, поставить паузу, открыть гайд или меню</string>
+    <string name="controls_hotkeys_desc_v">Сохранение, загрузка, пауза, меню, гайд и задний сенсор на любой кнопке геймпада или на Select с кнопкой</string>
     <string name="controls_remap_help_v">Переназначение меняет то, что игра получает от сенсорного оверлея и геймпадов. Его можно задать для всех игр или для одной игры в менеджере игры.</string>
     <string name="game_menu_handle_gestures_help_v">Быстрые действия — маленькая панель у ручки: быстрое сохранение, загрузка, снимок экрана и меню, без паузы игры. Выберите, какой жест открывает её, а какой — полное игровое меню. В режиме «Только быстрые действия» меню открывается кнопкой в панели. Снимки сохраняются в Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Важно, когда подключено несколько контроллеров, например в режиме PS TV: Bluetooth- или USB-контроллер становится игроком 1 раньше встроенного управления портативного устройства, которое переходит к игроку 2. Выключите, чтобы встроенное управление оставалось игроком 1.</string>

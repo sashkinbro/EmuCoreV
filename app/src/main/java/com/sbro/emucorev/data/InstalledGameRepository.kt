@@ -37,6 +37,19 @@ class InstalledGameRepository {
             .sortedBy { it.title.lowercase() }
     }
 
+    /**
+     * Changes when a game was put into the folder of games, taken out of it or replaced, also by a file manager or over a cable
+     * while the app was open.
+     */
+    fun stateOfFolder(context: Context): Int =
+        if (EmulatorStorage.isStorageUnavailable(context)) -1 else stateOfFolder(EmulatorStorage.ux0AppRoot(context))
+
+    internal fun stateOfFolder(root: File): Int = root.listFiles(File::isDirectory).orEmpty()
+        .filterNot { InstallLeftovers.isLeftover(it.name) }
+        .map { it.name to File(it, "sce_sys/param.sfo").lastModified() }
+        .sortedBy { it.first }
+        .hashCode()
+
     fun findByTitleId(context: Context, titleId: String): InstalledVitaGame? {
         val safeId = titleId.trim().takeIf(::isSafePathSegment) ?: return null
         val directory = File(EmulatorStorage.ux0AppRoot(context), safeId)

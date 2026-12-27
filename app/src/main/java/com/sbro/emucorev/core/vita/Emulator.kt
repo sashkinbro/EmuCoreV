@@ -75,6 +75,8 @@ import com.sbro.emucorev.core.VitaCoreConfigRepository
 import com.sbro.emucorev.core.VitaGameSettingsRepository
 import com.sbro.emucorev.core.TrophySoundPlayer
 import com.sbro.emucorev.core.AUTOMATIC_STATE_LOAD_EXTRA
+import com.sbro.emucorev.core.PictureRescue
+import com.sbro.emucorev.core.PictureWatch
 import com.sbro.emucorev.core.SKIP_AUTOMATIC_STATE_LOAD_EXTRA
 import com.sbro.emucorev.core.autoLoadFallbackArguments
 import com.sbro.emucorev.core.SaveStateBridge
@@ -471,7 +473,11 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
                 return true
             }
             when (val prepared = GameLaunchPreparation.prepare(this, gameId)) {
-                is GameLaunchPreparation.Outcome.Ready -> watchDriverStart(prepared)
+                is GameLaunchPreparation.Outcome.Ready -> {
+                    pictureLaunch = prepared.picture
+                    HostBridge.standardPicture(prepared.picture.level == PictureRescue.STANDARD)
+                    watchDriverStart(prepared)
+                }
                 GameLaunchPreparation.Outcome.MissingFirmware -> {
                     AppAnalytics.logEmulationStartFailed("game", "bios_missing")
                     return abortLaunch(R.string.game_launch_requires_firmware)
@@ -690,6 +696,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         InterfaceScale.refresh(this, windowConfiguration)
         inputGateWatchdog.setPaused(false)
         if (rebirthRequested || isFinishing) return
+        startPictureWatch()
         if (isNativeShellSession && shellLaunchPending.getAndSet(false)) {
             exitScope.launch { withContext(Dispatchers.IO) {
                 notifyNativeLibraryGameStopped()
@@ -724,6 +731,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
 
     override fun onPause() {
         inputGateWatchdog.setPaused(true)
+        pictureWatchJob?.cancel()
         shellCatalogCheckJob?.cancel()
         rearTouchInput.setActive(false)
         setPeripheralsSuspended(true)
@@ -1426,6 +1434,62 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
                 Toast.makeText(this, getString(R.string.gpu_driver_start_failed_toast, it), Toast.LENGTH_LONG).show()
             }
             if (prepared.driver.isNotBlank()) window.decorView.postDelayed(::driverStartSurvived, DriverStartGuard.SURVIVED_AFTER_MS)
+            pictureRescueText(prepared.picture)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+            requestRetroArchShaderReapply(currentGameIdOrIntent())
+        }
+    }
+
+    private fun pictureRescueText(picture: GameLaunchPreparation.Picture): String? = when {
+        picture.level == PictureRescue.STANDARD -> getString(R.string.picture_standard_settings_toast)
+        picture.level != PictureRescue.CLEAN -> null
+        picture.chosenDriver.isNotBlank() -> getString(R.string.picture_system_driver_toast, picture.chosenDriver)
+        picture.first -> getString(R.string.picture_restarted_toast)
+        else -> null
+    }
+
+    @Volatile private var pictureLaunch = GameLaunchPreparation.Picture()
+    private var pictureWatch: PictureWatch? = null
+    private var pictureWatchJob: Job? = null
+    private var pictureSeen = false
+
+    /**
+     * Looks at the screen once a second until the game has shown its first picture. After a return to the game it looks again,
+     * at the new surface, and then only replaces that: a game that has shown a picture is never started again.
+     */
+    private fun startPictureWatch() {
+        if (isFirmwareSession || LabSession.active || pictureWatchJob?.isActive == true) return
+        val title = currentGameIdOrIntent().trim().ifBlank { return }
+        pictureWatchJob = exitScope.launch {
+            val rescue = PictureRescue(this@Emulator)
+            while (true) {
+                delay(PICTURE_LOOK_MS)
+                if (exitRequested || rebirthRequested || isFinishing) return@launch
+                if (menuPaused || launchStateLoading.active) continue
+                val launched = pictureLaunch
+                val watch = pictureWatch ?: PictureWatch(rescue.learnedMs(title), mayRestart = !pictureSeen && launched.level != PictureRescue.GAVE_UP &&
+                    launched.settings.isNotEmpty()).also { pictureWatch = it }
+                if (!watch.drew(HostBridge.gamePictures())) continue
+                when (watch.look(surfaceView.showsBlack(), PICTURE_LOOK_MS)) {
+                    PictureWatch.Action.NOTHING -> Unit
+                    PictureWatch.Action.NEW_SURFACE -> {
+                        Log.w(TAG, "The game draws and the screen has been black for ${watch.blackMs} ms: new surface")
+                        HostBridge.replaceSurface()
+                    }
+                    PictureWatch.Action.SEEN -> {
+                        if (!pictureSeen) rescue.seen(title, launched.level, watch.blackMs, launched.chosenDriver.isNotBlank())
+                        pictureSeen = true
+                        pictureWatch = null
+                        return@launch
+                    }
+                    PictureWatch.Action.RESTART -> {
+                        Log.e(TAG, "The game draws and the screen stayed black for ${watch.blackMs} ms (step ${launched.level}): starting it again")
+                        rescue.next(title, launched.settings, launched.level, watch.blackMs)
+                        val again = Intent(intent).apply { action = "LAUNCH_${title}_${System.currentTimeMillis()}" }
+                        triggerRebirthAfterNativeShutdown(again, allowAutoSave = false)
+                        return@launch
+                    }
+                }
+            }
         }
     }
 
@@ -1555,6 +1619,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
                 else -> true
             }
         }
+        if (HostGamepads.onHotkey(event, menuOpen = overlayMenuKeyHandler != null)) return true
         if (overlayMenuKeyHandler?.invoke(event) == true) return true
         if (rearTouchInput.key(event)) return true
         if (event.keyCode != KeyEvent.KEYCODE_BACK && HostGamepads.onKey(event)) return true
@@ -1842,6 +1907,10 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
             if (rebirthRequested || isFinishing || isDestroyed) return@runOnUiThread
             val normalizedTitleId = titleId.trim()
             if (normalizedTitleId.isBlank()) return@runOnUiThread
+            if (pictureLaunch.level == PictureRescue.STANDARD) {
+                stopRetroArchShaderSession()
+                return@runOnUiThread
+            }
             retroArchShaderApplyJob?.cancel()
             val generation = ++retroArchShaderApplyGeneration
             val controller = retroArchShaderSession ?: RetroArchShaderSessionController(applicationContext)
@@ -2046,6 +2115,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
 
     private companion object {
         const val TAG = "EmuCoreVEmulator"
+        private const val PICTURE_LOOK_MS = 1_000L
         const val ACTION_EXTERNAL_LAUNCH = "com.sbro.emucorev.action.LAUNCH"
         const val APP_RESTART_PARAMETERS = "AppStartParameters"
         const val EXTRA_TITLE_ID = "titleId"

@@ -78,6 +78,7 @@ struct Queue {
  SamplerCacheInfo* get_lru(){return &items[next++%8];}void set_as_mru(SamplerCacheInfo*){}
 };
 struct TextureCache {
+ uint64_t changes=0;
  Queue sampler_queue;std::map<uint32_t,SamplerCacheInfo*> sampler_lookup;int last_bound_sampler_index=0;
  virtual void configure_sampler(size_t,const SceGxmTexture&,bool)=0;
  int cache_and_bind_sampler(const SceGxmTexture&,bool=false);

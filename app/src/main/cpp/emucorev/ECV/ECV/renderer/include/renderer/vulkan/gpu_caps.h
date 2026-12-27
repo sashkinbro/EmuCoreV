@@ -414,6 +414,7 @@ struct ForcedPaths {
     bool double_buffer = false; // act as a driver whose zero-copy mapping self-test failed (guest RAM mirrored in a double buffer)
     bool zero_copy = false; // use the zero-copy native buffer where its self-test passed (A/B with zero_copy_mapping_default off)
     bool no_mapping = false; // act as a driver without memory mapping (guest buffers copied per draw)
+    bool no_secondary = false; // act as a driver that does not execute secondary command buffers (VKState::secondary_passes)
     bool sync_compile = false; // lab tier bisect: async pipeline compilation off (no draw is skipped while its pipeline compiles; renderer.cpp)
     bool memory_constants = false; // the constants of a draw are read from guest memory by the shader, not from the info block (draw_constants.h)
     bool acc_interlock = false, acc_sync = false; // A/B of the high accuracy mechanisms: act as high accuracy off for that one (acc-all: both)
@@ -620,6 +621,7 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else if (name == "no-mapping") f.no_mapping = true;
     else if (name == "zero-copy") f.zero_copy = true;
     else if (name == "sync-compile") f.sync_compile = true;
+    else if (name == "no-secondary") f.no_secondary = true;
     else if (name == "memory-constants") f.memory_constants = true;
     else if (name == "acc-interlock") f.acc_interlock = true;
     else if (name == "acc-sync") f.acc_sync = true;
@@ -627,6 +629,6 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else return false;
     return true;
 }
-inline constexpr std::array<std::string_view, 17> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy", "sync-compile", "acc-interlock", "acc-sync", "acc-all" };
+inline constexpr std::array<std::string_view, 18> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy", "sync-compile", "no-secondary", "acc-interlock", "acc-sync", "acc-all" };
 
 } // namespace renderer::vulkan

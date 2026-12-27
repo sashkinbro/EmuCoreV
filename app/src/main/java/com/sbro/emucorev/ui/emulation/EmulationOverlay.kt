@@ -1013,6 +1013,7 @@ fun EmulationOverlayHost(
         val menuCallbacks = EmulationMenuCallbacks(
             onCloseMenu = { menuOpen = false },
             onRearTouchSettings = { showRearTouchSettings = true },
+            onEdgeHandleChange = controlPreferences::setGameMenuEdgeHandle,
             onOpenGuide = guide::open,
             onPauseToggle = {
                 if (effectivePaused) {
@@ -1197,7 +1198,7 @@ fun EmulationOverlayHost(
             onQuickLoadState = { if (!saveStateBusy) requestQuickLoad() }
         )
 
-        // Gamepad hotkeys (Select + button, Settings → Controls) run the same actions as the menu.
+        // Gamepad hotkeys (Settings → Controls) run the same actions as the menu.
         val currentPauseToggle by rememberUpdatedState(menuCallbacks.onPauseToggle)
         LaunchedEffect(activity) {
             HostGamepads.Hotkeys.actions.collect { action ->
@@ -1209,6 +1210,10 @@ fun EmulationOverlayHost(
                     ControlPreferences.HOTKEY_QUICK_LOAD -> if (!menuOpen && !controlsEditMode) requestQuickLoad()
                     ControlPreferences.HOTKEY_PAUSE -> currentPauseToggle()
                     ControlPreferences.HOTKEY_OPEN_GUIDE -> if (!controlsEditMode) guide.open()
+                    ControlPreferences.HOTKEY_REAR_TOUCH -> if (!menuOpen && !controlsEditMode) {
+                        setTouchModePersisted(if (touchMode == 0) 1 else 0)
+                        Toast.makeText(activity, if (touchMode == 0) R.string.rear_touch_off_toast else R.string.rear_touch_on_toast, Toast.LENGTH_SHORT).show()
+                    }
                     ControlPreferences.HOTKEY_OPEN_MENU -> if (!controlsEditMode) {
                         menuOpen = !menuOpen
                         menuButtonVisible = true

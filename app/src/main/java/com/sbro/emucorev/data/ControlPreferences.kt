@@ -6,6 +6,7 @@ package com.sbro.emucorev.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.sbro.emucorev.core.GamepadBindingRules
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -72,7 +73,7 @@ class ControlPreferences(context: Context) {
         }
     }
 
-    // Gamepad hotkeys (Select + button).
+    // Gamepad hotkeys (Select + button, or one button).
     val gamepadHotkeysEnabledValue: Boolean get() = prefs.getBoolean(KEY_GAMEPAD_HOTKEYS_ENABLED, false)
     val gamepadHotkeysEnabled: Flow<Boolean> get() = observe(setOf(KEY_GAMEPAD_HOTKEYS_ENABLED)) { gamepadHotkeysEnabledValue }
     fun setGamepadHotkeysEnabled(enabled: Boolean) = prefs.edit { putBoolean(KEY_GAMEPAD_HOTKEYS_ENABLED, enabled) }
@@ -88,7 +89,7 @@ class ControlPreferences(context: Context) {
         if (key == null) {
             current.remove(action)
         } else {
-            // One partner button per action: taking it from another action leaves that one unset.
+            // One button per action: taking it from another action leaves that one unset.
             current.entries.removeAll { it.value == key && it.key != action }
             current[action] = key
         }
@@ -273,24 +274,37 @@ class ControlPreferences(context: Context) {
         const val HOTKEY_PAUSE = "pause"
         const val HOTKEY_OPEN_MENU = "open_menu"
         const val HOTKEY_OPEN_GUIDE = "open_guide"
-        val HOTKEY_ACTIONS = listOf(HOTKEY_QUICK_SAVE, HOTKEY_QUICK_LOAD, HOTKEY_PAUSE, HOTKEY_OPEN_MENU, HOTKEY_OPEN_GUIDE)
+        /** Touches on the screen go to the rear panel, or back to the front one. */
+        const val HOTKEY_REAR_TOUCH = "rear_touch"
+        val HOTKEY_ACTIONS = listOf(HOTKEY_QUICK_SAVE, HOTKEY_QUICK_LOAD, HOTKEY_PAUSE, HOTKEY_OPEN_MENU, HOTKEY_OPEN_GUIDE, HOTKEY_REAR_TOUCH)
         val DEFAULT_HOTKEYS: Map<String, Int> = mapOf(
             HOTKEY_QUICK_SAVE to PadKeys.R1,
             HOTKEY_QUICK_LOAD to PadKeys.L1,
             HOTKEY_PAUSE to PadKeys.SQUARE,
             HOTKEY_OPEN_MENU to PadKeys.START,
-            HOTKEY_OPEN_GUIDE to PadKeys.TRIANGLE
+            HOTKEY_OPEN_GUIDE to PadKeys.TRIANGLE,
+            HOTKEY_REAR_TOUCH to PadKeys.DOWN
         )
 
         /** Buttons a hotkey can pair with Select: digital buttons the core gets as button bits. */
         val HOTKEY_PARTNERS: List<Int> = PadKeys.BUTTONS.filter { it in PadKeys.DIGITAL && it != PadKeys.SELECT }
+
+        /** A hotkey on one button is stored as this plus the code of the button (GamepadBindingRules), which can be negative. */
+        private const val HOTKEY_BUTTON_BASE = 0x100000
+
+        /** The value of a hotkey that is one button; null when a hotkey cannot be put on it (a stick). */
+        fun hotkeyButton(code: Int): Int? =
+            if (GamepadBindingRules.isBindingCode(code) && !GamepadBindingRules.isStickCode(code)) HOTKEY_BUTTON_BASE + code else null
+
+        /** The button of a hotkey that is one button; null for a pair with Select. */
+        fun hotkeyButtonCode(value: Int): Int? = (value - HOTKEY_BUTTON_BASE).takeIf { value > HOTKEY_BUTTON_BASE / 2 && hotkeyButton(it) != null }
 
         internal fun decodeHotkeys(raw: String?): Map<String, Int> {
             if (raw == null) return DEFAULT_HOTKEYS
             return raw.split(',').mapNotNull { token ->
                 val action = token.substringBefore(':', "").trim()
                 val key = token.substringAfter(':', "").trim().toIntOrNull()
-                if (action in HOTKEY_ACTIONS && key != null && key in HOTKEY_PARTNERS) action to key else null
+                if (action in HOTKEY_ACTIONS && key != null && (key in HOTKEY_PARTNERS || hotkeyButtonCode(key) != null)) action to key else null
             }.toMap()
         }
 

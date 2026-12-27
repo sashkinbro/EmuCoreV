@@ -165,6 +165,7 @@ struct YuvEntryData {};
 struct RetiredImage {vk::Image image;vk::ImageView view;vk::Sampler sampler;vma::Allocation allocation=0;};
 struct TextureCacheEntry {SharedImages<TextureImage>::Node* shared=nullptr;std::unique_ptr<YuvEntryData> yuv;TextureImage& image()const{return shared->image;}};
 struct VKTextureCache {
+ uint64_t changes=0;
  VKState& state;TextureStagingBuffer staging_buffers[NB_TEXTURE_STAGING_BUFFERS];
  uint32_t staging_idx=0;uint64_t last_waited_scene=0,current_scene_timestamp=1;
  texmem::RetireQueue<RetiredImage> retired_images;SharedImages<TextureImage> images;

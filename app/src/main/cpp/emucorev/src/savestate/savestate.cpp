@@ -1879,7 +1879,9 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
     auto local = std::make_shared<Local>();
     emuenv.renderer->restore_presentation.set_gate([&emuenv, &vulkan, local, progress](uint64_t fresh) -> bool {
         auto &warm = emuenv.load_warmup;
-        warm.presents.fetch_add(1, std::memory_order_relaxed);
+        // Pictures of the game, not the same one shown again behind an open system dialog: that is a game that stands still
+        if (fresh > local->last_fresh)
+            warm.presents.fetch_add(1, std::memory_order_relaxed);
         if (emuenv.kernel.is_threads_paused()) {
             // The restored picture is shown while the guest is still held: it is no evidence of anything
             local->settle.reset();

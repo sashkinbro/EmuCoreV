@@ -17,6 +17,8 @@
 
 #include <hostio/hostio.h>
 
+#include <algorithm>
+
 #ifdef __ANDROID__
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -68,12 +70,27 @@ bool window_present() {
     return live_surfaces > 0;
 }
 
+// The shell reports the size after the surface; a report that got lost must not leave the picture without a window to go to.
+static int size_of([[maybe_unused]] const std::atomic<int> &reported, [[maybe_unused]] const bool wide) {
+    const int known = reported.load(std::memory_order_acquire);
+#ifdef __ANDROID__
+    if (known <= 0) {
+        const std::lock_guard lock(window_mutex);
+        if (window && live_surfaces > 0) {
+            auto *native = static_cast<ANativeWindow *>(window.get());
+            return std::max(wide ? ANativeWindow_getWidth(native) : ANativeWindow_getHeight(native), 0);
+        }
+    }
+#endif
+    return known;
+}
+
 int window_width() {
-    return width.load(std::memory_order_acquire);
+    return size_of(width, true);
 }
 
 int window_height() {
-    return height.load(std::memory_order_acquire);
+    return size_of(height, false);
 }
 
 std::shared_ptr<void> window_acquire() {

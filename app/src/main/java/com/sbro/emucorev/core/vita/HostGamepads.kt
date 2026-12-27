@@ -10,6 +10,8 @@ import android.os.Vibrator
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.sbro.emucorev.core.input.DirectHotkeys
+import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.core.GamepadBindingRules
 import com.sbro.emucorev.core.GamepadBindings
 import com.sbro.emucorev.core.InputRemapper
@@ -59,6 +61,7 @@ object HostGamepads {
         val outputAxes = IntArray(6)
         var lastRawButtons = 0
         val hotkeyHeld = mutableSetOf<Int>()
+        val directHotkeys = DirectHotkeys()
     }
 
     private val lock = Any()
@@ -205,6 +208,32 @@ object HostGamepads {
         }
     }
 
+    /**
+     * A key with a hotkey of its own (no Select): the game and the menus do not get it. [menuOpen]: only the menu's own hotkey
+     * works then, every other button goes on moving around in the menu.
+     */
+    fun onHotkey(event: KeyEvent, menuOpen: Boolean): Boolean {
+        val actions = Hotkeys.current.actionsByButton
+        if (actions.isEmpty() || event.keyCode == KeyEvent.KEYCODE_BACK) return false
+        synchronized(lock) {
+            val source = event.device ?: return false
+            val pad = pads[source.id] ?: siblingController(source, pads.keys)?.let(pads::get) ?: return false
+            val key = GamepadBindingRules.physicalKey(event)
+            val action = actions[key] ?: return false
+            if (menuOpen && action != ControlPreferences.HOTKEY_OPEN_MENU) return false
+            if (pad.directHotkeys.keyOfPair(key, event.action == KeyEvent.ACTION_DOWN, hasPair(pad, key))) return false
+            if (event.repeatCount == 0 && pad.directHotkeys.key(key, event.action == KeyEvent.ACTION_DOWN)) Hotkeys.fire(action)
+            return true
+        }
+    }
+
+    /** Select is held and Select with the button of [code] is a hotkey. */
+    private fun hasPair(pad: Pad, code: Int, bindings: Map<String, Int> = RuntimeSettings.bindings(pad.deviceId)): Boolean {
+        if (pad.lastRawButtons and (1 shl BUTTON_BACK) == 0) return false
+        val target = GamepadBindingRules.targetForKey(code, bindings, RuntimeSettings.buttonProfile()) ?: return false
+        return buttonOf(target) in Hotkeys.current.actionsByPartner
+    }
+
     /** A key of a gamepad. Returns true when the key is a pad button (it is then not a keyboard key). */
     fun onKey(event: KeyEvent): Boolean {
         synchronized(lock) {
@@ -250,6 +279,12 @@ object HostGamepads {
                     pad.axisButtonsDown.add(code)
                     pad.motion[code] = 1f
                 } else pad.axisButtonsDown.remove(code)
+            }
+            for ((code, action) in Hotkeys.current.actionsByButton) {
+                val value = GamepadBindingRules.buttonAxis(code)?.let(event::getAxisValue) ?: pad.motion[code] ?: 0f
+                if (pad.directHotkeys.axisOfPair(code, value, hasPair(pad, code, bindings))) continue
+                pad.motion.remove(code)
+                if (pad.directHotkeys.axis(code, value)) Hotkeys.fire(action)
             }
             sendPadState(pad, bindings)
             return true
@@ -345,9 +380,13 @@ object HostGamepads {
         return out
     }
 
-    /** Select + button combinations, updated from Settings by the game screen. */
+    /** Select + button combinations and single buttons, updated from Settings by the game screen. */
     object Hotkeys {
-        data class Config(val enabled: Boolean = false, val actionsByPartner: Map<Int, String> = emptyMap())
+        data class Config(
+            val enabled: Boolean = false,
+            val actionsByPartner: Map<Int, String> = emptyMap(),
+            val actionsByButton: Map<Int, String> = emptyMap()
+        )
 
         @Volatile
         var current = Config()
@@ -359,7 +398,12 @@ object HostGamepads {
         val actions: kotlinx.coroutines.flow.SharedFlow<String> = mutableActions
 
         fun configure(enabled: Boolean, hotkeys: Map<String, Int>) {
-            current = Config(enabled, hotkeys.entries.associate { it.value to it.key })
+            val (single, pairs) = hotkeys.entries.partition { ControlPreferences.hotkeyButtonCode(it.value) != null }
+            current = if (!enabled) Config() else Config(
+                enabled = true,
+                actionsByPartner = pairs.associate { it.value to it.key },
+                actionsByButton = single.associate { ControlPreferences.hotkeyButtonCode(it.value)!! to it.key }
+            )
         }
 
         internal fun fire(action: String) {

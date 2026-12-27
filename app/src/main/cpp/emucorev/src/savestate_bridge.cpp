@@ -10,6 +10,7 @@
 
 #include <emucorev/savestate/savestate.h>
 #include <emucorev/savestate/operation_mutex.h>
+#include <emucorev/savestate/good_moment.h>
 #include <emucorev/savestate/session_pause.h>
 
 #include <display/state.h>
@@ -30,6 +31,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -116,40 +118,52 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeSaveState(JNIEnv *env, jobject
         return result_to_json(env, result);
     }
 
-    emucorev::savestate::ScopedSaveStateDrain drain(ecv::session().controller());
-    if (!drain) {
-        emucorev::savestate::Result result;
-        result.status = emucorev::savestate::Status::NotRunning;
-        result.error = "session cannot drain audio callbacks";
-        return result_to_json(env, result);
-    }
-    ngs::UpdateAdmission::SnapshotLease audio_gate;
-    if (ngs::system_update_admission().close_and_drain(std::chrono::seconds(2), audio_gate)
-        != ngs::UpdateAdmission::DrainStatus::drained) {
-        emucorev::savestate::Result result;
-        result.status = emucorev::savestate::Status::InternalError;
-        const auto *controller = ecv::session().controller();
-        const auto pause_reasons = controller ? controller->pause_reasons() : 0;
-        auto &admission = ngs::system_update_admission();
-        const auto active_updates = admission.active_update_count();
-        const auto rack_release_waits = admission.active_wait_count(ngs::UpdateAdmission::WaitKind::RackRelease);
-        const auto system_release_waits = admission.active_wait_count(ngs::UpdateAdmission::WaitKind::SystemRelease);
-        result.error = "audio callback did not complete before capture [pause_reasons=" + std::to_string(pause_reasons)
-            + "; active_ngs_updates=" + std::to_string(active_updates)
-            + "; rack_release_waits=" + std::to_string(rack_release_waits)
-            + "; system_release_waits=" + std::to_string(system_release_waits) + "]";
-        LOG_ERROR("Save state failed: {}", result.error);
-        return result_to_json(env, result);
-    }
-    ScopedSaveStatePause pause(ecv::session().controller());
-    drain.finish();
-    if (!pause) {
-        emucorev::savestate::Result result;
-        result.status = emucorev::savestate::Status::NotRunning;
-        result.error = "no active session";
-        return result_to_json(env, result);
-    }
-    const auto result = emucorev::savestate::save_state(*emuenv, fs::path(path_str), app_version_str);
+    int attempts = 0;
+    const auto attempt = [&](const std::chrono::milliseconds run_first) -> emucorev::savestate::Result {
+        ++attempts;
+        emucorev::savestate::ScopedSaveStateDrain drain(ecv::session().controller());
+        if (!drain) {
+            emucorev::savestate::Result result;
+            result.status = emucorev::savestate::Status::NotRunning;
+            result.error = "session cannot drain audio callbacks";
+            return result;
+        }
+        if (run_first.count() > 0)
+            std::this_thread::sleep_for(run_first); // the game goes on, see good_moment.h
+        ngs::UpdateAdmission::SnapshotLease audio_gate;
+        if (ngs::system_update_admission().close_and_drain(std::chrono::seconds(2), audio_gate)
+            != ngs::UpdateAdmission::DrainStatus::drained) {
+            emucorev::savestate::Result result;
+            result.status = emucorev::savestate::Status::InternalError;
+            const auto *controller = ecv::session().controller();
+            const auto pause_reasons = controller ? controller->pause_reasons() : 0;
+            auto &admission = ngs::system_update_admission();
+            const auto active_updates = admission.active_update_count();
+            const auto rack_release_waits = admission.active_wait_count(ngs::UpdateAdmission::WaitKind::RackRelease);
+            const auto system_release_waits = admission.active_wait_count(ngs::UpdateAdmission::WaitKind::SystemRelease);
+            result.error = "audio callback did not complete before capture [pause_reasons=" + std::to_string(pause_reasons)
+                + "; active_ngs_updates=" + std::to_string(active_updates)
+                + "; rack_release_waits=" + std::to_string(rack_release_waits)
+                + "; system_release_waits=" + std::to_string(system_release_waits) + "]";
+            LOG_ERROR("Save state failed: {}", result.error);
+            return result;
+        }
+        ScopedSaveStatePause pause(ecv::session().controller());
+        drain.finish();
+        if (!pause) {
+            emucorev::savestate::Result result;
+            result.status = emucorev::savestate::Status::NotRunning;
+            result.error = "no active session";
+            return result;
+        }
+        auto result = emucorev::savestate::save_state(*emuenv, fs::path(path_str), app_version_str);
+        if (!result.ok())
+            LOG_WARN("Save try {} was refused: {}", attempts, result.error);
+        return result;
+    };
+    const auto result = emucorev::savestate::save_at_a_good_moment(attempt, [] { return std::chrono::steady_clock::now(); });
+    if (attempts > 1)
+        LOG_INFO("The save took {} tries", attempts);
     if (result.status == emucorev::savestate::Status::Ok)
         LOG_INFO("Save state completed for {} ({} bytes)", result.meta.title_id, result.bytes);
     else

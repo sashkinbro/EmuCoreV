@@ -196,8 +196,8 @@ fun AdaptiveShell(
                         item(Icons.Rounded.QueryStats, stringResource(R.string.nav_play_time), PrimaryDestination.PlayTime, onNavigatePlayTime),
                         item(Icons.Rounded.Save, stringResource(R.string.nav_save_manager), PrimaryDestination.SaveData, onNavigateSaveData),
                         item(Icons.Rounded.History, stringResource(R.string.nav_save_states), PrimaryDestination.SaveStates, onNavigateSaveStates),
-                        item(Icons.Rounded.Translate, stringResource(R.string.translations_title), PrimaryDestination.Translations, openTranslations),
-                        item(Icons.Rounded.AutoFixHigh, stringResource(R.string.nav_cheat_manager), PrimaryDestination.CheatManager, onNavigateCheatManager.takeIf { CHEATS_ENABLED })
+                        item(Icons.Rounded.AutoFixHigh, stringResource(R.string.nav_cheat_manager), PrimaryDestination.CheatManager, onNavigateCheatManager.takeIf { CHEATS_ENABLED }),
+                        item(Icons.Rounded.Translate, stringResource(R.string.translations_title), PrimaryDestination.Translations, openTranslations)
                     )
                 ),
                 TvMenuSection(
@@ -728,20 +728,20 @@ private fun SideNavigation(
                     selected = selected == PrimaryDestination.SaveStates,
                     onClick = navigateSaveStates
                 )
-                if (navigateTranslations != null) {
-                    ShellItem(
-                        icon = Icons.Rounded.Translate,
-                        label = stringResource(R.string.translations_title),
-                        selected = selected == PrimaryDestination.Translations,
-                        onClick = navigateTranslations
-                    )
-                }
                 if (CHEATS_ENABLED) {
                     ShellItem(
                         icon = Icons.Rounded.AutoFixHigh,
                         label = stringResource(R.string.nav_cheat_manager),
                         selected = selected == PrimaryDestination.CheatManager,
                         onClick = navigateCheatManager
+                    )
+                }
+                if (navigateTranslations != null) {
+                    ShellItem(
+                        icon = Icons.Rounded.Translate,
+                        label = stringResource(R.string.translations_title),
+                        selected = selected == PrimaryDestination.Translations,
+                        onClick = navigateTranslations
                     )
                 }
             }

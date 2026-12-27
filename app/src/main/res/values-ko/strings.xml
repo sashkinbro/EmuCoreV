@@ -576,6 +576,9 @@
     <string name="settings_gpu_driver_none_installed">아직 설치된 사용자 지정 GPU 드라이버가 없습니다.</string>
     <string name="settings_gpu_driver_install_failed">GPU 드라이버 설치에 실패했습니다.</string>
     <string name="gpu_driver_start_failed_toast">GPU 드라이버 %1$s이(가) 두 번 연속 시작되지 않았습니다. 이번에는 시스템 드라이버를 사용합니다.</string>
+    <string name="picture_restarted_toast">화면이 계속 검게 나와 게임을 다시 시작했습니다.</string>
+    <string name="picture_system_driver_toast">GPU 드라이버 %1$s에서 화면이 계속 검게 나와 이 게임은 시스템 드라이버로 실행됩니다.</string>
+    <string name="picture_standard_settings_toast">화면이 계속 검게 나와 이 게임은 시스템 드라이버와 표준 화면 설정으로 실행됩니다. 내 설정을 다시 시도하려면 설정을 변경하세요.</string>
     <string name="settings_gpu_driver_install_success">GPU 드라이버 설치됨: %1$s</string>
     <string name="settings_gpu_driver_status_system">시스템 Vulkan 드라이버 선택됨</string>
     <string name="settings_gpu_driver_status_global">전역 GPU 드라이버 사용 중: %1$s</string>
@@ -2208,8 +2211,13 @@
     <string name="controls_hotkeys">게임패드 단축키</string>
     <string name="controls_hotkeys_help">컨트롤러에 남는 버튼이 없을 때 유용합니다. 단축키가 실행되면 게임은 그 조합을 받지 않으므로 Select 단독 입력은 게임에서 그대로 동작합니다.</string>
     <string name="controls_hotkeys_configure">단축키 설정</string>
-    <string name="controls_hotkeys_configure_desc">각 동작에 Select와 함께 누를 버튼 선택</string>
-    <string name="controls_hotkeys_dialog_desc">Select를 누른 채 두 번째 버튼을 누르세요.</string>
+    <string name="controls_hotkeys_configure_desc">동작마다 원하는 버튼 하나 또는 Select+버튼 선택</string>
+    <string name="controls_hotkeys_dialog_desc">동작을 누르고 버튼 하나 또는 Select와 두 번째 버튼을 선택하세요. Select를 누른 채 버튼을 누릅니다.</string>
+    <string name="controls_hotkeys_one_button">버튼 하나…</string>
+    <string name="controls_hotkeys_one_button_prompt">이 동작에 쓸 버튼을 게임패드에서 누르세요. 이제 게임에는 이 버튼이 전달되지 않습니다.</string>
+    <string name="controls_hotkeys_rear_touch">후면 터치 켜기/끄기</string>
+    <string name="rear_touch_on_toast">후면 터치 켜짐</string>
+    <string name="rear_touch_off_toast">후면 터치 꺼짐</string>
     <string name="controls_floating_left_stick">플로팅 왼쪽 스틱</string>
     <string name="controls_floating_right_stick">플로팅 오른쪽 스틱</string>
     <string name="controls_floating_stick_desc">스틱 영역 안에서 엄지가 닿은 곳이 중심이 됩니다.</string>
@@ -2318,7 +2326,7 @@
     <string name="controls_editor_layout_applied">레이아웃을 적용했습니다</string>
     <string name="controls_editor_layout_delete">삭제</string>
     <string name="controls_editor_layout_delete_confirm">삭제하려면 삭제를 한 번 더 탭하세요</string>
-    <string name="controls_hotkeys_desc_v">Select를 누른 채 버튼을 눌러 저장, 불러오기, 일시정지, 공략 열기, 메뉴 열기</string>
+    <string name="controls_hotkeys_desc_v">저장, 불러오기, 일시정지, 메뉴, 가이드, 후면 터치를 게임패드의 원하는 버튼 또는 Select+버튼에 지정</string>
     <string name="controls_remap_help_v">재배치는 터치 오버레이와 게임패드에서 게임이 받는 입력을 바꿉니다. 모든 게임에 적용하거나 게임 관리자에서 게임별로 설정할 수 있습니다.</string>
     <string name="game_menu_handle_gestures_help_v">빠른 작업은 탭 옆에 나타나는 작은 패널로, 게임을 멈추지 않고 빠른 저장, 빠른 불러오기, 스크린샷, 메뉴를 쓸 수 있습니다. 어떤 제스처로 패널을 열고 어떤 제스처로 전체 게임 메뉴를 열지 고르세요. \"빠른 작업만\"에서는 패널의 버튼으로 메뉴를 엽니다. 스크린샷은 Pictures/EmuCoreV에 저장됩니다.</string>
     <string name="settings_help_gamepad_external_player_one_v">여러 컨트롤러를 연결했을 때(예: PS TV 모드) 적용됩니다. Bluetooth나 USB 컨트롤러가 휴대 기기 내장 컨트롤보다 먼저 플레이어 1이 되고, 내장 컨트롤은 플레이어 2로 바뀝니다. 내장 컨트롤을 플레이어 1로 유지하려면 끄세요.</string>

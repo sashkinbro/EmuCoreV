@@ -7,8 +7,8 @@
 #include "dynarmic/backend/arm64/guest_pointers.h"
 
 #include <algorithm>
-#include <map>
 #include <optional>
+#include <utility>
 
 #include "dynarmic/frontend/A32/a32_types.h"
 #include "dynarmic/ir/acc_type.h"
@@ -354,40 +354,56 @@ GuestPointers UseGuestPointers(IR::Block& block, bool sp_is_pointer, std::vector
         }
     }
 
+    // Only the additions between an address and the base are looked at, the last one first: large functions have hundreds of bases,
+    // and going through the whole block for each of them took most of the time of the translation
+    std::vector<unsigned> uses_gone(candidates.empty() ? 0 : order.size());
+    std::vector<unsigned> open;  // a heap of positions with uses_gone > 0
+    const auto use_gone = [&](const IR::Inst* inst) {
+        if (uses_gone[inst->Position()]++ == 0) {
+            open.push_back(inst->Position());
+            std::push_heap(open.begin(), open.end());
+        }
+    };
+    for (size_t i = 0; i < uses_gone.size(); i++) {
+        order[i]->SetPosition(static_cast<unsigned>(i));
+    }
+
     while (true) {
         // The base that saves the most: additions that nobody needs any more, and two accesses in one instruction
         const std::pair<IR::Inst*, Candidate>* best = nullptr;
         size_t best_saved = 1;  // what the pointer costs
-        std::vector<IR::Inst*> best_unused;
+        size_t best_first = 0;  // position of the first of the additions and accesses
         for (const auto& candidate : candidates) {
-            std::map<const IR::Inst*, size_t> uses_gone;
+            size_t first = order.size();
             for (const auto& [i, offset] : candidate.second.accesses) {
                 if (!done[i]) {
-                    uses_gone[accesses[i].inst->GetArg(1).GetInst()]++;
+                    use_gone(accesses[i].inst->GetArg(1).GetInst());
+                    first = std::min<size_t>(first, accesses[i].inst->Position());
                 }
             }
-            if (uses_gone.empty()) {
+            if (open.empty()) {
                 continue;
             }
-            std::vector<IR::Inst*> unused;
-            for (auto iter = order.rbegin(); iter != order.rend(); ++iter) {
-                IR::Inst* const inst = *iter;
-                if (inst == candidate.first) {
-                    break;
-                }
-                const auto gone = uses_gone.find(inst);
-                if (gone == uses_gone.end() || gone->second != inst->UseCount()) {
+            size_t unused = 0;
+            while (!open.empty()) {
+                std::pop_heap(open.begin(), open.end());
+                const unsigned position = open.back();
+                open.pop_back();
+                const IR::Inst* const inst = order[position];
+                const unsigned gone = std::exchange(uses_gone[position], 0);
+                if (position <= candidate.first->Position() || gone != inst->UseCount()) {
                     continue;
                 }
                 if (const auto sum = AsSum(inst)) {
-                    unused.push_back(inst);
-                    uses_gone[sum->operand]++;
+                    unused++;
+                    first = std::min<size_t>(first, position);
+                    use_gone(sum->operand);
                 }
             }
-            if (const size_t saved = unused.size() + CountPairs(accesses, done, candidate.second.accesses); saved > best_saved) {
+            if (const size_t saved = unused + CountPairs(accesses, done, candidate.second.accesses); saved > best_saved) {
                 best = &candidate;
                 best_saved = saved;
-                best_unused = std::move(unused);
+                best_first = first;
             }
         }
         if (!best) {
@@ -395,11 +411,7 @@ GuestPointers UseGuestPointers(IR::Block& block, bool sp_is_pointer, std::vector
         }
 
         // Compute it where the first of the additions was
-        const auto first = std::find_if(order.begin(), order.end(), [&](IR::Inst* inst) {
-            return std::find(best_unused.begin(), best_unused.end(), inst) != best_unused.end()
-                || std::any_of(best->second.accesses.begin(), best->second.accesses.end(), [&](const auto& access) { return !done[access.first] && accesses[access.first].inst == inst; });
-        });
-        IR::Inst* const pointer = &*block.PrependNewInst(IR::Block::iterator{**first}, IR::Opcode::Identity, {IR::Value{best->first}});
+        IR::Inst* const pointer = &*block.PrependNewInst(IR::Block::iterator{*order[best_first]}, IR::Opcode::Identity, {IR::Value{best->first}});
         result.pointers.push_back(pointer);
         for (const auto& [i, offset] : best->second.accesses) {
             if (!done[i]) {

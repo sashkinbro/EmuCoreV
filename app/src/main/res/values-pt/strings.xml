@@ -265,6 +265,9 @@
     <string name="settings_gpu_driver_none_installed">Nenhum driver de GPU personalizado foi instalado ainda.</string>
     <string name="settings_gpu_driver_install_failed">A instalação do driver da GPU falhou.</string>
     <string name="gpu_driver_start_failed_toast">O driver de GPU %1$s falhou ao iniciar duas vezes seguidas. Desta vez, o driver do sistema será usado.</string>
+    <string name="picture_restarted_toast">A tela continuou preta, por isso o jogo foi reiniciado.</string>
+    <string name="picture_system_driver_toast">Com o driver de GPU %1$s a tela continuou preta, por isso este jogo usa o driver do sistema.</string>
+    <string name="picture_standard_settings_toast">A tela continuou preta, por isso este jogo usa o driver do sistema e as configurações de imagem padrão. Altere as configurações dele para testar as suas novamente.</string>
     <string name="settings_gpu_driver_install_success">Driver de GPU instalado: %1$s</string>
     <string name="settings_gpu_driver_status_system">Driver Vulkan do sistema selecionado</string>
     <string name="settings_gpu_driver_status_system_desc">O driver Vulkan do sistema está selecionado para a próxima inicialização.</string>
@@ -2218,8 +2221,13 @@
     <string name="controls_hotkeys">Atalhos do comando</string>
     <string name="controls_hotkeys_help">Útil quando o comando não tem botões livres. Quando um atalho é ativado, o jogo não recebe a combinação, por isso Select sozinho continua a funcionar.</string>
     <string name="controls_hotkeys_configure">Configurar atalhos</string>
-    <string name="controls_hotkeys_configure_desc">Escolha o botão a usar com Select em cada ação</string>
-    <string name="controls_hotkeys_dialog_desc">Mantenha Select e prima o segundo botão.</string>
+    <string name="controls_hotkeys_configure_desc">Para cada ação, um botão à sua escolha ou Select com um botão</string>
+    <string name="controls_hotkeys_dialog_desc">Toque em uma ação e escolha um botão, ou Select com um segundo botão: segure Select e depois pressione-o.</string>
+    <string name="controls_hotkeys_one_button">Um botão…</string>
+    <string name="controls_hotkeys_one_button_prompt">Pressione no controle o botão para esta ação. O jogo não o receberá mais.</string>
+    <string name="controls_hotkeys_rear_touch">Toque traseiro liga/desliga</string>
+    <string name="rear_touch_on_toast">Toque traseiro ligado</string>
+    <string name="rear_touch_off_toast">Toque traseiro desligado</string>
     <string name="controls_floating_left_stick">Analógico esquerdo flutuante</string>
     <string name="controls_floating_right_stick">Analógico direito flutuante</string>
     <string name="controls_floating_stick_desc">O analógico centra-se onde o polegar toca dentro da sua área.</string>
@@ -2328,7 +2336,7 @@
     <string name="controls_editor_layout_applied">Layout aplicado</string>
     <string name="controls_editor_layout_delete">Excluir</string>
     <string name="controls_editor_layout_delete_confirm">Toque em excluir novamente para remover</string>
-    <string name="controls_hotkeys_desc_v">Mantenha Select e prima um botão para guardar, carregar, pausar, abrir o guia ou o menu</string>
+    <string name="controls_hotkeys_desc_v">Salvar, carregar, pausar, menu, guia e toque traseiro em qualquer botão do controle, ou em Select com um botão</string>
     <string name="controls_remap_help_v">O remapeamento muda o que o jogo recebe dos controlos táteis e dos comandos. Pode valer para todos os jogos ou para um só no gestor de jogos.</string>
     <string name="game_menu_handle_gestures_help_v">Ações rápidas é um pequeno painel ao lado da alça: salvamento rápido, carregamento rápido, captura e menu, sem pausar o jogo. Escolha qual gesto o abre e qual abre o menu completo do jogo. Com \"Só ações rápidas\", o menu fica em um botão do painel. As capturas vão para Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Conta quando há vários comandos ligados, por exemplo no modo PS TV: um comando Bluetooth ou USB passa a ser o Jogador 1 à frente dos controlos integrados de uma consola portátil, que passam para o Jogador 2. Desative para manter os controlos integrados como Jogador 1.</string>

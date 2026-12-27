@@ -228,6 +228,17 @@ void guest_sched_reset_process() {
         LOG_WARN("Session teardown: guest scheduler left {} holder(s)/waiter(s); cleared", leaked);
 }
 
+#if !defined(NDEBUG) || ECV_ORACLE
+std::string guest_sched_describe() {
+    std::string text;
+    g_sched.look([&](void *cpu, int core, int priority, uint32_t cores, bool arrived) {
+        text += fmt::format("{} thread {} priority {} cores {:03b}{}\n", core < 0 ? std::string("ready") : fmt::format("core {}", core),
+            cpu ? static_cast<CPUState *>(cpu)->thread_id : -1, priority, cores, arrived ? " its host thread waits here" : "");
+    });
+    return text;
+}
+#endif
+
 void guest_sched_release_for_block() {
     // Also the core or the place a waker has given it already: a wait that ended for nothing begins again.
     tls_slot.core = -1;

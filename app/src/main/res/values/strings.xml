@@ -576,6 +576,9 @@
     <string name="settings_gpu_driver_none_installed">No custom GPU drivers installed yet.</string>
     <string name="settings_gpu_driver_install_failed">GPU driver installation failed.</string>
     <string name="gpu_driver_start_failed_toast">The GPU driver %1$s failed to start twice in a row. This time the system driver is used.</string>
+    <string name="picture_restarted_toast">The screen stayed black, so the game was started again.</string>
+    <string name="picture_system_driver_toast">The screen stayed black with the GPU driver %1$s, so this game runs with the system driver.</string>
+    <string name="picture_standard_settings_toast">The screen stayed black, so this game runs with the system driver and the standard picture settings. Change its settings to try yours again.</string>
     <string name="settings_gpu_driver_install_success">Installed GPU driver: %1$s</string>
     <string name="settings_gpu_driver_status_system">System Vulkan driver selected</string>
     <string name="settings_gpu_driver_status_global">Using global GPU driver: %1$s</string>
@@ -2216,8 +2219,13 @@
     <string name="controls_hotkeys">Gamepad hotkeys</string>
     <string name="controls_hotkeys_help">Useful when your controller has no spare buttons. When a hotkey fires, the game does not receive the combo, so Select still works on its own in games.</string>
     <string name="controls_hotkeys_configure">Set up hotkeys</string>
-    <string name="controls_hotkeys_configure_desc">Choose which button goes with Select for each action</string>
-    <string name="controls_hotkeys_dialog_desc">Hold Select, then press the second button.</string>
+    <string name="controls_hotkeys_configure_desc">One button of your choice, or Select with a button, for each action</string>
+    <string name="controls_hotkeys_dialog_desc">Tap an action and choose one button, or Select with a second button: hold Select, then press it.</string>
+    <string name="controls_hotkeys_one_button">One button…</string>
+    <string name="controls_hotkeys_one_button_prompt">Press the button for this action on the gamepad. The game will no longer receive it.</string>
+    <string name="controls_hotkeys_rear_touch">Rear touch on/off</string>
+    <string name="rear_touch_on_toast">Rear touch on</string>
+    <string name="rear_touch_off_toast">Rear touch off</string>
     <string name="controls_floating_left_stick">Floating left stick</string>
     <string name="controls_floating_right_stick">Floating right stick</string>
     <string name="controls_floating_stick_desc">The stick centres where your thumb lands inside its area.</string>
@@ -2326,7 +2334,7 @@
     <string name="controls_editor_layout_applied">Layout applied</string>
     <string name="controls_editor_layout_delete">Delete</string>
     <string name="controls_editor_layout_delete_confirm">Tap delete again to remove it</string>
-    <string name="controls_hotkeys_desc_v">Hold Select and press a button to save, load, pause, open the guide or the menu</string>
+    <string name="controls_hotkeys_desc_v">Save, load, pause, the menu, the guide and rear touch on any gamepad button, or on Select with a button</string>
     <string name="controls_remap_help_v">Remaps change what the game receives from the touch overlay and from gamepads. They can be set for all games or for one game in the game manager.</string>
     <string name="game_menu_handle_gestures_help_v">Quick actions is a small panel next to the handle: quick save, quick load, screenshot and the menu, without pausing the game. Choose which gesture opens it and which opens the full game menu. With \"Quick actions only\", the menu is one button away in the panel. Screenshots go to Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Matters when several controllers are connected, for example in PS TV mode: a Bluetooth or USB controller becomes Player 1 ahead of a handheld\'s built-in controls, which move to Player 2. Turn it off to keep the built-in controls as Player 1.</string>

@@ -130,6 +130,11 @@ private:
     void drain_present();
     void present_thread_main();
     vk::Result present_now(const PresentRequest &request);
+    // the next frame gets a new surface and a new swapchain
+    void replace_surface(const char *reason);
+#if ECV_LAB_PROF
+    int surfaces_made = 0;
+#endif
     // applies the outcome of a present (the result of the previous asynchronous one when presenting on the thread)
     bool handle_present_result(vk::Result result);
 

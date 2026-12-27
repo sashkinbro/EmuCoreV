@@ -265,6 +265,9 @@
     <string name="settings_gpu_driver_none_installed">Aucun pilote GPU personnalisé installé pour le moment.</string>
     <string name="settings_gpu_driver_install_failed">Échec de l\'installation du pilote GPU.</string>
     <string name="gpu_driver_start_failed_toast">Le pilote GPU %1$s n’a pas démarré deux fois de suite. Le pilote système est utilisé cette fois.</string>
+    <string name="picture_restarted_toast">L’écran est resté noir, le jeu a donc été relancé.</string>
+    <string name="picture_system_driver_toast">Avec le pilote GPU %1$s, l’écran est resté noir : ce jeu utilise donc le pilote système.</string>
+    <string name="picture_standard_settings_toast">L’écran est resté noir : ce jeu utilise donc le pilote système et les réglages d’image standard. Modifiez ses réglages pour réessayer les vôtres.</string>
     <string name="settings_gpu_driver_install_success">Pilote GPU installé : %1$s</string>
     <string name="settings_gpu_driver_status_system">Pilote Vulkan système sélectionné</string>
     <string name="settings_gpu_driver_status_system_desc">Le pilote Vulkan système est sélectionné pour le prochain lancement.</string>
@@ -2218,8 +2221,13 @@
     <string name="controls_hotkeys">Raccourcis manette</string>
     <string name="controls_hotkeys_help">Pratique si la manette n’a pas de boutons libres. Quand un raccourci se déclenche, le jeu ne reçoit pas la combinaison : Select seul fonctionne toujours en jeu.</string>
     <string name="controls_hotkeys_configure">Configurer les raccourcis</string>
-    <string name="controls_hotkeys_configure_desc">Choisissez le bouton associé à Select pour chaque action</string>
-    <string name="controls_hotkeys_dialog_desc">Maintenez Select, puis appuyez sur le second bouton.</string>
+    <string name="controls_hotkeys_configure_desc">Pour chaque action, un bouton au choix ou Select avec un bouton</string>
+    <string name="controls_hotkeys_dialog_desc">Touchez une action et choisissez un bouton, ou Select avec un second bouton : maintenez Select, puis appuyez dessus.</string>
+    <string name="controls_hotkeys_one_button">Un seul bouton…</string>
+    <string name="controls_hotkeys_one_button_prompt">Appuyez sur le bouton de la manette pour cette action. Le jeu ne le recevra plus.</string>
+    <string name="controls_hotkeys_rear_touch">Tactile arrière oui/non</string>
+    <string name="rear_touch_on_toast">Tactile arrière activé</string>
+    <string name="rear_touch_off_toast">Tactile arrière désactivé</string>
     <string name="controls_floating_left_stick">Stick gauche flottant</string>
     <string name="controls_floating_right_stick">Stick droit flottant</string>
     <string name="controls_floating_stick_desc">Le stick se centre là où votre pouce se pose dans sa zone.</string>
@@ -2328,7 +2336,7 @@
     <string name="controls_editor_layout_applied">Disposition appliquée</string>
     <string name="controls_editor_layout_delete">Supprimer</string>
     <string name="controls_editor_layout_delete_confirm">Touchez à nouveau Supprimer pour la retirer</string>
-    <string name="controls_hotkeys_desc_v">Maintenez Select et appuyez sur un bouton pour sauvegarder, charger, mettre en pause, ouvrir le guide ou le menu</string>
+    <string name="controls_hotkeys_desc_v">Sauvegarde, chargement, pause, menu, guide et pavé tactile arrière sur n’importe quel bouton de la manette, ou sur Select avec un bouton</string>
     <string name="controls_remap_help_v">La réaffectation change ce que le jeu reçoit des commandes tactiles et des manettes. Elle s’applique à tous les jeux ou à un seul via le gestionnaire de jeu.</string>
     <string name="game_menu_handle_gestures_help_v">Les actions rapides sont un petit panneau près de la poignée : sauvegarde rapide, chargement rapide, capture et menu, sans mettre le jeu en pause. Choisissez quel geste l’ouvre et lequel ouvre le menu de jeu complet. Avec « Actions rapides uniquement », le menu est accessible par un bouton du panneau. Les captures vont dans Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Utile quand plusieurs manettes sont connectées, par exemple en mode PS TV : une manette Bluetooth ou USB devient le joueur 1 avant les commandes intégrées d’une console portable, qui passent au joueur 2. Désactivez-le pour garder les commandes intégrées en joueur 1.</string>

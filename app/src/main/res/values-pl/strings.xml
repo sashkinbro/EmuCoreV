@@ -576,6 +576,9 @@
     <string name="settings_gpu_driver_none_installed">Nie zainstalowano jeszcze niestandardowych sterowników GPU.</string>
     <string name="settings_gpu_driver_install_failed">Instalacja sterownika GPU nie powiodła się.</string>
     <string name="gpu_driver_start_failed_toast">Sterownik GPU %1$s nie uruchomił się dwa razy z rzędu. Tym razem używany jest sterownik systemowy.</string>
+    <string name="picture_restarted_toast">Ekran pozostał czarny, dlatego gra została uruchomiona ponownie.</string>
+    <string name="picture_system_driver_toast">Ze sterownikiem GPU %1$s ekran pozostał czarny, dlatego ta gra działa ze sterownikiem systemowym.</string>
+    <string name="picture_standard_settings_toast">Ekran pozostał czarny, dlatego ta gra działa ze sterownikiem systemowym i standardowymi ustawieniami obrazu. Zmień jej ustawienia, aby ponownie wypróbować swoje.</string>
     <string name="settings_gpu_driver_install_success">Zainstalowano sterownik GPU: %1$s</string>
     <string name="settings_gpu_driver_status_system">Wybrano systemowy sterownik Vulkan</string>
     <string name="settings_gpu_driver_status_global">Używany jest globalny sterownik GPU: %1$s</string>
@@ -2223,8 +2226,13 @@
     <string name="controls_hotkeys">Skróty pada</string>
     <string name="controls_hotkeys_help">Przydatne, gdy kontroler nie ma wolnych przycisków. Gdy skrót zadziała, gra nie dostaje tej kombinacji, więc sam Select działa w grach jak dotąd.</string>
     <string name="controls_hotkeys_configure">Ustaw skróty</string>
-    <string name="controls_hotkeys_configure_desc">Wybierz przycisk do Select dla każdej akcji</string>
-    <string name="controls_hotkeys_dialog_desc">Przytrzymaj Select, a potem naciśnij drugi przycisk.</string>
+    <string name="controls_hotkeys_configure_desc">Dla każdej akcji jeden dowolny przycisk albo Select z przyciskiem</string>
+    <string name="controls_hotkeys_dialog_desc">Dotknij akcji i wybierz jeden przycisk albo Select z drugim przyciskiem: przytrzymaj Select, a potem go naciśnij.</string>
+    <string name="controls_hotkeys_one_button">Jeden przycisk…</string>
+    <string name="controls_hotkeys_one_button_prompt">Naciśnij na padzie przycisk dla tej akcji. Gra nie będzie go już otrzymywać.</string>
+    <string name="controls_hotkeys_rear_touch">Tylny dotyk wł./wył.</string>
+    <string name="rear_touch_on_toast">Tylny dotyk włączony</string>
+    <string name="rear_touch_off_toast">Tylny dotyk wyłączony</string>
     <string name="controls_floating_left_stick">Pływająca lewa gałka</string>
     <string name="controls_floating_right_stick">Pływająca prawa gałka</string>
     <string name="controls_floating_stick_desc">Gałka ustawia środek tam, gdzie w jej obszarze położysz kciuk.</string>
@@ -2333,7 +2341,7 @@
     <string name="controls_editor_layout_applied">Układ zastosowany</string>
     <string name="controls_editor_layout_delete">Usuń</string>
     <string name="controls_editor_layout_delete_confirm">Dotknij Usuń ponownie, aby go usunąć</string>
-    <string name="controls_hotkeys_desc_v">Przytrzymaj Select i naciśnij przycisk, by zapisać, wczytać, wstrzymać, otworzyć poradnik lub menu</string>
+    <string name="controls_hotkeys_desc_v">Zapis, wczytanie, pauza, menu, przewodnik i tylny panel dotykowy na dowolnym przycisku pada albo na Select z przyciskiem</string>
     <string name="controls_remap_help_v">Zmiana przypisań zmienia to, co gra otrzymuje z nakładki dotykowej i z padów. Można ją ustawić dla wszystkich gier lub dla jednej w menedżerze gry.</string>
     <string name="game_menu_handle_gestures_help_v">Szybkie akcje to mały panel obok uchwytu: szybki zapis, szybkie wczytanie, zrzut ekranu i menu, bez pauzowania gry. Wybierz, który gest otwiera panel, a który pełne menu gry. W trybie „Tylko szybkie akcje” menu otwiera przycisk w panelu. Zrzuty trafiają do Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Ma znaczenie, gdy podłączono kilka kontrolerów, np. w trybie PS TV: kontroler Bluetooth lub USB staje się graczem 1 przed wbudowanym sterowaniem urządzenia przenośnego, które przechodzi na gracza 2. Wyłącz, aby wbudowane sterowanie zostało graczem 1.</string>

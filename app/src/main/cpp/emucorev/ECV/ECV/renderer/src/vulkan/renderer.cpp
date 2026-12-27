@@ -711,11 +711,12 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 
 #ifdef __ANDROID__
         if (custom_driver_requested) {
-            if (android_driver::is_custom_driver_loaded(
-                    config.current_config.custom_driver_name,
-                    physical_device_properties.vendorID,
-                    physical_device_properties.driverVersion,
-                    physical_device_properties.deviceName.data()))
+            custom_driver = android_driver::is_custom_driver_loaded(
+                config.current_config.custom_driver_name,
+                physical_device_properties.vendorID,
+                physical_device_properties.driverVersion,
+                physical_device_properties.deviceName.data());
+            if (custom_driver)
                 LOG_INFO("Custom GPU driver {} injected successfully", config.current_config.custom_driver_name);
             else
                 LOG_WARN("Custom Vulkan driver {} fell back to the system Vulkan loader", config.current_config.custom_driver_name);
@@ -1650,8 +1651,8 @@ static void verify_local_read_road(VKState &s) {
         driver_info = driver_probe_cache_key(std::string(driver.driverName.data()) + "/" + driver.driverInfo.data());
     } catch (...) {
     }
-    const std::string key = fmt::format("v{}|{}|{:x}:{:x}|{}|{}|roaa={}|ds={}", test_version, props.deviceName.data(), props.vendorID, props.deviceID, props.driverVersion,
-        driver_info, s.support_rasterized_order_access ? 1 : 0, vk::to_string(s.deep_stencil_use));
+    const std::string key = fmt::format("v{}|{}|{:x}:{:x}|{}|{}|roaa={}|ds={}{}", test_version, props.deviceName.data(), props.vendorID, props.deviceID, props.driverVersion,
+        driver_info, s.support_rasterized_order_access ? 1 : 0, vk::to_string(s.deep_stencil_use), s.secondary_passes ? "" : "|primary");
     const fs::path cache_path = flag_dir / "fbfetch-localread-selftest.cache";
 
     st::Result result = st::Result::NotRun;
@@ -1677,6 +1678,7 @@ static void verify_local_read_road(VKState &s) {
             in.queue = s.general_queue;
             in.queue_family = s.general_family_index;
             in.dynamic_rendering = true;
+            in.secondary_passes = s.secondary_passes;
             in.depth_stencil_format = s.deep_stencil_use;
             in.rasterization_order_access = s.support_rasterized_order_access; // the dynamic road keeps the ROAA pipeline flag (init)
             report = st::run_fbfetch_selftest(in);
@@ -1855,6 +1857,44 @@ static void select_fbfetch_split(VKState &s) {
 #endif
 }
 
+// One word written by a secondary command buffer. A driver may skip the command without an error, so only the result counts.
+static bool try_secondary_commands(VKState &s) {
+    constexpr uint32_t word = 0x5EC0D4F1;
+    const vk::CommandPool pool = s.device.createCommandPool(vk::CommandPoolCreateInfo{ .flags = vk::CommandPoolCreateFlagBits::eTransient, .queueFamilyIndex = s.general_family_index });
+    const vk::Fence fence = s.device.createFence({});
+    bool done = false;
+    {
+        vkutil::Buffer result;
+        result.size = sizeof(word);
+        result.init_buffer(vk::BufferUsageFlagBits::eTransferDst, vkutil::vma_readback_alloc);
+        std::memset(result.mapped_data, 0, sizeof(word));
+        const auto allocate = [&](const vk::CommandBufferLevel level) {
+            return s.device.allocateCommandBuffers(vk::CommandBufferAllocateInfo{ .commandPool = pool, .level = level, .commandBufferCount = 1 })[0];
+        };
+        const vk::CommandBuffer primary = allocate(vk::CommandBufferLevel::ePrimary);
+        const vk::CommandBuffer secondary = allocate(vk::CommandBufferLevel::eSecondary);
+        const vk::CommandBufferInheritanceInfo inherit{};
+        secondary.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit, .pInheritanceInfo = &inherit });
+        secondary.fillBuffer(result.buffer, 0, sizeof(word), word);
+        secondary.end();
+        primary.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
+        primary.executeCommands(secondary);
+        const vk::MemoryBarrier to_host{ .srcAccessMask = vk::AccessFlagBits::eTransferWrite, .dstAccessMask = vk::AccessFlagBits::eHostRead };
+        primary.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost, {}, to_host, {}, {});
+        primary.end();
+        s.general_queue.submit(vk::SubmitInfo{ .commandBufferCount = 1, .pCommandBuffers = &primary }, fence);
+        if (s.device.waitForFences(fence, VK_TRUE, 2'000'000'000ull) != vk::Result::eSuccess)
+            s.device.waitIdle();
+        result.invalidate();
+        uint32_t got = 0;
+        std::memcpy(&got, result.mapped_data, sizeof(got));
+        done = got == word;
+    }
+    s.device.destroyFence(fence);
+    s.device.destroyCommandPool(pool);
+    return done;
+}
+
 void VKState::late_init(const Config &cfg, const std::string_view game_id, MemState &mem) {
     this->mem = &mem;
 #if ECV_ORACLE
@@ -1863,6 +1903,9 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
 
     // high accuracy off = the faster, less accurate paths (no shader interlock, sync objects signalled when the command is processed);
     // debug flag files ecv-force-path-acc-{interlock,sync,all} switch one mechanism off whatever the option says
+    secondary_passes = !gpu_forced.no_secondary && try_secondary_commands(*this);
+    if (!secondary_passes)
+        LOG_WARN("The driver does not execute secondary command buffers: every pass is a primary one of its own, MSAA is off");
     persist_shader_cache = cfg.current_config.shader_cache;
     const bool use_high_accuracy = cfg.current_config.high_accuracy;
     const bool acc_interlock = use_high_accuracy && !gpu_forced.acc_interlock;

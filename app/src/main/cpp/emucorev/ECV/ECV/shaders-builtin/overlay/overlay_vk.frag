@@ -52,6 +52,11 @@ layout(push_constant) uniform PushConstants {
     vec4 sdf_border_color;
 } pc;
 
+// What the element needs is known when its pipeline is made: everything else is gone from the code. A tile-based GPU of a cheap phone needed 34 ms
+// for one picture of the save dialog when every pixel went through all of it.
+layout(constant_id = 0) const uint FRAGMENT_CONFIG = 0u;
+layout(constant_id = 1) const bool BLUR = false;
+
 vec4 SDF_blend(float sd, float border_width, vec4 inner_color, vec4 border_color, vec4 outer_color) {
     float fw = fwidth(sd);
     float a = smoothstep(-border_width + fw, -border_width - fw, sd);
@@ -109,7 +114,7 @@ vec4 blur_sample(sampler2D tex, vec2 coord, vec2 tex_offset) {
 
 vec4 sample_image(sampler2D tex, vec2 coord, float blur_str) {
     vec4 original = texture(tex, coord);
-    if (blur_str == 0.0) return original;
+    if (!BLUR) return original;
 
     vec2 constraints = 1.0 / vec2(640.0, 360.0);
     vec2 res_offset = 1.0 / vec2(textureSize(fs0, 0));
@@ -124,12 +129,12 @@ vec4 sample_image(sampler2D tex, vec2 coord, float blur_str) {
 }
 
 void main() {
-    bool clip_fragments = (pc.fragment_config & 1u) != 0u;
-    bool use_pulse_glow = (pc.fragment_config & 2u) != 0u;
-    uint sampler_mode = (pc.fragment_config >> 2u) & 3u;
-    uint sdf = (pc.fragment_config >> 4u) & 3u;
-    bool use_gloss = (pc.fragment_config & 64u) != 0u;
-    bool use_btn_gloss = (pc.fragment_config & 128u) != 0u;
+    bool clip_fragments = (FRAGMENT_CONFIG & 1u) != 0u;
+    bool use_pulse_glow = (FRAGMENT_CONFIG & 2u) != 0u;
+    uint sampler_mode = (FRAGMENT_CONFIG >> 2u) & 3u;
+    uint sdf = (FRAGMENT_CONFIG >> 4u) & 3u;
+    bool use_gloss = (FRAGMENT_CONFIG & 64u) != 0u;
+    bool use_btn_gloss = (FRAGMENT_CONFIG & 128u) != 0u;
 
     if (clip_fragments) {
         if (gl_FragCoord.x < clip_rect.x || gl_FragCoord.x > clip_rect.z ||

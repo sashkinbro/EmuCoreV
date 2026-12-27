@@ -2,6 +2,7 @@ add_library(
   patch
   STATIC
   include/patch/patch.h
+  include/patch/title_fixes.h
   include/patch/instructions.h
   include/patch/util.h
   include/patch/vitagrafix.h

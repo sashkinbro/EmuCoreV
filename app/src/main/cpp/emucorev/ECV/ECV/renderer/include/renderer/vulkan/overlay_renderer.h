@@ -67,7 +67,8 @@ private:
     VKState *m_state = nullptr;
 
     static constexpr int NUM_TOPOLOGIES = 4;
-    vk::Pipeline m_pipelines[NUM_TOPOLOGIES] = {};
+    // by topology and by what the shader has to do (see overlay_vk.frag), made when an element of the kind first shows up: about ten
+    std::unordered_map<uint32_t, vk::Pipeline> m_pipelines;
     vk::PipelineLayout m_pipeline_layout;
     vk::DescriptorSetLayout m_desc_set_layout;
 
@@ -112,7 +113,8 @@ private:
 
     void ensure_frame_resources(uint32_t frame_count);
 
-    void create_pipeline(vk::RenderPass render_pass);
+    vk::Pipeline create_pipeline(int topology, uint32_t fragment_config, bool blur);
+    vk::Pipeline pipeline_for(int topology, uint32_t fragment_config, bool blur);
     void destroy_pipeline();
 
     vk::ImageView upload_font(vk::CommandBuffer cmd, const overlay::font *f);

@@ -157,6 +157,9 @@ public:
     // Where it saw the value last; it may have moved since
     void SetPlace(unsigned char value) const { place = value; }
     unsigned char Place() const { return place; }
+    // Which one of the block it is, for a pass that counts them itself; means nothing to any other
+    void SetPosition(unsigned value) const { position = value; }
+    unsigned Position() const { return position; }
 
 private:
     void Use(const Value& value);
@@ -167,6 +170,7 @@ private:
     unsigned name = 0;
     mutable bool defined = false;
     mutable unsigned char place = 0;
+    mutable unsigned position = 0;
     std::array<Value, max_arg_count> args;
 
     // Linked list of pseudooperations associated with this instruction.

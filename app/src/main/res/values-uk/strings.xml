@@ -265,6 +265,9 @@
     <string name="settings_gpu_driver_none_installed">Власні драйвери GPU ще не встановлені.</string>
     <string name="settings_gpu_driver_install_failed">Не вдалося встановити драйвер GPU.</string>
     <string name="gpu_driver_start_failed_toast">Драйвер GPU %1$s двічі поспіль не запустився. Цього разу використовується системний драйвер.</string>
+    <string name="picture_restarted_toast">Екран лишався чорним, тому гру запущено знову.</string>
+    <string name="picture_system_driver_toast">З драйвером GPU %1$s екран лишався чорним, тому ця гра працює на системному драйвері.</string>
+    <string name="picture_standard_settings_toast">Екран лишався чорним, тому ця гра працює на системному драйвері та зі стандартними налаштуваннями зображення. Змініть її налаштування, щоб знову спробувати свої.</string>
     <string name="settings_gpu_driver_install_success">Встановлено драйвер GPU: %1$s</string>
     <string name="settings_gpu_driver_status_system">Вибрано системний драйвер Vulkan</string>
     <string name="settings_gpu_driver_status_system_desc">Для наступного запуску вибрано системний драйвер Vulkan.</string>
@@ -2223,8 +2226,13 @@
     <string name="controls_hotkeys">Гарячі клавіші геймпада</string>
     <string name="controls_hotkeys_help">Корисно, коли на контролері немає вільних кнопок. Коли спрацьовує гаряча клавіша, гра не отримує цю комбінацію, тож Select окремо в іграх працює як і раніше.</string>
     <string name="controls_hotkeys_configure">Налаштувати гарячі клавіші</string>
-    <string name="controls_hotkeys_configure_desc">Виберіть кнопку в парі з Select для кожної дії</string>
-    <string name="controls_hotkeys_dialog_desc">Затисніть Select, потім натисніть другу кнопку.</string>
+    <string name="controls_hotkeys_configure_desc">Для кожної дії: одна будь-яка кнопка або Select із кнопкою</string>
+    <string name="controls_hotkeys_dialog_desc">Натисніть на дію й виберіть одну кнопку або Select із другою кнопкою: затисніть Select, потім натисніть її.</string>
+    <string name="controls_hotkeys_one_button">Одна кнопка…</string>
+    <string name="controls_hotkeys_one_button_prompt">Натисніть на геймпаді кнопку для цієї дії. Гра її більше не отримає.</string>
+    <string name="controls_hotkeys_rear_touch">Задній сенсор увімк./вимк.</string>
+    <string name="rear_touch_on_toast">Задній сенсор увімкнено</string>
+    <string name="rear_touch_off_toast">Задній сенсор вимкнено</string>
     <string name="controls_floating_left_stick">Плаваючий лівий стік</string>
     <string name="controls_floating_right_stick">Плаваючий правий стік</string>
     <string name="controls_floating_stick_desc">Стік з’являється там, куди лягає палець у його зоні.</string>
@@ -2333,7 +2341,7 @@
     <string name="controls_editor_layout_applied">Макет застосовано</string>
     <string name="controls_editor_layout_delete">Видалити</string>
     <string name="controls_editor_layout_delete_confirm">Натисніть «Видалити» ще раз, щоб прибрати макет</string>
-    <string name="controls_hotkeys_desc_v">Затисніть Select і натисніть кнопку, щоб зберегти, завантажити, поставити паузу, відкрити гайд чи меню</string>
+    <string name="controls_hotkeys_desc_v">Збереження, завантаження, пауза, меню, гайд і задній сенсор на будь-якій кнопці геймпада або на Select із кнопкою</string>
     <string name="controls_remap_help_v">Переназначення змінює те, що гра отримує від сенсорного оверлея та геймпадів. Його можна задати для всіх ігор або для однієї гри в менеджері гри.</string>
     <string name="game_menu_handle_gestures_help_v">Швидкі дії — маленька панель біля ручки: швидке збереження, завантаження, знімок екрана і меню, без паузи гри. Оберіть, який жест відкриває її, а який — повне ігрове меню. У режимі «Лише швидкі дії» меню відкривається кнопкою в панелі. Знімки зберігаються в Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Має значення, коли під’єднано кілька контролерів, наприклад у режимі PS TV: Bluetooth- чи USB-контролер стає гравцем 1 раніше за вбудоване керування портативного пристрою, яке переходить до гравця 2. Вимкніть, щоб вбудоване керування лишалося гравцем 1.</string>

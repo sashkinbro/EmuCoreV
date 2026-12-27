@@ -296,6 +296,9 @@
     <string name="settings_gpu_driver_none_installed">Henüz yüklü özel bir GPU sürücüsü yok.</string>
     <string name="settings_gpu_driver_install_failed">GPU sürücüsü yüklemesi başarısız oldu.</string>
     <string name="gpu_driver_start_failed_toast">%1$s GPU sürücüsü art arda iki kez başlatılamadı. Bu kez sistem sürücüsü kullanılıyor.</string>
+    <string name="picture_restarted_toast">Ekran siyah kaldı, bu yüzden oyun yeniden başlatıldı.</string>
+    <string name="picture_system_driver_toast">%1$s GPU sürücüsüyle ekran siyah kaldı, bu yüzden bu oyun sistem sürücüsüyle çalışıyor.</string>
+    <string name="picture_standard_settings_toast">Ekran siyah kaldı, bu yüzden bu oyun sistem sürücüsü ve standart görüntü ayarlarıyla çalışıyor. Kendi ayarlarınızı yeniden denemek için ayarlarını değiştirin.</string>
     <string name="settings_gpu_driver_install_success">Yüklenen GPU sürücüsü: %1$s</string>
     <string name="settings_gpu_driver_status_system">Sistem Vulkan sürücüsü seçildi</string>
     <string name="settings_gpu_driver_status_system_desc">Bir sonraki başlatma için sistem Vulkan sürücüsü seçildi.</string>
@@ -2213,8 +2216,13 @@
     <string name="controls_hotkeys">Kumanda kısayolları</string>
     <string name="controls_hotkeys_help">Kumandada boş düğme yoksa kullanışlıdır. Kısayol tetiklendiğinde oyun bu kombinasyonu almaz; böylece tek başına Select oyunlarda çalışmaya devam eder.</string>
     <string name="controls_hotkeys_configure">Kısayolları ayarla</string>
-    <string name="controls_hotkeys_configure_desc">Her işlem için Select ile birlikte basılacak düğmeyi seçin</string>
-    <string name="controls_hotkeys_dialog_desc">Select basılıyken ikinci düğmeye basın.</string>
+    <string name="controls_hotkeys_configure_desc">Her işlem için istediğiniz tek bir tuş veya Select ile bir tuş</string>
+    <string name="controls_hotkeys_dialog_desc">Bir işleme dokunun ve tek bir tuş ya da Select ile ikinci bir tuş seçin: Select tuşunu basılı tutun, sonra ona basın.</string>
+    <string name="controls_hotkeys_one_button">Tek tuş…</string>
+    <string name="controls_hotkeys_one_button_prompt">Oyun kolunda bu işlem için kullanılacak tuşa basın. Oyun artık bu tuşu almayacak.</string>
+    <string name="controls_hotkeys_rear_touch">Arka dokunmatik aç/kapat</string>
+    <string name="rear_touch_on_toast">Arka dokunmatik açık</string>
+    <string name="rear_touch_off_toast">Arka dokunmatik kapalı</string>
     <string name="controls_floating_left_stick">Kayan sol çubuk</string>
     <string name="controls_floating_right_stick">Kayan sağ çubuk</string>
     <string name="controls_floating_stick_desc">Çubuk, alanında başparmağınızın değdiği yerde ortalanır.</string>
@@ -2323,7 +2331,7 @@
     <string name="controls_editor_layout_applied">Düzen uygulandı</string>
     <string name="controls_editor_layout_delete">Sil</string>
     <string name="controls_editor_layout_delete_confirm">Kaldırmak için sil\'e tekrar dokunun</string>
-    <string name="controls_hotkeys_desc_v">Select basılıyken bir düğmeye basarak kaydet, yükle, duraklat, rehberi veya menüyü aç</string>
+    <string name="controls_hotkeys_desc_v">Kaydetme, yükleme, duraklatma, menü, rehber ve arka dokunmatik; oyun kolunun istediğiniz tuşunda veya Select ile bir tuşta</string>
     <string name="controls_remap_help_v">Yeniden atama, oyunun dokunmatik kontrollerden ve oyun kumandalarından aldığı girdiyi değiştirir. Tüm oyunlar için ya da oyun yöneticisinde tek bir oyun için ayarlanabilir.</string>
     <string name="game_menu_handle_gestures_help_v">Hızlı işlemler, tutamacın yanında açılan küçük bir paneldir: hızlı kayıt, hızlı yükleme, ekran görüntüsü ve menü, oyunu duraklatmadan. Hangi hareketin paneli, hangisinin tam oyun menüsünü açacağını seçin. \"Yalnızca hızlı işlemler\" modunda menü paneldeki bir düğmeyle açılır. Ekran görüntüleri Pictures/EmuCoreV klasörüne kaydedilir.</string>
     <string name="settings_help_gamepad_external_player_one_v">Birden fazla kumanda bağlıyken, örneğin PS TV modunda önemlidir: Bluetooth veya USB kumanda, el cihazının yerleşik kontrollerinden önce Oyuncu 1 olur; yerleşik kontroller Oyuncu 2 olur. Yerleşik kontrollerin Oyuncu 1 kalması için kapatın.</string>

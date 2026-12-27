@@ -140,6 +140,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sbro.emucorev.R
 import com.sbro.emucorev.data.AppPreferences
@@ -177,6 +178,10 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    LifecycleStartEffect(viewModel) {
+        viewModel.refreshIfChanged()
+        onStopOrDispose { }
+    }
     val tv = LocalTvUiEnvironment.current.enabled
     val startFocus = remember { FocusRequester() }
     TvPageStart(loading = uiState.isLoading) { !shelfMode && startFocus.requestFocus() }

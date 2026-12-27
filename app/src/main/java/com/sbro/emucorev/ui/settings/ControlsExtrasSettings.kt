@@ -683,12 +683,28 @@ private fun hotkeyActionLabel(action: String): String = when (action) {
     ControlPreferences.HOTKEY_QUICK_LOAD -> stringResource(R.string.emulation_quickbar_quick_load)
     ControlPreferences.HOTKEY_PAUSE -> stringResource(R.string.emulation_pause)
     ControlPreferences.HOTKEY_OPEN_GUIDE -> stringResource(R.string.guide_open)
+    ControlPreferences.HOTKEY_REAR_TOUCH -> stringResource(R.string.controls_hotkeys_rear_touch)
     else -> stringResource(R.string.emulation_quickbar_open_menu)
 }
 
 @Composable
 private fun HotkeyRow(label: String, partner: Int?, onSelect: (Int?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    val button = partner?.let(ControlPreferences::hotkeyButtonCode)
+    if (listening) AppAlertDialog(
+        onDismissRequest = { listening = false },
+        icon = { Icon(Icons.Rounded.Gamepad, contentDescription = null) },
+        title = { Text(label) },
+        text = {
+            CaptureGamepadInput(null, pstvMode = false, inGame = false, accepts = { ControlPreferences.hotkeyButton(it) != null }) { code ->
+                listening = false
+                onSelect(ControlPreferences.hotkeyButton(code))
+            }
+            Text(stringResource(R.string.controls_hotkeys_one_button_prompt))
+        },
+        confirmButton = { TextButton(onClick = { listening = false }) { Text(stringResource(R.string.cancel)) } }
+    )
     Surface(
         onClick = { expanded = true },
         shape = neonShape(14.dp),
@@ -702,7 +718,11 @@ private fun HotkeyRow(label: String, partner: Int?, onSelect: (Int?) -> Unit) {
             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Box {
                 Text(
-                    if (partner == null) stringResource(R.string.controls_remap_disabled) else "Select + ${PadKeys.label(partner)}",
+                    when {
+                        partner == null -> stringResource(R.string.controls_remap_disabled)
+                        button != null -> gamepadKeyLabel(button)
+                        else -> "Select + ${PadKeys.label(partner)}"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -710,6 +730,10 @@ private fun HotkeyRow(label: String, partner: Int?, onSelect: (Int?) -> Unit) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.controls_remap_disabled)) },
                         onClick = { expanded = false; onSelect(null) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.controls_hotkeys_one_button)) },
+                        onClick = { expanded = false; listening = true }
                     )
                     ControlPreferences.HOTKEY_PARTNERS.forEach { key ->
                         DropdownMenuItem(

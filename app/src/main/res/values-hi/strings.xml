@@ -265,6 +265,9 @@
     <string name="settings_gpu_driver_none_installed">अभी तक कोई कस्टम GPU ड्राइवर इंस्टॉल नहीं किया गया है।</string>
     <string name="settings_gpu_driver_install_failed">GPU ड्राइवर इंस्टॉलेशन विफल रहा।</string>
     <string name="gpu_driver_start_failed_toast">GPU ड्राइवर %1$s लगातार दो बार शुरू नहीं हो सका। इस बार सिस्टम ड्राइवर का उपयोग किया जा रहा है।</string>
+    <string name="picture_restarted_toast">स्क्रीन काली रही, इसलिए गेम फिर से शुरू किया गया।</string>
+    <string name="picture_system_driver_toast">GPU ड्राइवर %1$s के साथ स्क्रीन काली रही, इसलिए यह गेम सिस्टम ड्राइवर से चल रहा है।</string>
+    <string name="picture_standard_settings_toast">स्क्रीन काली रही, इसलिए यह गेम सिस्टम ड्राइवर और मानक चित्र सेटिंग्स के साथ चल रहा है। अपनी सेटिंग्स फिर आज़माने के लिए उन्हें बदलें।</string>
     <string name="settings_gpu_driver_install_success">इंस्टॉल किया गया GPU ड्राइवर: %1$s</string>
     <string name="settings_gpu_driver_status_system">सिस्टम Vulkan ड्राइवर चुना गया</string>
     <string name="settings_gpu_driver_status_system_desc">अगली बार शुरू करने के लिए सिस्टम Vulkan ड्राइवर चुना गया है।</string>
@@ -2213,8 +2216,13 @@
     <string name="controls_hotkeys">गेमपैड हॉटकी</string>
     <string name="controls_hotkeys_help">जब कंट्रोलर में खाली बटन न हों तब उपयोगी। हॉटकी चलने पर गेम को यह संयोजन नहीं मिलता, इसलिए अकेला Select गेम में पहले की तरह काम करता है।</string>
     <string name="controls_hotkeys_configure">हॉटकी सेट करें</string>
-    <string name="controls_hotkeys_configure_desc">हर क्रिया के लिए Select के साथ बटन चुनें</string>
-    <string name="controls_hotkeys_dialog_desc">Select दबाए रखें, फिर दूसरा बटन दबाएँ।</string>
+    <string name="controls_hotkeys_configure_desc">हर क्रिया के लिए अपनी पसंद का एक बटन, या Select के साथ बटन</string>
+    <string name="controls_hotkeys_dialog_desc">किसी क्रिया पर टैप करें और एक बटन चुनें, या Select के साथ दूसरा बटन: Select दबाए रखें, फिर बटन दबाएँ।</string>
+    <string name="controls_hotkeys_one_button">एक बटन…</string>
+    <string name="controls_hotkeys_one_button_prompt">इस क्रिया के लिए गेमपैड पर बटन दबाएँ। गेम को यह बटन अब नहीं मिलेगा।</string>
+    <string name="controls_hotkeys_rear_touch">रियर टच चालू/बंद</string>
+    <string name="rear_touch_on_toast">रियर टच चालू</string>
+    <string name="rear_touch_off_toast">रियर टच बंद</string>
     <string name="controls_floating_left_stick">फ़्लोटिंग बायाँ स्टिक</string>
     <string name="controls_floating_right_stick">फ़्लोटिंग दायाँ स्टिक</string>
     <string name="controls_floating_stick_desc">स्टिक वहीं केंद्रित होता है जहाँ उसके क्षेत्र में आपका अंगूठा पड़ता है।</string>
@@ -2323,7 +2331,7 @@
     <string name="controls_editor_layout_applied">लेआउट लागू किया गया</string>
     <string name="controls_editor_layout_delete">हटाएँ</string>
     <string name="controls_editor_layout_delete_confirm">हटाने के लिए फिर से हटाएँ पर टैप करें</string>
-    <string name="controls_hotkeys_desc_v">Select दबाए रखें और सेव, लोड, पॉज़, गाइड या मेनू खोलने के लिए बटन दबाएँ</string>
+    <string name="controls_hotkeys_desc_v">सेव, लोड, पॉज़, मेनू, गाइड और रियर टच, गेमपैड के किसी भी बटन पर या Select के साथ किसी बटन पर</string>
     <string name="controls_remap_help_v">रीमैपिंग वह बदलती है जो गेम को टच ओवरले और गेमपैड से मिलता है। इसे सभी गेम के लिए या गेम मैनेजर में किसी एक गेम के लिए सेट किया जा सकता है।</string>
     <string name="game_menu_handle_gestures_help_v">त्वरित क्रियाएँ हैंडल के पास एक छोटा पैनल है: क्विक सेव, क्विक लोड, स्क्रीनशॉट और मेनू, गेम रोके बिना। चुनें कि कौन-सा जेस्चर इसे खोले और कौन-सा पूरा गेम मेनू। \"केवल त्वरित क्रियाएँ\" में मेनू पैनल के एक बटन से खुलता है। स्क्रीनशॉट Pictures/EmuCoreV में सहेजे जाते हैं।</string>
     <string name="settings_help_gamepad_external_player_one_v">कई कंट्रोलर जुड़े होने पर काम आता है, जैसे PS TV मोड में: Bluetooth या USB कंट्रोलर हैंडहेल्ड के बिल्ट-इन कंट्रोल से पहले प्लेयर 1 बनता है, और बिल्ट-इन कंट्रोल प्लेयर 2 पर चले जाते हैं। बिल्ट-इन कंट्रोल को प्लेयर 1 रखने के लिए इसे बंद करें।</string>

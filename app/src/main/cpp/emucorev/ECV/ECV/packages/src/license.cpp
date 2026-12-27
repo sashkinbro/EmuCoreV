@@ -23,6 +23,7 @@
 #include <emuenv/state.h>
 
 #include <packages/license.h>
+#include <packages/license_text.h>
 
 #include <util/bytes.h>
 #include <util/log.h>
@@ -39,10 +40,10 @@
 #include <utility>
 
 bool validate_zrif(const std::string &zRIF) {
-    if (zRIF.empty())
+    char buf[2048];
+    if (zRIF.empty() || zRIF.size() > sizeof(buf)) // whatever was pasted or picked as a key
         return false;
 
-    char buf[2048];
     base64_decodestate state;
     base64_init_decodestate(&state);
     const size_t decoded_len = base64_decode_block(zRIF.c_str(), static_cast<int>(zRIF.size()), buf, &state);
@@ -100,8 +101,22 @@ static bool get_license_content_ids(const SceNpDrmLicense &license_buf, std::str
     return true;
 }
 
+/// The zRIF key of a license that is a text file, or nothing.
+static std::string key_of_text_file(const fs::path &path) {
+    fs::ifstream file(path, std::ios::in | std::ios::binary);
+    std::string text(license_text::LONGEST_FILE + 1, '\0');
+    if (!file.is_open())
+        return {};
+    file.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<size_t>(file.gcount()));
+    std::string key = license_text::find_key(text);
+    return validate_zrif(key) ? key : std::string{};
+}
+
 bool copy_license(EmuEnvState &emuenv, const fs::path &license_path) {
     SceNpDrmLicense license_buf;
+    if (const std::string key = key_of_text_file(license_path); !key.empty())
+        return create_license(emuenv, key);
     if (open_license(license_path, license_buf)) {
         std::string content_id;
         std::string title_id;

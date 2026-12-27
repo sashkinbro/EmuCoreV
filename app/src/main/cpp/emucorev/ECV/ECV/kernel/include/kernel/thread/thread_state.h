@@ -45,6 +45,9 @@ struct ThreadState;
 extern thread_local ThreadState *g_tls_guest_thread;
 
 void guest_sched_reset_process();
+#if !defined(NDEBUG) || ECV_ORACLE
+std::string guest_sched_describe(); // who has which core and who waits for one
+#endif
 void guest_sched_release_for_block();
 
 // Scope of host work in an HLE call that may block for long (file I/O): meanwhile a ready guest thread may

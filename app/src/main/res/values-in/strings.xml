@@ -576,6 +576,9 @@
     <string name="settings_gpu_driver_none_installed">Belum ada driver GPU kustom yang terpasang.</string>
     <string name="settings_gpu_driver_install_failed">Pemasangan driver GPU gagal.</string>
     <string name="gpu_driver_start_failed_toast">Driver GPU %1$s gagal dijalankan dua kali berturut-turut. Kali ini driver sistem yang digunakan.</string>
+    <string name="picture_restarted_toast">Layar tetap hitam, jadi game dijalankan ulang.</string>
+    <string name="picture_system_driver_toast">Dengan driver GPU %1$s layar tetap hitam, jadi game ini berjalan dengan driver sistem.</string>
+    <string name="picture_standard_settings_toast">Layar tetap hitam, jadi game ini berjalan dengan driver sistem dan pengaturan gambar standar. Ubah pengaturannya untuk mencoba pengaturan Anda lagi.</string>
     <string name="settings_gpu_driver_install_success">Driver GPU terpasang: %1$s</string>
     <string name="settings_gpu_driver_status_system">Driver Vulkan sistem dipilih</string>
     <string name="settings_gpu_driver_status_global">Menggunakan driver GPU global: %1$s</string>
@@ -2209,8 +2212,13 @@
     <string name="controls_hotkeys">Pintasan gamepad</string>
     <string name="controls_hotkeys_help">Berguna jika kontroler tidak punya tombol cadangan. Saat pintasan aktif, game tidak menerima kombinasi itu, jadi Select saja tetap berfungsi di game.</string>
     <string name="controls_hotkeys_configure">Atur pintasan</string>
-    <string name="controls_hotkeys_configure_desc">Pilih tombol pasangan Select untuk tiap aksi</string>
-    <string name="controls_hotkeys_dialog_desc">Tahan Select, lalu tekan tombol kedua.</string>
+    <string name="controls_hotkeys_configure_desc">Untuk tiap tindakan, satu tombol pilihan Anda atau Select dengan sebuah tombol</string>
+    <string name="controls_hotkeys_dialog_desc">Ketuk tindakan dan pilih satu tombol, atau Select dengan tombol kedua: tahan Select, lalu tekan tombol itu.</string>
+    <string name="controls_hotkeys_one_button">Satu tombol…</string>
+    <string name="controls_hotkeys_one_button_prompt">Tekan tombol untuk tindakan ini di gamepad. Game tidak akan menerimanya lagi.</string>
+    <string name="controls_hotkeys_rear_touch">Sentuh belakang aktif/nonaktif</string>
+    <string name="rear_touch_on_toast">Sentuh belakang aktif</string>
+    <string name="rear_touch_off_toast">Sentuh belakang nonaktif</string>
     <string name="controls_floating_left_stick">Stik kiri mengambang</string>
     <string name="controls_floating_right_stick">Stik kanan mengambang</string>
     <string name="controls_floating_stick_desc">Stik berpusat di tempat ibu jari Anda menyentuh area-nya.</string>
@@ -2319,7 +2327,7 @@
     <string name="controls_editor_layout_applied">Tata letak diterapkan</string>
     <string name="controls_editor_layout_delete">Hapus</string>
     <string name="controls_editor_layout_delete_confirm">Ketuk hapus sekali lagi untuk menghapusnya</string>
-    <string name="controls_hotkeys_desc_v">Tahan Select lalu tekan tombol untuk simpan, muat, jeda, buka panduan, atau buka menu</string>
+    <string name="controls_hotkeys_desc_v">Simpan, muat, jeda, menu, panduan, dan sentuh belakang di tombol gamepad mana pun, atau di Select dengan sebuah tombol</string>
     <string name="controls_remap_help_v">Pemetaan ulang mengubah apa yang diterima game dari kontrol sentuh dan gamepad. Bisa diatur untuk semua game atau untuk satu game di pengelola game.</string>
     <string name="game_menu_handle_gestures_help_v">Aksi cepat adalah panel kecil di samping gagang: simpan cepat, muat cepat, tangkapan layar, dan menu, tanpa menjeda game. Pilih gestur yang membukanya dan gestur yang membuka menu game lengkap. Dengan \"Hanya aksi cepat\", menu ada di satu tombol pada panel. Tangkapan layar disimpan ke Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Berlaku saat beberapa kontroler terhubung, misalnya dalam mode PS TV: kontroler Bluetooth atau USB menjadi Pemain 1 mendahului kontrol bawaan perangkat genggam, yang pindah ke Pemain 2. Matikan agar kontrol bawaan tetap menjadi Pemain 1.</string>

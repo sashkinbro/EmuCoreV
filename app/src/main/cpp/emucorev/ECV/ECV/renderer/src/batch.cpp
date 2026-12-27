@@ -489,7 +489,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
             next_presentation = now;
         }
         bool should_present = frame_limit <= 0 || now >= next_presentation;
-        state.repeat_pace.showing(now);
+        state.repeat_pace.showing(now, state.should_display.load(std::memory_order_relaxed));
 #if ECV_ORACLE
         if (lab_uncapped && state.is_present_blocking()) {
             // SurfaceFlinger FIFO blocks at panel refresh when every guest flip presents; throttle display presents to ~30 Hz
@@ -531,6 +531,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 #if ECV_ORACLE
             ecv::oracle::lab::frame_presented();
 #endif
+            state.repeat_pace.shown(std::chrono::steady_clock::now());
             state.presented_frames.fetch_add(1, std::memory_order_relaxed);
             if (frame_limit > 0) {
                 const auto interval = std::chrono::nanoseconds(1'000'000'000LL / frame_limit);

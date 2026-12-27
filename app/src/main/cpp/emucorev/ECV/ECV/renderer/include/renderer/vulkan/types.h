@@ -594,6 +594,22 @@ struct VKContext : public renderer::Context {
     // deferred pass recording: draws go into pass_secondary, the instance is begun when it ends
     vk::CommandBuffer primary_cmd{};
     vk::CommandBuffer pass_secondary{};
+    // How a pass instance begins. Chosen when it ends; without secondary command buffers (VKState::secondary_passes) already when it begins,
+    // with the ops that are right whatever the instance draws.
+    struct PassPlan {
+        bool store = true;
+        bool depth_load = false;
+        bool stencil_load = false;
+        vkutil::sync::LoadChoice ds_choice = vkutil::sync::LoadChoice::Load;
+        vkutil::sync::LoadChoice color_choice = vkutil::sync::LoadChoice::Load;
+        vkutil::sync::LoadChoice raw_choice = vkutil::sync::LoadChoice::Load;
+        vk::ClearDepthStencilValue ds_clear{};
+        vkutil::sync::ClearValue color_cleared{};
+        vk::Rect2D covered_area{};
+        bool new_ds_value = false; // the load op gives the area another depth/stencil than the one the image is known to be cleared to
+    } inst_plan;
+    // without secondary command buffers: the finished parts of the scene, in order; render_cmd is the part that is open
+    std::vector<vk::CommandBuffer> scene_parts;
     vk::Rect2D pass_area{};
     vk::ClearDepthStencilValue pass_ds_clear{};
     bool interlock_pass_active = false;
@@ -701,6 +717,10 @@ struct VKContext : public renderer::Context {
     // RenderPath::DynamicRendering: tracker barriers + vkCmdBeginRendering / vkCmdEndRendering + the barriers the pass dependencies used to be
     void begin_deferred_pass();
     void emit_pass(bool scene_end);
+    PassPlan plan_pass(bool scene_end, const vkutil::sync::IRect *written_ds) const;
+    void record_pass_begin(vk::CommandBuffer cmd, const PassPlan &plan, bool secondary);
+    void record_pass_end(vk::CommandBuffer cmd);
+    vk::CommandBuffer next_pass_buffer();
     // scene_end: this is the last pass instance of the scene (sceGxmEndScene), not a restart
     void stop_render_pass(bool scene_end = false);
     // drops a recording that has no scene content (live resolution change)

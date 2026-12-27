@@ -460,6 +460,9 @@
     <string name="settings_gpu_driver_none_installed">لم يتم تثبيت أي تعريفات مخصصة لـ GPU بعد.</string>
     <string name="settings_gpu_driver_install_failed">فشل تثبيت تعريف GPU.</string>
     <string name="gpu_driver_start_failed_toast">فشل بدء برنامج تشغيل معالج الرسوميات %1$s مرتين متتاليتين. يُستخدم برنامج تشغيل النظام هذه المرة.</string>
+    <string name="picture_restarted_toast">بقيت الشاشة سوداء، لذلك أُعيد تشغيل اللعبة.</string>
+    <string name="picture_system_driver_toast">بقيت الشاشة سوداء مع برنامج تشغيل معالج الرسوميات %1$s، لذلك تعمل هذه اللعبة ببرنامج تشغيل النظام.</string>
+    <string name="picture_standard_settings_toast">بقيت الشاشة سوداء، لذلك تعمل هذه اللعبة ببرنامج تشغيل النظام وإعدادات الصورة القياسية. غيّر إعداداتها لتجربة إعداداتك من جديد.</string>
     <string name="settings_gpu_driver_install_success">تم تثبيت تعريف GPU: %1$s</string>
     <string name="settings_gpu_driver_status_system">تم تحديد برنامج تشغيل Vulkan للنظام</string>
     <string name="settings_gpu_driver_status_system_desc">تم تحديد برنامج تشغيل Vulkan للنظام للتشغيل التالي.</string>
@@ -2233,8 +2236,13 @@
     <string name="controls_hotkeys">اختصارات ذراع التحكم</string>
     <string name="controls_hotkeys_help">مفيد عندما لا يحتوي ذراع التحكم على أزرار إضافية. عند تنفيذ الاختصار لا تستقبل اللعبة هذا التركيب، لذا يبقى Select وحده يعمل في الألعاب.</string>
     <string name="controls_hotkeys_configure">إعداد الاختصارات</string>
-    <string name="controls_hotkeys_configure_desc">اختر الزر المقترن بـ Select لكل إجراء</string>
-    <string name="controls_hotkeys_dialog_desc">اضغط مع الاستمرار على Select ثم الزر الثاني.</string>
+    <string name="controls_hotkeys_configure_desc">زر واحد من اختيارك، أو Select مع زر، لكل إجراء</string>
+    <string name="controls_hotkeys_dialog_desc">اضغط على إجراء واختر زرًا واحدًا، أو Select مع زر ثانٍ: اضغط مطولًا على Select ثم اضغط الزر.</string>
+    <string name="controls_hotkeys_one_button">زر واحد…</string>
+    <string name="controls_hotkeys_one_button_prompt">اضغط على زر هذا الإجراء في وحدة التحكم. لن تستقبله اللعبة بعد ذلك.</string>
+    <string name="controls_hotkeys_rear_touch">تشغيل/إيقاف اللمس الخلفي</string>
+    <string name="rear_touch_on_toast">اللمس الخلفي مُشغّل</string>
+    <string name="rear_touch_off_toast">اللمس الخلفي متوقف</string>
     <string name="controls_floating_left_stick">عصا يسرى عائمة</string>
     <string name="controls_floating_right_stick">عصا يمنى عائمة</string>
     <string name="controls_floating_stick_desc">تتمركز العصا حيث يلمس إبهامك داخل منطقتها.</string>
@@ -2343,7 +2351,7 @@
     <string name="controls_editor_layout_applied">تم تطبيق التخطيط</string>
     <string name="controls_editor_layout_delete">حذف</string>
     <string name="controls_editor_layout_delete_confirm">اضغط على حذف مرة أخرى لإزالته</string>
-    <string name="controls_hotkeys_desc_v">اضغط مع الاستمرار على Select ثم زرًا للحفظ أو التحميل أو الإيقاف المؤقت أو فتح الدليل أو القائمة</string>
+    <string name="controls_hotkeys_desc_v">الحفظ والتحميل والإيقاف المؤقت والقائمة والدليل واللمس الخلفي على أي زر في وحدة التحكم أو على Select مع زر</string>
     <string name="controls_remap_help_v">تغيّر إعادة التعيين ما تستقبله اللعبة من الأزرار اللمسية وأذرع التحكم. يمكن ضبطها لكل الألعاب أو للعبة واحدة من مدير اللعبة.</string>
     <string name="game_menu_handle_gestures_help_v">الإجراءات السريعة لوحة صغيرة بجانب المقبض: حفظ سريع وتحميل سريع ولقطة شاشة والقائمة، دون إيقاف اللعبة. اختر الإيماءة التي تفتحها والإيماءة التي تفتح قائمة اللعبة الكاملة. في وضع \"الإجراءات السريعة فقط\" تُفتح القائمة بزر في اللوحة. تُحفظ اللقطات في Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">يهم عند توصيل عدة أذرع تحكم، مثلًا في وضع PS TV: يصبح ذراع Bluetooth أو USB هو اللاعب 1 قبل أزرار الجهاز المحمول المدمجة، التي تنتقل إلى اللاعب 2. أوقفه لإبقاء الأزرار المدمجة للاعب 1.</string>

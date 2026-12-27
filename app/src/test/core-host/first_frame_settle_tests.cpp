@@ -50,11 +50,29 @@ TEST(FirstFrameSettle, StillBurstingIsNotQuiet) {
         EXPECT_FALSE(settle.frame(sample(0, 100 + (i - 2) * 80, 100 + (i - 2) * 80, 100000 + (i - 2) * 80000, i)));
 }
 
-TEST(FirstFrameSettle, RepresentedPictureWithoutFreshGuestFramesDoesNotSettle) {
+TEST(FirstFrameSettle, TheSamePictureAFewTimesDoesNotSettle) {
     FirstFrameSettle settle;
     settle.frame(sample(0, 0, 0, 0, 1));
-    for (int i = 0; i < 50; ++i)
+    for (int i = 0; i < 30; ++i)
         EXPECT_FALSE(settle.frame(sample(0, 0, 0, 0, 1)));
+}
+
+// saved in a menu or behind a system dialog: the game shows nothing new until the player presses something, and the player was not let in
+TEST(FirstFrameSettle, AGameThatStandsStillIsReadyAfterAboutASecond) {
+    FirstFrameSettle settle;
+    settle.frame(sample(0, 0, 0, 0, 1));
+    int shown = 0;
+    while (shown < 200 && !settle.frame(sample(0, 0, 0, 0, 1)))
+        ++shown;
+    EXPECT_GE(shown, 30);
+    EXPECT_LE(shown, 60);
+}
+
+TEST(FirstFrameSettle, AStandingPictureWithWorkLeftIsNotReady) {
+    FirstFrameSettle settle;
+    settle.frame(sample(0, 0, 0, 0, 1));
+    for (uint64_t i = 1; i < 200; ++i)
+        EXPECT_FALSE(settle.frame(sample(i, 0, 0, 0, 1)));
 }
 
 TEST(GuestClock, FrozenClockOnlyMovesWhenStepped) {

@@ -966,14 +966,22 @@ void VKContext::start_render_pass(bool create_descriptor_set) {
 //   * an attachment whose content is known (tracked content state) is CLEARed instead of LOADed, a discarded one is not loaded at all.
 // Everything that used to be a render pass dependency or a layout transition of the VkRenderPass path is a tracker barrier here (dynamic
 // rendering) or is still covered by the pass' external dependencies (VkRenderPass path), see render_pass_sync.h.
+// A driver that does not execute secondary command buffers (VKState::secondary_passes) gets the draws in a primary one that begins and ends the
+// instance itself; emit_pass then only puts the barriers in front of it and behind it.
 
-void VKContext::begin_deferred_pass() {
+// All of one level: what the driver executes does not change while it is loaded.
+vk::CommandBuffer VKContext::next_pass_buffer() {
     FrameObject &frame = state.frame();
     if (frame.secondary_cursor == frame.secondary_cmds.size()) {
-        const vk::CommandBufferAllocateInfo alloc{ .commandPool = frame.render_pool, .level = vk::CommandBufferLevel::eSecondary, .commandBufferCount = 1 };
+        const vk::CommandBufferAllocateInfo alloc{ .commandPool = frame.render_pool,
+            .level = state.secondary_passes ? vk::CommandBufferLevel::eSecondary : vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1 };
         frame.secondary_cmds.push_back(state.device.allocateCommandBuffers(alloc)[0]);
     }
-    pass_secondary = frame.secondary_cmds[frame.secondary_cursor++];
+    return frame.secondary_cmds[frame.secondary_cursor++];
+}
+
+void VKContext::begin_deferred_pass() {
+    pass_secondary = next_pass_buffer();
     instance_draws = 0;
     instance_queries = 0;
     instance_vertex_textures = false;
@@ -1005,9 +1013,15 @@ void VKContext::begin_deferred_pass() {
         .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit | vk::CommandBufferUsageFlagBits::eRenderPassContinue,
         .pInheritanceInfo = &inherit
     };
-    pass_secondary.begin(begin_info);
     primary_cmd = render_cmd;
     render_cmd = pass_secondary;
+    if (state.secondary_passes) {
+        pass_secondary.begin(begin_info);
+    } else {
+        pass_secondary.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
+        inst_plan = plan_pass(false, nullptr);
+        record_pass_begin(pass_secondary, inst_plan, false);
+    }
 
     // a secondary command buffer inherits no dynamic state, no bound pipeline and no bound descriptors: same list as a fresh scene command buffer
     render_cmd.setViewport(0, viewport);
@@ -1046,6 +1060,168 @@ static void poison_dropped_ds(VKContext &context, vkutil::Image *img, vk::Format
     context.render_cmd.clearDepthStencilImage(img->image, vk::ImageLayout::eTransferDstOptimal, vk::ClearDepthStencilValue{ 0.0f, 0x5A }, range);
 }
 #endif
+
+// The ops of a pass instance from what the tracker knows about its attachments. written_ds: the instance has ended, this is what it can have
+// written to depth/stencil. Null: it only begins, and the ops must hold for anything it may still draw.
+VKContext::PassPlan VKContext::plan_pass(const bool scene_end, const vkutil::sync::IRect *written_ds) const {
+    namespace sync = vkutil::sync;
+    const bool known_draws = written_ds != nullptr;
+    sync::IRect ds_written = known_draws ? *written_ds : sync::IRect{};
+    PassPlan plan;
+    const sync::IRect area_rect{ pass_area.offset.x, pass_area.offset.y, pass_area.offset.x + static_cast<int32_t>(pass_area.extent.width),
+        pass_area.offset.y + static_cast<int32_t>(pass_area.extent.height) };
+    plan.store = derive_depth_store({ inst_pass.guest_store, !scene_depth_unbacked, !(known_draws && scene_end) });
+    plan.depth_load = inst_pass.depth_load;
+    plan.stencil_load = inst_pass.stencil_load;
+    // retired by coverage: a full-area clear before the first draw makes the loaded content dead, the clear itself (recorded in the instance) provides the values
+    if (known_draws && plan.depth_load && inst_depth_overwritten) {
+        plan.depth_load = false;
+        sync::stats().loads_retired++;
+    }
+    if (known_draws && plan.stencil_load && inst_stencil_overwritten) {
+        plan.stencil_load = false;
+        sync::stats().loads_retired++;
+    }
+    const auto choose = [&](const vkutil::Image *img) {
+        const sync::LoadChoice c = sync::derive_load_in_area(img->sync, area_rect, true);
+        (c == sync::LoadChoice::Clear ? sync::stats().loads_to_clear : c == sync::LoadChoice::DontCare ? sync::stats().loads_to_dontcare : sync::stats().loads_kept)++;
+        return c;
+    };
+    // depth and stencil share one content state: only an instance that loads both can be rewritten
+    if (plan.depth_load && plan.stencil_load && current_ds_image && current_ds_image->image)
+        plan.ds_choice = choose(current_ds_image);
+    const sync::ClearValue ds_cleared = current_ds_image ? current_ds_image->sync.cleared_to : sync::ClearValue{};
+    plan.ds_clear = pass_ds_clear;
+    if (plan.ds_choice == sync::LoadChoice::Clear)
+        plan.ds_clear = vk::ClearDepthStencilValue{ ds_cleared.depth, ds_cleared.stencil };
+    // the load op of the pass gives the area another value than the one the image is known to be cleared to
+    plan.new_ds_value = (!inst_pass.depth_load && plan.ds_clear.depth != ds_cleared.depth) || (!inst_pass.stencil_load && plan.ds_clear.stencil != ds_cleared.stencil);
+    if (plan.new_ds_value)
+        ds_written.add(area_rect);
+    if (plan.ds_choice != sync::LoadChoice::Load)
+        plan.depth_load = plan.stencil_load = false; // CLEAR (VkRenderPass: the variant that clears) / DONT_CARE (dynamic rendering, below)
+    // The pass covers only what it writes: a tiled GPU loads and stores nothing around it. Not when it is the pass that gives the whole area its
+    // depth/stencil value. An attachment known to be cleared keeps its value around the pass, unless a store of it was dropped.
+    const bool ds_gets_value = current_ds_image && current_ds_image->image && plan.ds_choice != sync::LoadChoice::DontCare && !(plan.depth_load && plan.stencil_load)
+        && (plan.ds_choice != sync::LoadChoice::Clear || current_ds_image->sync.store_dropped);
+    const bool whole_area = !known_draws || ms_scene.active || interlock_pass_active || ds_gets_value;
+    const sync::IRect covered = whole_area ? area_rect : sync::pass_area_for(area_rect, ds_written);
+    plan.covered_area = vk::Rect2D{ { covered.x0, covered.y0 }, { static_cast<uint32_t>(covered.x1 - covered.x0), static_cast<uint32_t>(covered.y1 - covered.y0) } };
+    if (state.use_dynamic_rendering) {
+        if (!current_color_loaded)
+            plan.color_choice = sync::LoadChoice::DontCare;
+        else if (current_color_base_image && current_color_base_image->image)
+            plan.color_choice = choose(current_color_base_image);
+        if (inst_pass.has_raw && current_color_raw_image && current_color_raw_image->image)
+            plan.raw_choice = choose(current_color_raw_image);
+        if (current_color_base_image)
+            plan.color_cleared = current_color_base_image->sync.cleared_to;
+    }
+    return plan;
+}
+
+// vkCmdBeginRenderPass / vkCmdBeginRendering of a single sample pass instance; the barriers of its attachments are recorded by emit_pass
+void VKContext::record_pass_begin(const vk::CommandBuffer cmd, const PassPlan &plan, const bool secondary) {
+    namespace sync = vkutil::sync;
+    if (!state.use_dynamic_rendering) {
+        vk::RenderPass pass;
+        vk::Framebuffer framebuffer;
+        if (interlock_pass_active) {
+            pass = current_shader_interlock_pass;
+            framebuffer = current_shader_interlock_framebuffer;
+        } else {
+            // the attachments the framebuffer has, not the ones the format could have (raw_copy_policy.h)
+            pass = state.pipeline_cache.retrieve_render_pass(current_color_format, plan.depth_load, plan.stencil_load, plan.store, !record.color_surface.data, false,
+                current_color_raw_image != nullptr, ds_host_format);
+            framebuffer = current_framebuffer;
+        }
+        std::array<vk::ClearValue, 3> clear_values{};
+        clear_values[1].depthStencil = plan.ds_clear;
+        clear_values[2].depthStencil = plan.ds_clear;
+        vk::RenderPassBeginInfo info{ .renderPass = pass, .framebuffer = framebuffer, .renderArea = plan.covered_area };
+        // only the depth/stencil attachment (index 1, or 2 behind the raw alias) can clear; the interlock pass only loads
+        const uint32_t ds_index = current_color_raw_image ? 2U : 1U;
+        const bool ds_clears = !interlock_pass_active && !(plan.depth_load && plan.stencil_load);
+        info.setClearValues(clear_values);
+        info.clearValueCount = ds_clears ? ds_index + 1 : 0;
+        cmd.beginRenderPass(info, secondary ? vk::SubpassContents::eSecondaryCommandBuffers : vk::SubpassContents::eInline);
+        return;
+    }
+
+    const vk::Format ds_format = current_ds_image ? current_ds_image->format : vk::Format::eUndefined;
+    const bool ds_has_stencil = vkutil::format_has_stencil(ds_format);
+    const bool ds_has_depth = vkutil::format_has_depth(ds_format);
+    std::array<vk::RenderingAttachmentInfo, 2> colors{};
+    colors[0] = vk::RenderingAttachmentInfo{
+        .imageView = current_color_view,
+        .imageLayout = vk::ImageLayout::eGeneral,
+        .loadOp = plan.color_choice == sync::LoadChoice::Load ? vk::AttachmentLoadOp::eLoad
+            : plan.color_choice == sync::LoadChoice::Clear     ? vk::AttachmentLoadOp::eClear
+                                                          : vk::AttachmentLoadOp::eDontCare,
+        .storeOp = current_color_loaded ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare,
+    };
+    colors[0].clearValue.color = vk::ClearColorValue(std::array<float, 4>{ plan.color_cleared.color[0], plan.color_cleared.color[1], plan.color_cleared.color[2], plan.color_cleared.color[3] });
+    colors[1] = vk::RenderingAttachmentInfo{
+        .imageView = current_color_raw_view,
+        .imageLayout = vk::ImageLayout::eGeneral,
+        .loadOp = plan.raw_choice == sync::LoadChoice::Load ? vk::AttachmentLoadOp::eLoad
+            : plan.raw_choice == sync::LoadChoice::Clear     ? vk::AttachmentLoadOp::eClear
+                                                        : vk::AttachmentLoadOp::eDontCare,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
+    colors[1].clearValue.color.setUint32({ 0, 0, 0, 0 });
+    const vk::AttachmentStoreOp store_op = plan.store ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare;
+    const auto ds_load_op = [&](bool wants_load) {
+        if ((plan.ds_choice == sync::LoadChoice::DontCare))
+            return vk::AttachmentLoadOp::eDontCare;
+        return wants_load ? vk::AttachmentLoadOp::eLoad : vk::AttachmentLoadOp::eClear;
+    };
+#if ECV_LAB_PROF
+    // tiler emulation (see poison_dropped_ds): a DONT_CARE colour load reads garbage on a tiler; make it a magenta clear
+    if (ecv::oracle::prof::poison_dont_care() && colors[0].loadOp == vk::AttachmentLoadOp::eDontCare) {
+        colors[0].loadOp = vk::AttachmentLoadOp::eClear;
+        colors[0].clearValue.color = vk::ClearColorValue(std::array<float, 4>{ 1.0f, 0.0f, 1.0f, 1.0f });
+    }
+#endif
+    vk::RenderingAttachmentInfo depth{
+        .imageView = current_ds_view,
+        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        .loadOp = ds_load_op(plan.depth_load),
+        .storeOp = store_op,
+    };
+    depth.clearValue.depthStencil = plan.ds_clear;
+    vk::RenderingAttachmentInfo stencil{
+        .imageView = current_ds_view,
+        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        .loadOp = ds_load_op(plan.stencil_load),
+        .storeOp = store_op,
+    };
+    stencil.clearValue.depthStencil = plan.ds_clear;
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::poison_dont_care() && (plan.ds_choice == sync::LoadChoice::DontCare)) {
+        depth.loadOp = stencil.loadOp = vk::AttachmentLoadOp::eClear;
+        depth.clearValue.depthStencil = stencil.clearValue.depthStencil = vk::ClearDepthStencilValue{ 0.0f, 0x5A };
+    }
+#endif
+
+    vk::RenderingInfo rendering{
+        .flags = secondary ? vk::RenderingFlags{ vk::RenderingFlagBits::eContentsSecondaryCommandBuffers } : vk::RenderingFlags{},
+        .renderArea = plan.covered_area,
+        .layerCount = 1,
+        .colorAttachmentCount = inst_pass.has_raw ? 2u : 1u,
+        .pColorAttachments = colors.data(),
+        .pDepthAttachment = ds_has_depth ? &depth : nullptr,
+        .pStencilAttachment = ds_has_stencil ? &stencil : nullptr,
+    };
+    cmd.beginRenderingKHR(rendering);
+}
+
+void VKContext::record_pass_end(const vk::CommandBuffer cmd) {
+    if (state.use_dynamic_rendering)
+        cmd.endRenderingKHR();
+    else
+        cmd.endRenderPass();
+}
 
 void VKContext::emit_pass(bool scene_end) {
     namespace sync = vkutil::sync;
@@ -1099,45 +1275,20 @@ void VKContext::emit_pass(bool scene_end) {
     if (ms_scene.active)
         keep_cleared.disarm = true;
     // ---- the final ops of this instance ----
-    const bool store = derive_depth_store({ inst_pass.guest_store, !scene_depth_unbacked, !scene_end });
+    const PassPlan plan = state.secondary_passes ? plan_pass(scene_end, &ds_written) : inst_plan;
+    if (plan.new_ds_value)
+        ds_written.add(area_rect);
+    const bool store = plan.store;
     if (!store)
         sync::stats().depth_stores_dropped++;
-    bool depth_load = inst_pass.depth_load;
-    bool stencil_load = inst_pass.stencil_load;
-    // retired by coverage: a full-area clear before the first draw makes the loaded content dead, the clear itself (recorded in the instance) provides the values
-    if (depth_load && inst_depth_overwritten) {
-        depth_load = false;
-        sync::stats().loads_retired++;
-    }
-    if (stencil_load && inst_stencil_overwritten) {
-        stencil_load = false;
-        sync::stats().loads_retired++;
-    }
-    // depth and stencil share one content state: only an instance that loads both can be rewritten
-    sync::LoadChoice ds_choice = sync::LoadChoice::Load;
-    if (depth_load && stencil_load && current_ds_image && current_ds_image->image) {
-        ds_choice = sync::derive_load_in_area(current_ds_image->sync, area_rect, true);
-        (ds_choice == sync::LoadChoice::Clear ? sync::stats().loads_to_clear : ds_choice == sync::LoadChoice::DontCare ? sync::stats().loads_to_dontcare : sync::stats().loads_kept)++;
-    }
-    const sync::ClearValue ds_cleared = current_ds_image ? current_ds_image->sync.cleared_to : sync::ClearValue{};
-    vk::ClearDepthStencilValue ds_clear = pass_ds_clear;
-    if (ds_choice == sync::LoadChoice::Clear)
-        ds_clear = vk::ClearDepthStencilValue{ ds_cleared.depth, ds_cleared.stencil };
-    // the load op of the pass gives the area another value than the one the image is known to be cleared to
-    if ((!inst_pass.depth_load && ds_clear.depth != ds_cleared.depth) || (!inst_pass.stencil_load && ds_clear.stencil != ds_cleared.stencil))
-        ds_written.add(area_rect);
-    const bool ds_discard = ds_choice == sync::LoadChoice::DontCare;
+    const bool depth_load = plan.depth_load;
+    const bool stencil_load = plan.stencil_load;
     // a multisampled instance resolves into the single sample depth/stencil (content outside the render area survives): tracked as kept
-    const bool ds_loaded = ms_scene.active || ((depth_load || stencil_load) && ds_choice == sync::LoadChoice::Load);
-    if (ds_choice != sync::LoadChoice::Load)
-        depth_load = stencil_load = false; // CLEAR (VkRenderPass: the variant that clears) / DONT_CARE (dynamic rendering, below)
-    // The pass covers only what it writes: a tiled GPU loads and stores nothing around it. Not when it is the pass that gives the whole area its
-    // depth/stencil value. An attachment known to be cleared keeps its value around the pass, unless a store of it was dropped.
-    const bool ds_gets_value = current_ds_image && current_ds_image->image && ds_choice != sync::LoadChoice::DontCare && !(depth_load && stencil_load)
-        && (ds_choice != sync::LoadChoice::Clear || current_ds_image->sync.store_dropped);
-    const bool whole_area = ms_scene.active || interlock_pass_active || ds_gets_value;
-    const sync::IRect covered = whole_area ? area_rect : sync::pass_area_for(area_rect, ds_written);
-    const vk::Rect2D covered_area{ { covered.x0, covered.y0 }, { static_cast<uint32_t>(covered.x1 - covered.x0), static_cast<uint32_t>(covered.y1 - covered.y0) } };
+    const bool ds_loaded = ms_scene.active || depth_load || stencil_load;
+    const bool ds_gets_value = current_ds_image && current_ds_image->image && plan.ds_choice != sync::LoadChoice::DontCare && !(depth_load && stencil_load)
+        && (plan.ds_choice != sync::LoadChoice::Clear || current_ds_image->sync.store_dropped);
+    const vk::ClearDepthStencilValue ds_clear = plan.ds_clear;
+    const vk::Rect2D covered_area = plan.covered_area;
     if (current_ds_image && !store)
         current_ds_image->sync.store_dropped = true;
     else if (ds_gets_value && !interlock_pass_active && !depth_load && !stencil_load && area_rect.x0 <= 0 && area_rect.y0 <= 0
@@ -1154,18 +1305,22 @@ void VKContext::emit_pass(bool scene_end) {
     vkutil::sync::debug_full_barrier(render_cmd);
 #endif
 
-    if (!state.use_dynamic_rendering) {
-        vk::RenderPass pass;
-        vk::Framebuffer framebuffer;
-        if (interlock_pass_active) {
-            pass = current_shader_interlock_pass;
-            framebuffer = current_shader_interlock_framebuffer;
-        } else {
-            // the attachments the framebuffer has, not the ones the format could have (raw_copy_policy.h)
-            pass = state.pipeline_cache.retrieve_render_pass(current_color_format, depth_load, stencil_load, store, !record.color_surface.data, false,
-                current_color_raw_image != nullptr, ds_host_format);
-            framebuffer = current_framebuffer;
+    const auto run_pass = [&](const PassPlan &pass_plan) {
+        if (state.secondary_passes) {
+            record_pass_begin(render_cmd, pass_plan, true);
+            render_cmd.executeCommands(pass_secondary);
+            record_pass_end(render_cmd);
+            return;
         }
+        // the pass is a command buffer of its own: it goes between what was recorded before it and what comes after it
+        render_cmd.end();
+        scene_parts.push_back(render_cmd);
+        scene_parts.push_back(pass_secondary);
+        render_cmd = next_pass_buffer();
+        render_cmd.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
+    };
+
+    if (!state.use_dynamic_rendering) {
         // sync tracker: the pass' external dependencies cover the tracked state of the attachments, else an explicit barrier first
         sync::Batch pass_batch;
         const auto begin_attachment = [&](vkutil::Image *img, PassAttachment kind, bool loaded, const vk::ImageSubresourceRange &range) {
@@ -1198,25 +1353,14 @@ void VKContext::emit_pass(bool scene_end) {
             const bool ds_clears = !interlock_pass_active && !(depth_load && stencil_load);
             const uint32_t ops = (current_color_loaded ? 0u : 2u) | (1u << 2) | ((ds_clears ? 1u : 0u) << 3) | ((store ? 1u : 0u) << 5) | ((has_ds ? 1u : 0u) << 6)
                 | ((ms_scene.active ? 1u : 0u) << 7) | ((interlock_pass_active ? 1u : 0u) << 8) | ((scene_end ? 1u : 0u) << 9);
-            ecv::oracle::prof::pass_emit_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), ops, covered.x0, covered.y0,
+            ecv::oracle::prof::pass_emit_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), ops, covered_area.offset.x, covered_area.offset.y,
                 covered_area.extent.width, covered_area.extent.height, 0, 0);
         }
 #endif
         if (ms_scene.active) {
             msaa::record_render_pass(*this, MsaaInstance{ !scene_end, inst_pass.guest_store, ds_clear, pass_area });
         } else {
-            std::array<vk::ClearValue, 3> clear_values{};
-            clear_values[1].depthStencil = ds_clear;
-            clear_values[2].depthStencil = ds_clear;
-            vk::RenderPassBeginInfo info{ .renderPass = pass, .framebuffer = framebuffer, .renderArea = covered_area };
-            // only the depth/stencil attachment (index 1, or 2 behind the raw alias) can clear; the interlock pass only loads
-            const uint32_t ds_index = current_color_raw_image ? 2U : 1U;
-            const bool ds_clears = !interlock_pass_active && !(depth_load && stencil_load);
-            info.setClearValues(clear_values);
-            info.clearValueCount = ds_clears ? ds_index + 1 : 0;
-            render_cmd.beginRenderPass(info, vk::SubpassContents::eSecondaryCommandBuffers);
-            render_cmd.executeCommands(pass_secondary);
-            render_cmd.endRenderPass();
+            run_pass(plan);
         }
 #if ECV_LAB_PROF
         ecv::oracle::prof::pass_emit_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), instance_draws, 0);
@@ -1242,16 +1386,8 @@ void VKContext::emit_pass(bool scene_end) {
     const sync::Stage ds_stages = sync::S::eEarlyFragmentTests | sync::S::eLateFragmentTests;
     const sync::Access ds_access = sync::A::eDepthStencilAttachmentRead | sync::A::eDepthStencilAttachmentWrite;
 
-    const auto choose = [&](vkutil::Image *img, bool wants) {
-        if (!wants || !img || !img->image)
-            return wants ? sync::LoadChoice::Load : sync::LoadChoice::DontCare;
-        const sync::LoadChoice c = sync::derive_load_in_area(img->sync, area_rect, true);
-        (c == sync::LoadChoice::Clear ? sync::stats().loads_to_clear : c == sync::LoadChoice::DontCare ? sync::stats().loads_to_dontcare : sync::stats().loads_kept)++;
-        return c;
-    };
-    const sync::LoadChoice color_choice = choose(current_color_base_image, current_color_loaded);
-    const sync::LoadChoice raw_choice = inst_pass.has_raw ? choose(current_color_raw_image, true) : sync::LoadChoice::Load;
-    const sync::ClearValue color_cleared = current_color_base_image ? current_color_base_image->sync.cleared_to : sync::ClearValue{};
+    const sync::LoadChoice color_choice = plan.color_choice;
+    const sync::LoadChoice raw_choice = plan.raw_choice;
 
     sync::Batch batch;
     const auto prepare = [&](vkutil::Image *img, sync::Stage stages, sync::Access access, vk::ImageLayout layout, bool loaded, const vk::ImageSubresourceRange &range) {
@@ -1280,85 +1416,22 @@ void VKContext::emit_pass(bool scene_end) {
         vkutil::aspect_clamped_range(ds_format, vkutil::ds_subresource_range));
     batch.flush(render_cmd);
 
-    std::array<vk::RenderingAttachmentInfo, 2> colors{};
-    colors[0] = vk::RenderingAttachmentInfo{
-        .imageView = current_color_view,
-        .imageLayout = vk::ImageLayout::eGeneral,
-        .loadOp = color_choice == sync::LoadChoice::Load ? vk::AttachmentLoadOp::eLoad
-            : color_choice == sync::LoadChoice::Clear     ? vk::AttachmentLoadOp::eClear
-                                                          : vk::AttachmentLoadOp::eDontCare,
-        .storeOp = current_color_loaded ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare,
-    };
-    colors[0].clearValue.color = vk::ClearColorValue(std::array<float, 4>{ color_cleared.color[0], color_cleared.color[1], color_cleared.color[2], color_cleared.color[3] });
-    colors[1] = vk::RenderingAttachmentInfo{
-        .imageView = current_color_raw_view,
-        .imageLayout = vk::ImageLayout::eGeneral,
-        .loadOp = raw_choice == sync::LoadChoice::Load ? vk::AttachmentLoadOp::eLoad
-            : raw_choice == sync::LoadChoice::Clear     ? vk::AttachmentLoadOp::eClear
-                                                        : vk::AttachmentLoadOp::eDontCare,
-        .storeOp = vk::AttachmentStoreOp::eStore,
-    };
-    colors[1].clearValue.color.setUint32({ 0, 0, 0, 0 });
-    const vk::AttachmentStoreOp store_op = store ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare;
-    const auto ds_load_op = [&](bool wants_load) {
-        if (ds_discard)
-            return vk::AttachmentLoadOp::eDontCare;
-        return wants_load ? vk::AttachmentLoadOp::eLoad : vk::AttachmentLoadOp::eClear;
-    };
-#if ECV_LAB_PROF
-    // tiler emulation (see poison_dropped_ds): a DONT_CARE colour load reads garbage on a tiler; make it a magenta clear
-    if (ecv::oracle::prof::poison_dont_care() && colors[0].loadOp == vk::AttachmentLoadOp::eDontCare) {
-        colors[0].loadOp = vk::AttachmentLoadOp::eClear;
-        colors[0].clearValue.color = vk::ClearColorValue(std::array<float, 4>{ 1.0f, 0.0f, 1.0f, 1.0f });
-    }
-#endif
-    vk::RenderingAttachmentInfo depth{
-        .imageView = current_ds_view,
-        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-        .loadOp = ds_load_op(depth_load),
-        .storeOp = store_op,
-    };
-    depth.clearValue.depthStencil = ds_clear;
-    vk::RenderingAttachmentInfo stencil{
-        .imageView = current_ds_view,
-        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-        .loadOp = ds_load_op(stencil_load),
-        .storeOp = store_op,
-    };
-    stencil.clearValue.depthStencil = ds_clear;
-#if ECV_LAB_PROF
-    if (ecv::oracle::prof::poison_dont_care() && ds_discard) {
-        depth.loadOp = stencil.loadOp = vk::AttachmentLoadOp::eClear;
-        depth.clearValue.depthStencil = stencil.clearValue.depthStencil = vk::ClearDepthStencilValue{ 0.0f, 0x5A };
-    }
-#endif
-
-    vk::RenderingInfo rendering{
-        .flags = vk::RenderingFlagBits::eContentsSecondaryCommandBuffers,
-        .renderArea = covered_area,
-        .layerCount = 1,
-        .colorAttachmentCount = inst_pass.has_raw ? 2u : 1u,
-        .pColorAttachments = colors.data(),
-        .pDepthAttachment = ds_has_depth ? &depth : nullptr,
-        .pStencilAttachment = ds_has_stencil ? &stencil : nullptr,
-    };
 #if ECV_LAB_PROF
     if (ecv::oracle::prof::on()) {
-        const auto op_bits = [](vk::AttachmentLoadOp op) { return op == vk::AttachmentLoadOp::eLoad ? 0u : op == vk::AttachmentLoadOp::eClear ? 1u : 2u; };
+        const auto op_bits = [](sync::LoadChoice c) { return c == sync::LoadChoice::Load ? 0u : c == sync::LoadChoice::Clear ? 1u : 2u; };
         const bool has_ds = ds_has_depth || ds_has_stencil;
-        const uint32_t ops = op_bits(colors[0].loadOp) | ((colors[0].storeOp == vk::AttachmentStoreOp::eStore ? 1u : 0u) << 2)
-            | (op_bits(ds_has_depth ? depth.loadOp : stencil.loadOp) << 3) | ((store ? 1u : 0u) << 5) | ((has_ds ? 1u : 0u) << 6)
+        const uint32_t ds_op = plan.ds_choice == sync::LoadChoice::DontCare ? 2u : (ds_has_depth ? depth_load : stencil_load) ? 0u : 1u;
+        const uint32_t ops = op_bits(color_choice) | ((current_color_loaded ? 1u : 0u) << 2)
+            | (ds_op << 3) | ((store ? 1u : 0u) << 5) | ((has_ds ? 1u : 0u) << 6)
             | ((ms_scene.active ? 1u : 0u) << 7) | ((interlock_pass_active ? 1u : 0u) << 8) | ((scene_end ? 1u : 0u) << 9);
-        ecv::oracle::prof::pass_emit_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), ops, covered.x0, covered.y0,
+        ecv::oracle::prof::pass_emit_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), ops, covered_area.offset.x, covered_area.offset.y,
             covered_area.extent.width, covered_area.extent.height, 0, 0);
     }
 #endif
     if (ms_scene.active) {
         msaa::record_rendering(*this, MsaaInstance{ !scene_end, inst_pass.guest_store, ds_clear, pass_area });
     } else {
-        render_cmd.beginRenderingKHR(rendering);
-        render_cmd.executeCommands(pass_secondary);
-        render_cmd.endRenderingKHR();
+        run_pass(plan);
     }
 #if ECV_LAB_PROF
     ecv::oracle::prof::pass_emit_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), instance_draws, 0);
@@ -1401,6 +1474,8 @@ void VKContext::stop_render_pass(bool scene_end) {
 #if ECV_LAB_PROF
     ecv::oracle::prof::pass_secondary_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(pass_secondary)));
 #endif
+    if (!state.secondary_passes)
+        record_pass_end(pass_secondary);
     pass_secondary.end();
     render_cmd = primary_cmd;
     emit_pass(scene_end);
@@ -1417,6 +1492,7 @@ void VKContext::abandon_empty_recording() {
     state.decode_cost.discard(prerender_cmd);
     prerender_cmd.end();
     render_cmd.end();
+    scene_parts.clear();
     prerender_cmd = nullptr;
     render_cmd = nullptr;
     is_recording = false;
@@ -1495,6 +1571,8 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
 
     // the prerender cmd must be submitted before the render cmd, the pipeline barriers do the rest
     cmdbuffers_to_submit.push_back(prerender_cmd);
+    cmdbuffers_to_submit.insert(cmdbuffers_to_submit.end(), scene_parts.begin(), scene_parts.end());
+    scene_parts.clear();
     cmdbuffers_to_submit.push_back(render_cmd);
     prerender_decode_bytes = 0;
 

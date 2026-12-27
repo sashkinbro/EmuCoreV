@@ -26,6 +26,7 @@
 #include <cheat/functions.h>
 #include <compat/state.h>
 #include <config/settings.h>
+#include <config/standard_picture.h>
 #include <config/state.h>
 #include <config/title_defaults.h>
 #include <config/version.h>
@@ -256,6 +257,10 @@ static Config::CurrentConfig get_runtime_current_config_after_save(
 
 void set_current_config(EmuEnvState &emuenv, const std::string &app_path) {
     config::set_current_config(emuenv.cfg, emuenv.config_path, app_path);
+    if (config::standard_picture_wanted.load(std::memory_order_relaxed)) {
+        config::use_standard_picture(emuenv.cfg.current_config);
+        LOG_WARN("Picture settings of this launch: standard (the screen stayed black before)");
+    }
     emuenv.audio.set_global_volume(emuenv.cfg.current_config.audio_volume / 100.f);
     lang::set_locale(emuenv.cfg.current_config.sys_lang);
 }

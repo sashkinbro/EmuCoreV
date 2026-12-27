@@ -614,7 +614,8 @@ bool validate_program(Address address, bool fragment, const MemoryImage &memory,
         return memory.read_bytes(uint64_t(address) + offset, destination, size, error);
     };
     SceGxmProgram program{};
-    if (!address || (address & 3) || !memory.contains(address, 1)
+    // with a copy the memory it came from may be gone, see bytes_survive
+    if (!address || (address & 3) || (!source && !memory.contains(address, 1))
         || !read_at(0, &program, sizeof(program))
         || program.magic != 0x00505847 || program.size < sizeof(program) || program.size > max_gxm_program_source_size
         || program.is_fragment() != fragment
@@ -690,6 +691,12 @@ bool validate_program(Address address, bool fragment, const MemoryImage &memory,
         if (sampler.resource_index_layout_offset / 4 >= SCE_GXM_MAX_TEXTURE_UNITS) { error = "invalid GXP dependent sampler"; return false; }
     }
     return true;
+}
+
+// `objects`: begin -> end, disjoint
+bool overlaps_object(const std::map<uint64_t, uint64_t> &objects, const uint64_t begin, const uint64_t size) {
+    const auto next = objects.lower_bound(begin + size); // the first one behind it
+    return next != objects.begin() && std::prev(next)->second > begin;
 }
 
 bool matrix_attribute_valid(const SceGxmVertexAttribute &attribute, Address address,
@@ -1021,29 +1028,18 @@ bool validate_gxm_state(const GxmSnapshot &state, const MemoryImage &memory, std
             || !callback(p.vertexUsseAllocCallback.address()) || !callback(p.vertexUsseFreeCallback.address())
             || !callback(p.fragmentUsseAllocCallback.address()) || !callback(p.fragmentUsseFreeCallback.address())) return fail("invalid saved shader patcher");
     }
-    // Program bytes are read again by later draws; guest host-object placement
-    // must not overwrite the saved binary during reconstruction.
-    const auto binary_disjoint = [&](Address address,
-        const std::shared_ptr<const std::vector<uint8_t>> &source) {
+    // A program we keep a copy of is drawn from the copy: the game may have freed its bytes long ago and put another object there (MotoGP 14
+    // does in every race). Without a copy the bytes in the memory are the program, and rebuilding an object over them would destroy it.
+    const auto bytes_survive = [&](Address address, const std::shared_ptr<const std::vector<uint8_t>> &copy) {
         SceGxmProgram program{};
-        uint64_t program_size = 0;
-        if (source) {
-            if (source->size() < sizeof(program)) return false;
-            std::memcpy(&program, source->data(), sizeof(program));
-            program_size = source->size();
-        } else {
-            if (!memory.read_bytes(address, &program, sizeof(program), error)) return false;
-            program_size = program.size;
-        }
-        const uint64_t end = uint64_t(address) + program_size;
-        for (const auto &[begin, object_end] : objects)
-            if (uint64_t(address) < object_end && begin < end) return false;
-        return true;
+        if (copy)
+            return copy->size() >= sizeof(program);
+        return memory.read_bytes(address, &program, sizeof(program), error) && !overlaps_object(objects, address, program.size);
     };
     for (const auto &program : state.vertex_programs)
-        if (!binary_disjoint(program.program.address(), program.program_source)) return fail("GXP binary overlaps a reconstructed host object");
+        if (!bytes_survive(program.program.address(), program.program_source)) return fail("GXP binary overlaps a reconstructed host object");
     for (const auto &program : state.fragment_programs)
-        if (!binary_disjoint(program.program.address(), program.program_source)) return fail("GXP binary overlaps a reconstructed host object");
+        if (!bytes_survive(program.program.address(), program.program_source)) return fail("GXP binary overlaps a reconstructed host object");
     // An immediate context owns one fixed ring, so its cursor never exceeds it. A deferred
     // context's ring pointer and size are replaced independently of the cursor (the game
     // passes null/0 to sceGxmSetDeferredContextVertexBuffer after a command list, or the

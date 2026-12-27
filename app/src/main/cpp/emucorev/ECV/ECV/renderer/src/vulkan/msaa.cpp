@@ -563,7 +563,7 @@ void init(VKState &state) {
     const DsResolvePlan resolve = plan_ds_resolve(caps, (counts & 4) ? 4 : 2, true);
     const bool path_ok = state.use_dynamic_rendering ? caps.dynamic_rendering : caps.render_pass2;
     const bool fetch_ok = state.features.direct_fragcolor && caps.sample_rate_shading && !state.features.support_shader_interlock;
-    ms.enabled = path_ok && counts != 0 && fetch_ok && resolve.kind == DsResolveKind::ResolveAttachment;
+    ms.enabled = state.secondary_passes && path_ok && counts != 0 && fetch_ok && resolve.kind == DsResolveKind::ResolveAttachment;
     LOG_WARN("MSAA: {} (path={} sample counts mask 0x{:X} ds_resolve={} sample_rate_shading={} fetch=input-attachment transient={})",
         ms.enabled ? "available" : "unavailable, every scene stays at 1 sample", state.use_dynamic_rendering ? "dynamic-rendering" : "render-pass", counts,
         resolve.kind == DsResolveKind::ResolveAttachment ? "attachment" : "none", caps.sample_rate_shading, to_string(state.gpu_strategy.transient));

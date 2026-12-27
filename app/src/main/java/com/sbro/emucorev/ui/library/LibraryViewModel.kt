@@ -48,6 +48,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var sortMetadata: Map<String, LibraryGameSortMetadata> = emptyMap()
     private var sizesLoaded = false
     private var refreshJob: Job? = null
+    @Volatile private var folderState: Int? = null
     private var sizeJob: Job? = null
     private val uiPreferences = application.getSharedPreferences("emucorev_library_ui", Context.MODE_PRIVATE)
 
@@ -65,6 +66,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** The screen is shown again: games copied by hand in the meantime appear by themselves. */
+    fun refreshIfChanged() {
+        val known = folderState ?: return // the first look is still on its way
+        viewModelScope.launch {
+            val now = withContext(Dispatchers.IO) { repository.stateOfFolder(getApplication()) }
+            if (now != known) refresh()
+        }
+    }
+
     fun refresh() {
         val context = getApplication<Application>()
         refreshJob?.cancel()
@@ -73,6 +83,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             val storageUnavailable = withContext(Dispatchers.IO) { EmulatorStorage.isStorageUnavailable(context) }
             _uiState.value = _uiState.value.copy(isLoading = true, isSorting = false, storageUnavailable = storageUnavailable)
             val snapshot = withContext(Dispatchers.IO) {
+                folderState = repository.stateOfFolder(context)
                 val games = repository.loadInstalledGames(context)
                 val metadata = games.associate { it.titleId to readInstalledGameSortMetadata(it, includeSize = false) }
                 val recent = (appPreferences.recentGameIds +

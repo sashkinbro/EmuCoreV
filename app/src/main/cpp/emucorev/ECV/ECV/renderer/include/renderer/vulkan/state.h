@@ -91,6 +91,10 @@ struct VKState : public renderer::State {
     std::string mapping_paths;
     // RenderPath::DynamicRendering: scenes use vkCmdBeginRendering (+ local read), no VkRenderPass/VkFramebuffer objects
     bool use_dynamic_rendering = false;
+    // The driver executes secondary command buffers (tried at start-up). MaliSX2 skips them without an error: every pass of a game was lost and
+    // the screen stayed black. Without them a pass is a primary command buffer of its own, begun before its draws (VKContext::begin_deferred_pass).
+    bool secondary_passes = true;
+    bool custom_driver = false; // the one the user chose runs, not the system's
     // Strategy::extended_dynamic_state: cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)
     bool use_extended_dynamic_state = false;
     // DriverFacts::stencil_ops_lost_with_reference: the dynamic stencil state is recorded again after each new reference or mask

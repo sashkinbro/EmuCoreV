@@ -41,6 +41,7 @@
 #include <util/log.h>
 #if ECV_ORACLE && defined(__ANDROID__)
 #include <android/log.h>
+#include <util/lab_native_stacks.h>
 #endif
 
 
@@ -611,6 +612,19 @@ void KernelState::log_thread_hang_dump() {
 #endif
         dump += line + "\n";
     }
+
+    const std::string cores = guest_sched_describe();
+    LOG_ERROR("HANG DUMP: cores\n{}", cores);
+#if ECV_ORACLE && defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "cores:\n%s", cores.c_str());
+#endif
+    dump += cores;
+#if ECV_ORACLE && defined(__ANDROID__) && defined(__aarch64__)
+    lab::native_stacks([&](const std::string &line) {
+        __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "native: %s", line.c_str());
+        dump += line + "\n";
+    });
+#endif
 
     // ecv.log is truncated on relaunch, so also persist the dump where a restart cannot eat it
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());

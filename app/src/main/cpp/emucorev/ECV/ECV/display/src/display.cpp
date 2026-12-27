@@ -161,6 +161,9 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             warmup_presents_seen = presents;
             if (idle && emuenv.load_warmup.step)
                 emuenv.load_warmup.step(vblank_us);
+            // The picture it stands still on is looked at as well: it may wait for the player, who is let in only when it counts as ready
+            if (idle)
+                emuenv.renderer->request_repeat();
             // Same stall bound as the hang watchdog below (about 10 s of 60 Hz vblanks): a guest that shows nothing and prepares
             // nothing is not waiting for the load; the held-back clocks, inputs and sound are given back.
             warmup_stalled_ticks = idle ? warmup_stalled_ticks + 1 : 0;

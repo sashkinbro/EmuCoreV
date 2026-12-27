@@ -265,6 +265,9 @@
     <string name="settings_gpu_driver_none_installed">Noch keine benutzerdefinierten GPU-Treiber installiert.</string>
     <string name="settings_gpu_driver_install_failed">GPU-Treiberinstallation fehlgeschlagen.</string>
     <string name="gpu_driver_start_failed_toast">Der GPU-Treiber %1$s ist zweimal hintereinander nicht gestartet. Diesmal wird der Systemtreiber verwendet.</string>
+    <string name="picture_restarted_toast">Der Bildschirm blieb schwarz, deshalb wurde das Spiel neu gestartet.</string>
+    <string name="picture_system_driver_toast">Mit dem GPU-Treiber %1$s blieb der Bildschirm schwarz, deshalb läuft dieses Spiel mit dem Systemtreiber.</string>
+    <string name="picture_standard_settings_toast">Der Bildschirm blieb schwarz, deshalb läuft dieses Spiel mit dem Systemtreiber und den Standard-Bildeinstellungen. Ändere die Einstellungen, um deine erneut zu testen.</string>
     <string name="settings_gpu_driver_install_success">Installierter GPU-Treiber: %1$s</string>
     <string name="settings_gpu_driver_status_system">System-Vulkan-Treiber ausgewählt</string>
     <string name="settings_gpu_driver_status_system_desc">Der System-Vulkan-Treiber ist für den nächsten Start ausgewählt.</string>
@@ -2213,8 +2216,13 @@
     <string name="controls_hotkeys">Gamepad-Schnelltasten</string>
     <string name="controls_hotkeys_help">Praktisch, wenn der Controller keine freien Tasten hat. Löst eine Schnelltaste aus, erhält das Spiel die Kombination nicht – Select allein funktioniert in Spielen weiter.</string>
     <string name="controls_hotkeys_configure">Schnelltasten festlegen</string>
-    <string name="controls_hotkeys_configure_desc">Wähle für jede Aktion die Taste zu Select</string>
-    <string name="controls_hotkeys_dialog_desc">Select halten, dann die zweite Taste drücken.</string>
+    <string name="controls_hotkeys_configure_desc">Für jede Aktion eine beliebige Taste oder Select mit einer Taste</string>
+    <string name="controls_hotkeys_dialog_desc">Tippe auf eine Aktion und wähle eine Taste oder Select mit einer zweiten Taste: Select halten, dann die Taste drücken.</string>
+    <string name="controls_hotkeys_one_button">Eine Taste…</string>
+    <string name="controls_hotkeys_one_button_prompt">Drücke die Taste für diese Aktion auf dem Gamepad. Das Spiel erhält sie dann nicht mehr.</string>
+    <string name="controls_hotkeys_rear_touch">Hinterer Touch ein/aus</string>
+    <string name="rear_touch_on_toast">Hinterer Touch ein</string>
+    <string name="rear_touch_off_toast">Hinterer Touch aus</string>
     <string name="controls_floating_left_stick">Schwebender linker Stick</string>
     <string name="controls_floating_right_stick">Schwebender rechter Stick</string>
     <string name="controls_floating_stick_desc">Der Stick zentriert sich dort, wo dein Daumen in seinem Bereich aufsetzt.</string>
@@ -2323,7 +2331,7 @@
     <string name="controls_editor_layout_applied">Layout angewendet</string>
     <string name="controls_editor_layout_delete">Löschen</string>
     <string name="controls_editor_layout_delete_confirm">Zum Entfernen erneut auf Löschen tippen</string>
-    <string name="controls_hotkeys_desc_v">Select halten und eine Taste drücken: speichern, laden, pausieren, Lösung oder Menü öffnen</string>
+    <string name="controls_hotkeys_desc_v">Speichern, Laden, Pause, Menü, Guide und hinterer Touch auf jeder Gamepad-Taste oder auf Select mit einer Taste</string>
     <string name="controls_remap_help_v">Neubelegungen ändern, was das Spiel vom Touch-Overlay und von Gamepads empfängt. Sie gelten für alle Spiele oder im Spielmanager für ein einzelnes Spiel.</string>
     <string name="game_menu_handle_gestures_help_v">Schnellaktionen sind ein kleines Panel neben dem Griff: Schnellspeichern, Schnellladen, Screenshot und Menü, ohne das Spiel zu pausieren. Wähle, welche Geste das Panel und welche das volle Spielmenü öffnet. Bei „Nur Schnellaktionen“ ist das Menü eine Taste im Panel. Screenshots landen in Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Wirkt, wenn mehrere Controller verbunden sind, etwa im PS-TV-Modus: Ein Bluetooth- oder USB-Controller wird Spieler 1 vor der eingebauten Steuerung eines Handhelds, die zu Spieler 2 wechselt. Ausschalten, damit die eingebaute Steuerung Spieler 1 bleibt.</string>

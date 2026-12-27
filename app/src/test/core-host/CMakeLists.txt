@@ -76,6 +76,11 @@ add_executable(core_host_tests
     pacing_tests.cpp
     profile_overrides_tests.cpp
     title_defaults_tests.cpp
+    black_screen_tests.cpp
+    title_fixes_tests.cpp
+    license_text_tests.cpp
+    thread_attr_tests.cpp
+    overlay_invisible_tests.cpp
     guest_scheduler_tests.cpp
     texture_rules_tests.cpp
     adpf_thread_scan_tests.cpp
@@ -118,6 +123,8 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/camera/include"
     "${CORE_ROOT}/touch/include"
     "${CORE_ROOT}/hostio/include"
+    "${CORE_ROOT}/patch/include"
+    "${CORE_ROOT}/overlay/include"
     "${CORE_ROOT}/net/include"
     "${CORE_ROOT}/http/include"
     "${CORE_ROOT}/packages/include"
@@ -225,7 +232,7 @@ add_executable(savestate_host_tests EXCLUDE_FROM_ALL
     "${CORE_ROOT}/io/src/device.cpp" "${CORE_ROOT}/io/src/file.cpp" "${CORE_ROOT}/io/src/filesystem.cpp"
     "${CORE_ROOT}/io/src/io.cpp" "${CORE_ROOT}/io/src/state_functions.cpp" "${CORE_ROOT}/rtc/src/rtc.cpp"
     "${CORE_ROOT}/util/src/string_utils.cpp" "${CORE_ROOT}/util/src/fs_utils.cpp")
-target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp staged_install_tests.cpp game_overlay_tests.cpp)
+target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp good_moment_tests.cpp staged_install_tests.cpp game_overlay_tests.cpp)
 target_include_directories(savestate_host_tests PRIVATE ${SS_INCLUDES})
 target_compile_definitions(savestate_host_tests PRIVATE ${SS_DEFINES})
 set_target_properties(savestate_host_tests PROPERTIES CXX_STANDARD 23) # kernel headers use std::expected
@@ -259,7 +266,7 @@ target_link_options(render_sync_host_tests PRIVATE -static -Wl,/force:unresolved
 # Buildout host tests: P7 colour format model, P8 visibility, P12 transfers, P15 rasteriser odds (header-only models).
 # Build and run with run-core-host-tests.ps1 -Target buildout_host_tests.
 add_executable(buildout_host_tests EXCLUDE_FROM_ALL
-    colour_format_tests.cpp visibility_model_tests.cpp raster_model_tests.cpp transfer_model_tests.cpp mip_downscales_tests.cpp buffer_store_model_tests.cpp pipeline_fast_key_tests.cpp mem_protect_tests.cpp guest_forward_tests.cpp np_requests_tests.cpp np_store_tests.cpp
+    colour_format_tests.cpp visibility_model_tests.cpp raster_model_tests.cpp transfer_model_tests.cpp mip_downscales_tests.cpp buffer_store_model_tests.cpp pipeline_fast_key_tests.cpp mem_protect_tests.cpp guest_forward_tests.cpp gxm_memory_callback_tests.cpp np_requests_tests.cpp np_store_tests.cpp
     ngs_saved_converter_tests.cpp "${CORE_ROOT}/ngs/src/rate_converter.cpp"
     "${CORE_ROOT}/vkutil/src/vkutil.cpp" "${CORE_ROOT}/mem/src/mem.cpp" "${CORE_ROOT}/mem/src/allocator.cpp")
 target_include_directories(buildout_host_tests PRIVATE ${SS_INCLUDES})

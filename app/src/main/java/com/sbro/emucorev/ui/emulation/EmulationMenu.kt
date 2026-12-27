@@ -142,6 +142,7 @@ import com.sbro.emucorev.core.SaveStateRepository
 import com.sbro.emucorev.core.SaveStateSlot
 import com.sbro.emucorev.core.VitaCheatSnapshot
 import com.sbro.emucorev.core.VitaCoreConfig
+import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.TrophyRepository
 import com.sbro.emucorev.data.SaveStateAutomationPreferences
 import com.sbro.emucorev.data.GameMenuLayoutStyle
@@ -715,6 +716,15 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
             title = stringResource(R.string.rear_touch_title),
             subtitle = stringResource(R.string.rear_touch_desc),
             onClick = callbacks.onRearTouchSettings
+        )
+        val context = LocalContext.current
+        val preferences = remember(context) { ControlPreferences(context) }
+        val edgeHandle by preferences.gameMenuHandleSettings.collectAsState(initial = preferences.currentGameMenuHandleSettings)
+        MenuToggleRow(
+            label = stringResource(R.string.game_menu_edge_handle),
+            help = stringResource(R.string.game_menu_edge_handle_help),
+            checked = edgeHandle.enabled,
+            onCheckedChange = callbacks.onEdgeHandleChange
         )
         MenuActionRow(
             icon = if (controlsVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -1856,6 +1866,7 @@ data class EmulationMenuCallbacks(
     val onQuickSaveState: () -> Unit,
     val onQuickLoadState: () -> Unit,
     val onRearTouchSettings: () -> Unit = {},
+    val onEdgeHandleChange: (Boolean) -> Unit = {},
     val onOpenGuide: () -> Unit = {},
     val onCloseMenu: () -> Unit = {}
 )

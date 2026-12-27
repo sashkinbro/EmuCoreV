@@ -134,6 +134,13 @@ struct compiled_resource {
         void set_image_resource(uint8_t ref);
         void set_font(font *ref);
 
+        /// Nothing of it can be seen: the clear background that every label and many a row has. Drawing it costs the GPU as much as any other area.
+        bool invisible() const {
+            if (color.a > 0.f || active_effect == effect_type::gloss || active_effect == effect_type::btn_gloss)
+                return false;
+            return active_effect == effect_type::none || (effect.sdf.btn_gloss_height <= 0.f && (effect.sdf.border_color.a <= 0.f || effect.sdf.bw <= 0.f));
+        }
+
         float get_sinus_value() const;
     };
 

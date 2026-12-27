@@ -57,9 +57,14 @@ template <typename T> std::string format(const std::string &, const T &value) { 
 }
 #define LOG_ERROR(...) ((void)0)
 #define LOG_INFO(...) ((void)0)
+#include <packages/license_text.h>
+static bool validate_zrif(const std::string &key) { return key.size() > 100; }
+static std::string made_from; // the key a licence was asked to be made from
+static bool create_license(EmuEnvState &, const std::string &key) { made_from = key; return true; }
 '''
 for marker in (
     "static bool open_license",
+    "static std::string key_of_text_file",
     "static bool get_license_content_ids",
     "bool copy_license",
 ):
@@ -130,6 +135,13 @@ int main() {
     passed &= check(!fs::exists(env.vita_fs_path / "ux0/license/../00000_00-NFSMW000VITA00NA"),
                     "malformed content ID does not create a license destination");
 
+    // a licence as text: the key in it is taken, the binary ones above never get there
+    passed &= check(made_from.empty(), "a binary licence is not read as text");
+    const fs::path text = root / "license.zrif";
+    const std::string key = "KO5ifR1dQ" + std::string(120, 'x');
+    { std::ofstream f(text, std::ios::binary); f << key << "\r\n"; }
+    passed &= check(copy_license(env, text) && made_from == key, "the key of a text file makes the licence");
+
     fs::remove_all(root);
     return passed ? 0 : 1;
 }
@@ -139,7 +151,7 @@ compiler = os.environ.get("CXX") or shutil.which("g++")
 if not compiler and os.name == "nt" and Path("C:/msys64/ucrt64/bin/g++.exe").is_file():
     compiler = "C:/msys64/ucrt64/bin/g++.exe"
 assert compiler, "A C++ compiler is required"
-subprocess.run([compiler, "-std=c++20", "-O0", str(out / "probe.cpp"), "-o", str(out / "probe.exe")], check=True)
+subprocess.run([compiler, "-std=c++20", "-O0", "-I" + str(root / "app/src/main/cpp/emucorev/ECV/ECV/packages/include"), str(out / "probe.cpp"), "-o", str(out / "probe.exe")], check=True)
 result = subprocess.run([str(out / "probe.exe")], capture_output=True, text=True)
 print(result.stdout + result.stderr)
 (out / ("red.log" if result.returncode else "green.log")).write_text(result.stdout + result.stderr)

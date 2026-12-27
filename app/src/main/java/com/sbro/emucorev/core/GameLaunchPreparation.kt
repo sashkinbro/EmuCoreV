@@ -16,11 +16,14 @@ internal object GameLaunchPreparation {
 
     sealed interface Outcome {
         /** [driver]: the custom GPU driver of this launch ("" = system). [refusedDriver]: the chosen one, left out because it kept killing the process. */
-        data class Ready(val driver: String = "", val refusedDriver: String? = null) : Outcome
+        data class Ready(val driver: String = "", val refusedDriver: String? = null, val picture: Picture = Picture()) : Outcome
         data object MissingFirmware : Outcome
         data object MissingFirmwareUpdate : Outcome
         data object Failed : Outcome
     }
+
+    /** What this launch does because the screen stayed black before ([PictureRescue]). [chosenDriver] is the one of the user's settings. */
+    data class Picture(val level: Int = PictureRescue.NONE, val settings: String = "", val chosenDriver: String = "", val first: Boolean = false)
 
     fun prepare(context: Context, titleId: String): Outcome {
         return try {
@@ -35,18 +38,29 @@ internal object GameLaunchPreparation {
             val settings = VitaGameSettingsRepository(context)
             ensureMeasuredGpuForCustomDriver(context, settings, titleId)
             val guard = DriverStartGuard(context)
+            val picture = pictureOf(context, settings.loadProfile(titleId).config, titleId)
             var refused: String? = null
             val driver = settings.syncEffectiveDriverForLaunch(titleId) { name ->
-                guard.failed(name).also { if (it) refused = name }
+                PictureRescue.systemDriver(picture.level) || guard.failed(name).also { if (it) refused = name }
             }.customDriverName
             refused?.let(guard::refused)
             guard.begin(driver)
-            Outcome.Ready(driver, refused)
+            Outcome.Ready(driver, refused, picture)
         } catch (error: Exception) {
             Log.e(TAG, "Launch preparation failed for $titleId", error)
             Outcome.Failed
         }
     }
+
+    private fun pictureOf(context: Context, config: VitaCoreConfig, titleId: String): Picture = runCatching {
+        val rescue = PictureRescue(context)
+        val shader = com.sbro.emucorev.data.RetroArchShaderSelectionRepository(context).effectiveFor(titleId).toString()
+        val key = PictureRescue.settings(config, shader, com.sbro.emucorev.BuildConfig.VERSION_CODE)
+        val level = rescue.level(titleId, key)
+        val first = rescue.takeFirst(titleId) && PictureRescue.systemDriver(level)
+        if (first) PictureRescue.forgetDriverData(EmulatorStorage.runtimeRoot(context), EmulatorStorage.storageRoot(context), titleId)
+        Picture(level, key, config.customDriverName, first)
+    }.onFailure { Log.w(TAG, "Picture rescue state could not be read", it) }.getOrDefault(Picture())
 
     /**
      * A custom driver needs a measured GL_RENDERER; this fresh process has none unless the main app

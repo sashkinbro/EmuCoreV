@@ -158,7 +158,7 @@ struct GxmState {
     std::map<Address, MemoryMapInfo> memory_mapped_regions;
     // sceGxmMapMemory / UnmapMemory (any guest thread) against the readers on the drawing threads
     mutable std::shared_mutex memory_mapped_regions_mutex;
-    std::mutex callback_lock;
+    std::shared_mutex callback_lock; // held shared while a memory callback of the game runs
     // Guards the deferred contexts map and every deferred context's command-list ranges: deferred
     // contexts record (and recycle) command lists on game worker threads while another thread runs
     // sceGxmExecuteCommandList, which looks lists up across all deferred contexts and copies them.

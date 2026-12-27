@@ -33,6 +33,8 @@ public:
         return generation;
     }
     void fresh_frame() { const std::lock_guard lock(mutex_); ++frame_; }
+    // Pictures the game has handed over since it started
+    uint64_t frames() const { const std::lock_guard lock(mutex_); return frame_; }
     Ticket begin_frame(bool guest_frame) {
         const std::lock_guard lock(mutex_);
         // A static restored framebuffer may be waiting for input. Its first
@@ -64,7 +66,7 @@ public:
     }
     void cancel() { const std::lock_guard lock(mutex_); callback_ = {}; gate_ = {}; }
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     inline static std::atomic<uint64_t> next_generation_{0};
     uint64_t generation_ = 0, frame_ = 0;
     bool pending_delivered_ = false;

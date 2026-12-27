@@ -32,6 +32,15 @@ object HostBridge {
     @JvmStatic external fun surfaceChanged(width: Int, height: Int)
     @JvmStatic external fun surfaceDestroyed()
 
+    /** Pictures the running game has handed over; negative without a game or while a system dialog covers it. */
+    @JvmStatic external fun gamePictures(): Long
+
+    /** The core makes its swapchain on a new Vulkan surface. */
+    @JvmStatic external fun replaceSurface()
+
+    /** The next launch ignores the picture settings of the user; asked before every launch. */
+    @JvmStatic external fun standardPicture(wanted: Boolean)
+
     @JvmStatic external fun padAdded(id: Int, name: String, canRumble: Boolean, dualshock: Boolean)
     @JvmStatic external fun padRemoved(id: Int)
     @JvmStatic external fun padPort(id: Int): Int

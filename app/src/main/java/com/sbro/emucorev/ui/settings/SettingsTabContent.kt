@@ -472,9 +472,6 @@ private fun ControlsTab(
     SectionCard(title = stringResource(R.string.controls_remap_section), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
         ControlsRemapSettingsContent()
     }
-    if (touchSettingsShown()) SectionCard(title = stringResource(R.string.game_menu_edge_handle), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        GameMenuEdgeHandleSettingsContent()
-    }
     if (touchSettingsShown()) {
         SectionCard(
             title = stringResource(R.string.touch_layout_settings_title),

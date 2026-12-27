@@ -24,6 +24,7 @@
 #include <kernel/kernel_arith.h>
 #include <kernel/state.h>
 #include <kernel/sync_primitives.h>
+#include <kernel/thread_attr.h>
 #include <kernel/types.h>
 #include <kernel/uid_class.h>
 #include <packages/functions.h>
@@ -1119,7 +1120,7 @@ EXPORT(int, sceKernelCreateThreadForUser, const char *name, SceKernelThreadEntry
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_PRIORITY);
     if (options->stack_size <= 0)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_STACK_SIZE);
-    if (!emuenv.kernel.is_system_process && (options->attr & 0x05785FFF)) // every bit tried, program twin6
+    if (!emuenv.kernel.is_system_process && thread_attr::refused(options->attr))
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if (options->cpu_affinity_mask & ~emuenv.kernel.process_cpu_affinity_mask()) {
 #ifndef NDEBUG

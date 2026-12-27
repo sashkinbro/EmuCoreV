@@ -76,6 +76,7 @@ struct FbFetchInput {
     // begin_deferred_pass / emit_pass): attachments in GENERAL, draws + the per-draw by-region barrier recorded into a SECONDARY command buffer
     // inheriting the rendering formats, executed inside vkCmdBeginRendering(CONTENTS_SECONDARY_COMMAND_BUFFERS). render_pass stays null.
     bool dynamic_rendering = false;
+    bool secondary_passes = true; // false: the draws go straight into the primary command buffer (VKState::secondary_passes)
     uint32_t width = 2048; // the failing case needs a large target (GR: 2160x1224 at 3x)
     uint32_t height = 1152;
     uint32_t draws = 64;
@@ -591,8 +592,28 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
         auto draw_all = [&](bool split, bool use_raw, bool batch) {
             const bool ok = submit_wait([&](vk::CommandBuffer primary) {
                 vk::CommandBuffer c = primary;
+                const auto begin_rendering = [&]() {
+                    std::array<vk::RenderingAttachmentInfo, 2> colors{};
+                    for (size_t k = 0; k < colors.size(); k++)
+                        colors[k] = vk::RenderingAttachmentInfo{ .imageView = k == 0 ? (run_rgba8 ? r.color8_view : r.color_view) : r.raw_view, .imageLayout = vk::ImageLayout::eGeneral,
+                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
+                    const vk::RenderingAttachmentInfo ds_att{ .imageView = r.depth_view, .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                        .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
+                    const vk::RenderingInfo rendering{
+                        .flags = in.secondary_passes ? vk::RenderingFlags{ vk::RenderingFlagBits::eContentsSecondaryCommandBuffers } : vk::RenderingFlags{},
+                        .renderArea = { { 0, 0 }, { W, H } },
+                        .layerCount = 1,
+                        .colorAttachmentCount = 2,
+                        .pColorAttachments = colors.data(),
+                        .pDepthAttachment = ds_has_depth ? &ds_att : nullptr,
+                        .pStencilAttachment = ds_has_stencil ? &ds_att : nullptr,
+                    };
+                    primary.beginRenderingKHR(rendering);
+                };
                 auto begin = [&]() {
-                    if (in.dynamic_rendering) {
+                    if (in.dynamic_rendering && !in.secondary_passes) {
+                        begin_rendering();
+                    } else if (in.dynamic_rendering) {
                         const vk::CommandBufferInheritanceRenderingInfo inherit_rendering{
                             .colorAttachmentCount = 2,
                             .pColorAttachmentFormats = run_rgba8 ? rendering_color8_formats.data() : rendering_color_formats.data(),
@@ -617,23 +638,12 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                         c.endRenderPass();
                         return;
                     }
+                    if (!in.secondary_passes) {
+                        c.endRenderingKHR();
+                        return;
+                    }
                     c.end();
-                    std::array<vk::RenderingAttachmentInfo, 2> colors{};
-                    for (size_t k = 0; k < colors.size(); k++)
-                        colors[k] = vk::RenderingAttachmentInfo{ .imageView = k == 0 ? (run_rgba8 ? r.color8_view : r.color_view) : r.raw_view, .imageLayout = vk::ImageLayout::eGeneral,
-                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
-                    const vk::RenderingAttachmentInfo ds_att{ .imageView = r.depth_view, .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                        .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
-                    const vk::RenderingInfo rendering{
-                        .flags = vk::RenderingFlagBits::eContentsSecondaryCommandBuffers,
-                        .renderArea = { { 0, 0 }, { W, H } },
-                        .layerCount = 1,
-                        .colorAttachmentCount = 2,
-                        .pColorAttachments = colors.data(),
-                        .pDepthAttachment = ds_has_depth ? &ds_att : nullptr,
-                        .pStencilAttachment = ds_has_stencil ? &ds_att : nullptr,
-                    };
-                    primary.beginRenderingKHR(rendering);
+                    begin_rendering();
                     primary.executeCommands(c);
                     primary.endRenderingKHR();
                     c = primary;
@@ -788,7 +798,19 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                     return rep;
                 const bool ok = submit_wait([&](vk::CommandBuffer primary) {
                     vk::CommandBuffer c = primary;
-                    if (in.dynamic_rendering) {
+                    const auto begin_rendering = [&]() {
+                        const vk::RenderingAttachmentInfo color_att{ .imageView = r.color8_view, .imageLayout = vk::ImageLayout::eGeneral,
+                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
+                        const vk::RenderingAttachmentInfo ds_att{ .imageView = r.depth_view, .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
+                        const vk::RenderingInfo rendering{ .flags = in.secondary_passes ? vk::RenderingFlags{ vk::RenderingFlagBits::eContentsSecondaryCommandBuffers } : vk::RenderingFlags{},
+                            .renderArea = { { 0, 0 }, { W, H } }, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &color_att,
+                            .pDepthAttachment = ds_has_depth ? &ds_att : nullptr, .pStencilAttachment = ds_has_stencil ? &ds_att : nullptr };
+                        primary.beginRenderingKHR(rendering);
+                    };
+                    if (in.dynamic_rendering && !in.secondary_passes) {
+                        begin_rendering();
+                    } else if (in.dynamic_rendering) {
                         const vk::CommandBufferInheritanceRenderingInfo inherit_rendering{
                             .colorAttachmentCount = 1, .pColorAttachmentFormats = &c8,
                             .depthAttachmentFormat = ds_has_depth ? in.depth_stencil_format : vk::Format::eUndefined,
@@ -818,16 +840,11 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                     pc.batch = 1.0f;
                     c.pushConstants(r.pipe_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, sizeof(PC), &pc);
                     c.draw(4, static_cast<uint32_t>(drawn.size()), 0, 0);
-                    if (in.dynamic_rendering) {
+                    if (in.dynamic_rendering && !in.secondary_passes) {
+                        c.endRenderingKHR();
+                    } else if (in.dynamic_rendering) {
                         c.end();
-                        const vk::RenderingAttachmentInfo color_att{ .imageView = r.color8_view, .imageLayout = vk::ImageLayout::eGeneral,
-                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
-                        const vk::RenderingAttachmentInfo ds_att{ .imageView = r.depth_view, .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
-                        const vk::RenderingInfo rendering{ .flags = vk::RenderingFlagBits::eContentsSecondaryCommandBuffers, .renderArea = { { 0, 0 }, { W, H } },
-                            .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &color_att,
-                            .pDepthAttachment = ds_has_depth ? &ds_att : nullptr, .pStencilAttachment = ds_has_stencil ? &ds_att : nullptr };
-                        primary.beginRenderingKHR(rendering);
+                        begin_rendering();
                         primary.executeCommands(c);
                         primary.endRenderingKHR();
                         c = primary;

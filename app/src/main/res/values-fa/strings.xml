@@ -576,6 +576,9 @@
     <string name="settings_gpu_driver_none_installed">هنوز هیچ درایور GPU سفارشی نصب نشده است.</string>
     <string name="settings_gpu_driver_install_failed">نصب درایور GPU ناموفق بود.</string>
     <string name="gpu_driver_start_failed_toast">راه‌انداز پردازندهٔ گرافیکی %1$s دو بار پشت سر هم اجرا نشد. این بار از راه‌انداز سیستم استفاده می‌شود.</string>
+    <string name="picture_restarted_toast">صفحه سیاه ماند، بنابراین بازی دوباره اجرا شد.</string>
+    <string name="picture_system_driver_toast">صفحه با راه‌انداز پردازندهٔ گرافیکی %1$s سیاه ماند، بنابراین این بازی با راه‌انداز سیستم اجرا می‌شود.</string>
+    <string name="picture_standard_settings_toast">صفحه سیاه ماند، بنابراین این بازی با راه‌انداز سیستم و تنظیمات استاندارد تصویر اجرا می‌شود. برای امتحان دوبارهٔ تنظیمات خودتان، آن‌ها را تغییر دهید.</string>
     <string name="settings_gpu_driver_install_success">درایور GPU نصب شد: %1$s</string>
     <string name="settings_gpu_driver_status_system">درایور Vulkan سیستم انتخاب شد</string>
     <string name="settings_gpu_driver_status_global">استفاده از درایور GPU عمومی: %1$s</string>
@@ -2214,8 +2217,13 @@
     <string name="controls_hotkeys">میان‌برهای دسته</string>
     <string name="controls_hotkeys_help">وقتی دسته دکمه آزاد ندارد مفید است. وقتی میان‌بر اجرا شود بازی این ترکیب را دریافت نمی‌کند، پس Select به‌تنهایی در بازی‌ها کار می‌کند.</string>
     <string name="controls_hotkeys_configure">تنظیم میان‌برها</string>
-    <string name="controls_hotkeys_configure_desc">برای هر کار دکمه همراه Select را انتخاب کنید</string>
-    <string name="controls_hotkeys_dialog_desc">Select را نگه دارید، سپس دکمه دوم را بزنید.</string>
+    <string name="controls_hotkeys_configure_desc">برای هر کار یک دکمهٔ دلخواه، یا Select همراه با یک دکمه</string>
+    <string name="controls_hotkeys_dialog_desc">روی یک کار بزنید و یک دکمه، یا Select با دکمهٔ دوم را انتخاب کنید: Select را نگه دارید و سپس دکمه را بزنید.</string>
+    <string name="controls_hotkeys_one_button">یک دکمه…</string>
+    <string name="controls_hotkeys_one_button_prompt">دکمهٔ این کار را روی دسته بزنید. بازی دیگر آن را دریافت نمی‌کند.</string>
+    <string name="controls_hotkeys_rear_touch">روشن/خاموش کردن لمس پشتی</string>
+    <string name="rear_touch_on_toast">لمس پشتی روشن شد</string>
+    <string name="rear_touch_off_toast">لمس پشتی خاموش شد</string>
     <string name="controls_floating_left_stick">آنالوگ چپ شناور</string>
     <string name="controls_floating_right_stick">آنالوگ راست شناور</string>
     <string name="controls_floating_stick_desc">آنالوگ همان جایی قرار می‌گیرد که انگشت شما در محدوده‌اش لمس می‌کند.</string>
@@ -2324,7 +2332,7 @@
     <string name="controls_editor_layout_applied">چیدمان اعمال شد</string>
     <string name="controls_editor_layout_delete">حذف</string>
     <string name="controls_editor_layout_delete_confirm">برای حذف، دوباره روی حذف بزنید</string>
-    <string name="controls_hotkeys_desc_v">Select را نگه دارید و دکمه‌ای را بزنید تا ذخیره، بارگذاری، توقف، باز کردن راهنما یا منو انجام شود</string>
+    <string name="controls_hotkeys_desc_v">ذخیره، بارگذاری، مکث، منو، راهنما و لمس پشتی روی هر دکمهٔ دسته، یا روی Select همراه با یک دکمه</string>
     <string name="controls_remap_help_v">نگاشت دوباره چیزی را که بازی از کنترل لمسی و دسته‌ها دریافت می‌کند تغییر می‌دهد. می‌توان آن را برای همه بازی‌ها یا در مدیر بازی برای یک بازی تنظیم کرد.</string>
     <string name="game_menu_handle_gestures_help_v">کارهای سریع یک پنل کوچک کنار دستگیره است: ذخیره سریع، بارگذاری سریع، عکس صفحه و منو، بدون توقف بازی. انتخاب کنید کدام حرکت آن را باز کند و کدام منوی کامل بازی را. در حالت «فقط کارهای سریع»، منو با یک دکمه در پنل باز می‌شود. عکس‌ها در Pictures/EmuCoreV ذخیره می‌شوند.</string>
     <string name="settings_help_gamepad_external_player_one_v">وقتی چند دسته وصل است اهمیت دارد، مثلاً در حالت PS TV: دسته Bluetooth یا USB پیش از کنترل‌های داخلی دستگاه دستی بازیکن ۱ می‌شود و کنترل‌های داخلی به بازیکن ۲ می‌روند. برای ماندن کنترل‌های داخلی به‌عنوان بازیکن ۱ آن را خاموش کنید.</string>

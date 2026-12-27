@@ -576,6 +576,9 @@
     <string name="settings_gpu_driver_none_installed">カスタムGPUドライバーはまだインストールされていません。</string>
     <string name="settings_gpu_driver_install_failed">GPUドライバーのインストールに失敗しました。</string>
     <string name="gpu_driver_start_failed_toast">GPUドライバー「%1$s」が2回続けて起動に失敗しました。今回はシステムドライバーを使用します。</string>
+    <string name="picture_restarted_toast">画面が黒いままだったため、ゲームを再起動しました。</string>
+    <string name="picture_system_driver_toast">GPUドライバー「%1$s」では画面が黒いままだったため、このゲームはシステムドライバーで動作します。</string>
+    <string name="picture_standard_settings_toast">画面が黒いままだったため、このゲームはシステムドライバーと標準の画質設定で動作します。設定を変更すると、もう一度お使いの設定を試せます。</string>
     <string name="settings_gpu_driver_install_success">GPUドライバーをインストールしました: %1$s</string>
     <string name="settings_gpu_driver_status_system">システムのVulkanドライバーを選択中</string>
     <string name="settings_gpu_driver_status_global">グローバルGPUドライバーを使用中: %1$s</string>
@@ -2209,8 +2212,13 @@
     <string name="controls_hotkeys">ゲームパッドのホットキー</string>
     <string name="controls_hotkeys_help">空きボタンがないコントローラーで便利です。ホットキーが働くとゲームにはその組み合わせが送られないので、Select単体はゲーム内で通常どおり使えます。</string>
     <string name="controls_hotkeys_configure">ホットキーを設定</string>
-    <string name="controls_hotkeys_configure_desc">各操作でSelectと組み合わせるボタンを選択</string>
-    <string name="controls_hotkeys_dialog_desc">Selectを押したまま2つ目のボタンを押します。</string>
+    <string name="controls_hotkeys_configure_desc">操作ごとに好きなボタン1つ、またはSelect＋ボタンを選択</string>
+    <string name="controls_hotkeys_dialog_desc">操作をタップして、ボタン1つ、またはSelectと2つ目のボタンを選びます（Selectを押しながらボタンを押します）。</string>
+    <string name="controls_hotkeys_one_button">ボタン1つ…</string>
+    <string name="controls_hotkeys_one_button_prompt">この操作に使うボタンをゲームパッドで押してください。以後、このボタンはゲームに送られません。</string>
+    <string name="controls_hotkeys_rear_touch">背面タッチのオン/オフ</string>
+    <string name="rear_touch_on_toast">背面タッチ：オン</string>
+    <string name="rear_touch_off_toast">背面タッチ：オフ</string>
     <string name="controls_floating_left_stick">フローティング左スティック</string>
     <string name="controls_floating_right_stick">フローティング右スティック</string>
     <string name="controls_floating_stick_desc">エリア内で親指を置いた位置がスティックの中心になります。</string>
@@ -2319,7 +2327,7 @@
     <string name="controls_editor_layout_applied">レイアウトを適用しました</string>
     <string name="controls_editor_layout_delete">削除</string>
     <string name="controls_editor_layout_delete_confirm">もう一度削除をタップすると削除されます</string>
-    <string name="controls_hotkeys_desc_v">Selectを押しながらボタンでセーブ・ロード・一時停止・攻略ガイド・メニュー</string>
+    <string name="controls_hotkeys_desc_v">セーブ、ロード、一時停止、メニュー、ガイド、背面タッチを、ゲームパッドの好きなボタン、またはSelect＋ボタンに割り当て</string>
     <string name="controls_remap_help_v">割り当て変更は、タッチ操作とゲームパッドからゲームが受け取る入力を変えます。全ゲーム共通、またはゲームマネージャーでゲームごとに設定できます。</string>
     <string name="game_menu_handle_gestures_help_v">クイック操作はタブの横に出る小さなパネルで、ゲームを止めずにクイックセーブ、クイックロード、スクリーンショット、メニューを使えます。どの操作でパネルを開き、どの操作でゲームメニュー全体を開くかを選べます。「クイック操作のみ」ではメニューはパネルのボタンから開きます。スクリーンショットは Pictures/EmuCoreV に保存されます。</string>
     <string name="settings_help_gamepad_external_player_one_v">複数のコントローラーを接続したとき（PS TVモードなど）に効きます。BluetoothやUSBのコントローラーが携帯機の内蔵コントロールより先にプレイヤー1になり、内蔵コントロールはプレイヤー2になります。内蔵コントロールをプレイヤー1のままにするにはオフにします。</string>

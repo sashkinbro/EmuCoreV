@@ -106,7 +106,7 @@ object GamepadBindingRules {
             canonicalKey(event.keyCode)
         }
 
-    private fun isBindingCode(code: Int): Boolean =
+    fun isBindingCode(code: Int): Boolean =
         (code in 1..KeyEvent.getMaxKeyCode() && code !in reservedKeys) ||
             code in -(SCAN_CODE_BASE + 0xFFFF)..-SCAN_CODE_BASE ||
             buttonAxes.any { axisCode(it) == code } || isStickCode(code)

@@ -142,6 +142,37 @@ TEST(SaveStateB013, IdleDeferredContextKeepsCursorAfterRingWasReleased) {
     EXPECT_TRUE(ss::validate_gxm_state(state.gxm, *state.memory, state.error)) << state.error;
 }
 
+// ---- MotoGP 14 (27 Dec 2026): refused in every race ------------------------------------------
+
+TEST(SaveStatePrograms, AGameMayReuseTheMemoryOfAProgramWeKeepACopyOf) {
+    if (!fs::exists(lab_root() / "saves"))
+        GTEST_SKIP() << "no lab here";
+    LoadedState state; // a state of the format of today; when that changes, record another one
+    ASSERT_TRUE(state.load(lab_root() / "saves/PCSF00270/oneplus-20261227-quick.ecvs", "programs")) << state.error;
+    ASSERT_TRUE(ss::validate_gxm_state(state.gxm, *state.memory, state.error)) << state.error;
+    ASSERT_FALSE(state.gxm.vertex_programs.empty());
+    ASSERT_FALSE(state.gxm.fragment_programs.empty());
+    ASSERT_FALSE(state.gxm.contexts.empty());
+    const Address object = state.gxm.contexts[0].address;
+    const auto check = [&](auto &program) {
+        ASSERT_TRUE(program.program_source);
+        const auto old = program.program;
+        program.program = decltype(program.program)(object); // another object of GXM lies there now
+        EXPECT_TRUE(ss::validate_gxm_state(state.gxm, *state.memory, state.error)) << state.error;
+        program.program = decltype(program.program)(0x1000); // the memory was given back
+        EXPECT_TRUE(ss::validate_gxm_state(state.gxm, *state.memory, state.error)) << state.error;
+        // without the copy the bytes there are all we have
+        const auto copy = std::exchange(program.program_source, nullptr);
+        program.program = decltype(program.program)(object);
+        EXPECT_FALSE(ss::validate_gxm_state(state.gxm, *state.memory, state.error));
+        program.program_source = copy;
+        program.program = old;
+    };
+    check(state.gxm.vertex_programs[0]);
+    check(state.gxm.fragment_programs[0]);
+    EXPECT_TRUE(ss::validate_gxm_state(state.gxm, *state.memory, state.error)) << state.error;
+}
+
 // ---- B019 -----------------------------------------------------------------------------------
 
 TEST(SaveStateB019, KillzoneArtifactHadDanglingSurfaceEntries) {

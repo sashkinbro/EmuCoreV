@@ -205,6 +205,8 @@ struct State {
     SnapshotGate snapshot_gate;
     FirstPresentReadiness restore_presentation;
     FirstPresentReadiness::Callback restore_presentation_callback;
+    // The shell looks at the screen while a game starts; when it stays black it asks for a new surface.
+    std::atomic<bool> new_surface_wanted{ false };
 
     std::vector<ShadersHash> precompile_queue;
     bool precompile_requested = false;

@@ -204,7 +204,7 @@ static void log_import_call(char emulation_level, uint32_t nid, SceUID thread_id
 #if ECV_LAB_PROF && defined(__ANDROID__)
 // Every pair of function and error once, with who got it: the game or a module of the firmware. A build that suddenly gives an error it never gave
 // before is found by comparing two lists, long before somebody sees a game stand still.
-static void lab_note_error(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, uint32_t caller) {
+static void lab_note_error(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, uint32_t caller, const std::array<uint32_t, 7> &given) {
     const uint32_t result = read_reg(cpu, 0);
     if (result < 0x80010000 || result > 0x80FFFFFF)
         return;
@@ -234,12 +234,17 @@ static void lab_note_error(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, uin
         }
     }
     __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "given error: %s %08x to %s", import_name(nid), result, firmware ? "firmware" : "game");
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "refused call: %s(%08x %08x %08x %08x, %08x %08x %08x) from %08x", import_name(nid), given[0], given[1], given[2], given[3],
+        given[4], given[5], given[6], caller);
 }
 #endif
 
 void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread_id) {
 #if ECV_LAB_PROF && defined(__ANDROID__)
     const uint32_t lab_caller = read_lr(cpu);
+    std::array<uint32_t, 7> lab_given{ read_reg(cpu, 0), read_reg(cpu, 1), read_reg(cpu, 2), read_reg(cpu, 3) };
+    if (const Ptr<uint32_t> stack(read_sp(cpu)); (stack.address() & 0xFFF) <= 0x1000 - 12 && stack.valid(emuenv.mem)) // not over the end of the stack
+        std::copy_n(stack.get(emuenv.mem), 3, lab_given.begin() + 4);
 #endif
 #if ECV_ORACLE
     const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, nid, thread_id);
@@ -314,7 +319,7 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
         ecv::oracle::prof::hle_leave(nid, prof_t0);
 #endif
 #if ECV_LAB_PROF && defined(__ANDROID__)
-    lab_note_error(emuenv, cpu, nid, lab_caller);
+    lab_note_error(emuenv, cpu, nid, lab_caller, lab_given);
 #endif
 }
 

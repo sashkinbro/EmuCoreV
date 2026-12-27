@@ -271,15 +271,16 @@ private fun GamepadCapturePrompt(
         icon = { Icon(Icons.Rounded.Gamepad, contentDescription = null) },
         title = { Text(stringResource(R.string.settings_gamepad_mapping_listening_title)) },
         text = {
-            CaptureGamepadInput(selectedPort, pstvMode, inGame, onCaptured)
+            CaptureGamepadInput(selectedPort, pstvMode, inGame, onCaptured = onCaptured)
             Text(stringResource(R.string.settings_gamepad_mapping_listening_desc, actionLabel))
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
+/** [selectedPort] null takes any gamepad; [accepts] leaves out inputs that make no sense for the caller. */
 @Composable
-private fun CaptureGamepadInput(selectedPort: Int, pstvMode: Boolean, inGame: Boolean, onCaptured: (Int) -> Unit) {
+internal fun CaptureGamepadInput(selectedPort: Int?, pstvMode: Boolean, inGame: Boolean, accepts: (Int) -> Boolean = { true }, onCaptured: (Int) -> Unit) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     val callback by rememberUpdatedState(onCaptured)
     DisposableEffect(window, selectedPort, pstvMode, inGame) {
@@ -297,7 +298,7 @@ private fun CaptureGamepadInput(selectedPort: Int, pstvMode: Boolean, inGame: Bo
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 val port = HostGamepads.controllerPort(event.device, pstvMode, inGame) ?: return original.dispatchKeyEvent(event)
                 val code = GamepadBindingRules.captureKey(event) ?: return original.dispatchKeyEvent(event)
-                if (captured || port != selectedPort) return true
+                if (captured || selectedPort != null && port != selectedPort || !accepts(code)) return true
                 if (event.action == KeyEvent.ACTION_UP && code == unnamedKey) {
                     capture(code)
                 } else if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -314,8 +315,8 @@ private fun CaptureGamepadInput(selectedPort: Int, pstvMode: Boolean, inGame: Bo
                     return original.dispatchGenericMotionEvent(event)
                 }
                 val port = HostGamepads.controllerPort(event.device, pstvMode, inGame) ?: return original.dispatchGenericMotionEvent(event)
-                if (!captured && port == selectedPort) {
-                    motionCapture.key(event, unnamedKeyPressed = unnamedKey != null)?.let(::capture)
+                if (!captured && (selectedPort == null || port == selectedPort)) {
+                    motionCapture.key(event, unnamedKeyPressed = unnamedKey != null)?.takeIf(accepts)?.let(::capture)
                 }
                 return true
             }

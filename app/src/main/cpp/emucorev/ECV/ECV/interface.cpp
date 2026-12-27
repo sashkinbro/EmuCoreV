@@ -59,6 +59,7 @@
 #include <stb_image_write.h>
 
 #include "patch/patch.h"
+#include "patch/title_fixes.h"
 #include "patch/vitagrafix.h"
 
 #include <algorithm>
@@ -1034,6 +1035,13 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
     if (main_module_id >= 0) {
         const auto module = emuenv.kernel.loaded_modules[main_module_id];
         LOG_INFO("Main executable {} ({}) loaded", module->info.module_name, emuenv.self_path);
+        if (emuenv.self_path == EBOOT_PATH) {
+            const auto &code = module->info.segments[0];
+            if (const auto start = code.vaddr.cast<uint8_t>()) {
+                if (const size_t places = title_fixes::apply(emuenv.io.title_id, { start.get(emuenv.mem), code.memsz }))
+                    LOG_INFO("A mistake of the game itself is corrected in {} places", places);
+            }
+        }
         const Patches patches = get_patches(emuenv.patch_path, emuenv.io.title_id, "app0:" + emuenv.self_path);
         if (!patches.empty())
             do_patches(emuenv.mem, patches, module->info);

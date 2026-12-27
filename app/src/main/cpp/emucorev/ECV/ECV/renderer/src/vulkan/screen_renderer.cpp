@@ -55,7 +55,9 @@
 #endif
 
 #ifdef __ANDROID__
+#include <config/standard_picture.h>
 #include <hostio/hostio.h>
+#include <sys/system_properties.h>
 #include <vulkan/vulkan_android.h>
 #endif
 
@@ -131,6 +133,9 @@ bool ScreenRenderer::create() {
 
         this->surface = surface_handle;
         surface_created = true;
+#if ECV_LAB_PROF
+        surfaces_made++;
+#endif
 #endif
     } else if (const auto *handle = std::get_if<renderer::WaylandDisplayHandle>(&display_handle)) {
 #if defined(HAVE_WAYLAND)
@@ -495,6 +500,14 @@ void ScreenRenderer::cleanup() {
 // Bounded so a stalled presentation engine cannot block the render thread forever: the waits below
 // are retried until they succeed or the session is aborted.
 static constexpr uint64_t next_image_timeout = 100'000'000ULL; // 100 ms
+// A swapchain that gives no image for this long (3 s) will not give one any more: a new surface takes its place.
+static constexpr int acquire_waits_before_new_surface = 30;
+
+void ScreenRenderer::replace_surface(const char *reason) {
+    need_rebuild = true;
+    need_surface_recreate = true;
+    rebuild_reason = reason;
+}
 
 bool ScreenRenderer::acquire_swapchain_image() {
     if (!window_has_drawable_size(state)) {
@@ -526,11 +539,14 @@ bool ScreenRenderer::acquire_swapchain_image() {
     }
 
     if (swapchain) {
+        int waits = 0;
         do {
             acquire_result = state.device.acquireNextImageKHR(swapchain,
                 next_image_timeout, image_acquired_semaphores[current_frame], vk::Fence(), &swapchain_image_idx);
             // a timeout leaves the semaphore unsignaled, so retrying with it is valid
-        } while (acquire_result == vk::Result::eTimeout && !state.render_abort.load(std::memory_order_relaxed));
+        } while (acquire_result == vk::Result::eTimeout && ++waits < acquire_waits_before_new_surface && !state.render_abort.load(std::memory_order_relaxed));
+        if (acquire_result == vk::Result::eTimeout && waits >= acquire_waits_before_new_surface)
+            replace_surface("acquire: no image comes back");
     }
 
     const bool has_acquired_image = acquire_result == vk::Result::eSuccess || acquire_result == vk::Result::eSuboptimalKHR;
@@ -547,6 +563,7 @@ bool ScreenRenderer::acquire_swapchain_image() {
             need_surface_recreate = acquire_result == vk::Result::eErrorSurfaceLostKHR;
         } else {
             LOG_WARN("Failed to get next image. Error: {}", vk::to_string(acquire_result));
+            replace_surface("acquire: error"); // staying with it would leave the screen black for the rest of the session
         }
 
         current_cmd_buffer = nullptr;
@@ -610,10 +627,35 @@ void ScreenRenderer::begin_default_render_pass() {
     current_cmd_buffer.beginRenderPass(pass_info, vk::SubpassContents::eInline);
 }
 
+#if ECV_LAB_PROF && defined(__ANDROID__)
+// lab: `setprop debug.ecv.black N`, a screen that stays black for the watch of the shell (PictureWatch.kt) to notice.
+// 1 until a new surface is made, 2 with a custom driver, 3 with the settings of the user, 4 always
+static bool lab_black(const VKState &state, const int surfaces_made) {
+    static const int mode = [] {
+        char text[PROP_VALUE_MAX]{};
+        return __system_property_get("debug.ecv.black", text) > 0 ? text[0] - '0' : 0;
+    }();
+    switch (mode) {
+    case 1: return surfaces_made < 2;
+    case 2: return state.custom_driver;
+    case 3: return !config::standard_picture_wanted.load(std::memory_order_relaxed);
+    case 4: return true;
+    default: return false;
+    }
+}
+#endif
+
 void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport,
     const emucorev::shaders::ShaderChainImage *shader_source) {
     if (swapchain_image_idx == ~0 && !acquire_swapchain_image())
         return;
+
+#if ECV_LAB_PROF && defined(__ANDROID__)
+    if (lab_black(state, surfaces_made)) {
+        begin_default_render_pass();
+        return;
+    }
+#endif
 
     std::string shader_error;
     const bool shader_chain_ready = shader_chain.applyPending(
@@ -835,7 +877,8 @@ bool ScreenRenderer::handle_present_result(vk::Result result) {
         rebuild_reason = result == vk::Result::eErrorOutOfDateKHR ? "present: out of date" : "present: surface lost";
         need_surface_recreate = result == vk::Result::eErrorSurfaceLostKHR;
     } else if (result != vk::Result::eSuccess) {
-        LOG_ERROR("Could not present KHR.");
+        LOG_ERROR("Could not present: {}", vk::to_string(result));
+        replace_surface("present: error");
         return false;
     }
     return result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR;
@@ -1047,6 +1090,10 @@ bool ScreenRenderer::ensure_swapchain() {
         vsync_enabled = pending_vsync != 0;
         need_rebuild = true;
         rebuild_reason = "v-sync setting changed";
+    }
+    if (state.new_surface_wanted.exchange(false, std::memory_order_relaxed)) {
+        LOG_WARN("Present: the shell sees no picture, a new surface is made");
+        replace_surface("no picture on the screen");
     }
 
     if (!need_rebuild && !need_surface_recreate && swapchain) {

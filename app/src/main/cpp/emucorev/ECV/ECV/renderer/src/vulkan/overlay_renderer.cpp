@@ -238,13 +238,15 @@ void OverlayRenderer::ensure_frame_resources(uint32_t frame_count) {
     }
 }
 
-void OverlayRenderer::create_pipeline(vk::RenderPass render_pass) {
-    if (m_pipelines[0]) {
-        if (m_current_render_pass == render_pass)
-            return;
-        destroy_pipeline();
-    }
+vk::Pipeline OverlayRenderer::pipeline_for(int topology, uint32_t fragment_config, bool blur) {
+    const uint32_t key = static_cast<uint32_t>(topology) | fragment_config << 8 | static_cast<uint32_t>(blur) << 31;
+    const auto [it, first] = m_pipelines.try_emplace(key);
+    if (first)
+        it->second = create_pipeline(topology, fragment_config, blur);
+    return it->second;
+}
 
+vk::Pipeline OverlayRenderer::create_pipeline(int topology, uint32_t fragment_config, bool blur) {
     vk::Device device = m_state->device;
 
     vk::PipelineShaderStageCreateInfo vert_info{
@@ -257,6 +259,19 @@ void OverlayRenderer::create_pipeline(vk::RenderPass render_pass) {
         .module = m_frag_shader,
         .pName = "main"
     };
+    const struct {
+        uint32_t fragment_config;
+        vk::Bool32 blur;
+    } constants{ fragment_config, blur };
+    static constexpr std::array<vk::SpecializationMapEntry, 2> constant_places = {
+        vk::SpecializationMapEntry{ 0, 0, sizeof(uint32_t) },
+        vk::SpecializationMapEntry{ 1, sizeof(uint32_t), sizeof(vk::Bool32) }
+    };
+    vk::SpecializationInfo specialization{};
+    specialization.setMapEntries(constant_places);
+    specialization.dataSize = sizeof(constants);
+    specialization.pData = &constants;
+    frag_info.pSpecializationInfo = &specialization;
     std::array<vk::PipelineShaderStageCreateInfo, 2> shader_stages = { vert_info, frag_info };
 
     vk::VertexInputBindingDescription binding_descr{
@@ -322,47 +337,42 @@ void OverlayRenderer::create_pipeline(vk::RenderPass render_pass) {
         vk::PrimitiveTopology::eTriangleFan,
     };
 
-    for (int i = 0; i < NUM_TOPOLOGIES; ++i) {
-        vk::PipelineInputAssemblyStateCreateInfo input_assembly{
-            .topology = topologies[i]
-        };
+    vk::PipelineInputAssemblyStateCreateInfo input_assembly{
+        .topology = topologies[topology]
+    };
 
-        vk::GraphicsPipelineCreateInfo pipeline_info{
-            .pVertexInputState = &vertex_input,
-            .pInputAssemblyState = &input_assembly,
-            .pViewportState = &viewport_state,
-            .pRasterizationState = &rasterizer,
-            .pMultisampleState = &multisampling,
-            .pDepthStencilState = &depth_stencil,
-            .pColorBlendState = &color_blending,
-            .pDynamicState = &dynamic_info,
-            .layout = m_pipeline_layout,
-            .renderPass = render_pass,
-            .subpass = 0
-        };
-        pipeline_info.setStages(shader_stages);
+    vk::GraphicsPipelineCreateInfo pipeline_info{
+        .pVertexInputState = &vertex_input,
+        .pInputAssemblyState = &input_assembly,
+        .pViewportState = &viewport_state,
+        .pRasterizationState = &rasterizer,
+        .pMultisampleState = &multisampling,
+        .pDepthStencilState = &depth_stencil,
+        .pColorBlendState = &color_blending,
+        .pDynamicState = &dynamic_info,
+        .layout = m_pipeline_layout,
+        .renderPass = m_current_render_pass,
+        .subpass = 0
+    };
+    pipeline_info.setStages(shader_stages);
 
-        const auto result = device.createGraphicsPipeline(VK_NULL_HANDLE, pipeline_info);
-        if (result.result != vk::Result::eSuccess) {
-            LOG_ERROR("Failed to create overlay Vulkan pipeline (topology {})", i);
-            continue;
-        }
-        m_pipelines[i] = result.value;
+    const auto result = device.createGraphicsPipeline(VK_NULL_HANDLE, pipeline_info);
+    if (result.result != vk::Result::eSuccess) {
+        LOG_ERROR("Failed to create overlay Vulkan pipeline (topology {}, config {:x})", topology, fragment_config);
+        return nullptr;
     }
-
-    m_current_render_pass = render_pass;
+    return result.value;
 }
 
 void OverlayRenderer::destroy_pipeline() {
     if (!m_state)
         return;
     vk::Device device = m_state->device;
-    for (auto &p : m_pipelines) {
-        if (p) {
+    for (const auto &[key, p] : m_pipelines) {
+        if (p)
             device.destroy(p);
-            p = nullptr;
-        }
     }
+    m_pipelines.clear();
     m_current_render_pass = nullptr;
 }
 
@@ -776,10 +786,9 @@ void OverlayRenderer::draw_command(vk::CommandBuffer cmd,
     const overlay::compiled_resource::command &draw_cmd,
     float viewport_w, float viewport_h,
     float viewport_x, float viewport_y) {
-    if (draw_cmd.verts.empty())
-        return;
-
     const auto &config = draw_cmd.config;
+    if (draw_cmd.verts.empty() || config.invisible())
+        return;
 
     const vk::DeviceSize data_size = draw_cmd.verts.size() * sizeof(overlay::vertex);
     const vk::DeviceSize aligned_size = (data_size + 15) & ~vk::DeviceSize(15);
@@ -935,9 +944,10 @@ void OverlayRenderer::draw_command(vk::CommandBuffer cmd,
 
     cmd.bindVertexBuffers(0, vb.buffer, this_offset);
 
-    int prim_idx = pipeline_index(config.primitives);
-    if (m_pipelines[prim_idx])
-        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, m_pipelines[prim_idx]);
+    const vk::Pipeline pipeline = pipeline_for(pipeline_index(config.primitives), frag_cfg, config.blur_strength != 0);
+    if (!pipeline)
+        return;
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
 
     switch (config.primitives) {
     case overlay::primitive_type::quad_list: {
@@ -1036,9 +1046,10 @@ void OverlayRenderer::render(vk::CommandBuffer cmd_buffer,
     if (!m_state || m_prepared_views.empty())
         return;
 
-    create_pipeline(render_pass);
-    if (!m_pipelines[0])
-        return;
+    if (m_current_render_pass != render_pass) {
+        destroy_pipeline();
+        m_current_render_pass = render_pass;
+    }
 
     vk::Viewport vk_viewport{
         .x = viewport_x,

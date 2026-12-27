@@ -1082,11 +1082,17 @@ static void display_entry_thread(EmuEnvState &emuenv) {
     }
 }
 
-static Ptr<void> gxmRunDeferredMemoryCallback(KernelState &kernel, const MemState &mem, std::mutex &global_lock, std::uint32_t &return_size, Ptr<SceGxmDeferredContextCallback> callback, Ptr<void> userdata,
-    const std::uint32_t size, const SceUID thread_id) {
-    const std::lock_guard<std::mutex> guard(global_lock);
-
-    const ThreadStatePtr thread = kernel.get_thread(thread_id);
+// The game gives the memory itself, on the thread that called, like libgxm: a deferred context is recorded by whatever thread the game likes.
+// No lock around it: two threads are inside their callbacks at the same time on the console, and one that waited here for another one's callback
+// would neither give its core up nor stop for a quick save. Only the end of the process waits for the callbacks.
+static Ptr<void> gxmRunDeferredMemoryCallback(const MemState &mem, std::shared_mutex &running_callbacks, std::uint32_t &return_size, Ptr<SceGxmDeferredContextCallback> callback, Ptr<void> userdata,
+    const std::uint32_t size) {
+    ThreadState *const thread = g_tls_guest_thread;
+    if (!thread) {
+        LOG_ERROR("A GXM memory callback was asked for outside of the game's threads");
+        return {};
+    }
+    const std::shared_lock<std::shared_mutex> guard(running_callbacks);
     const Address final_size_addr = stack_alloc(*thread->cpu, 4);
 
     Ptr<void> result(thread->run_callback(callback.address(), { userdata.address(), size, final_size_addr }));
@@ -1178,7 +1184,7 @@ struct SceGxmContext {
 
     std::unique_ptr<renderer::Context> renderer;
 
-    std::mutex &callback_lock;
+    std::shared_mutex &callback_lock;
     std::recursive_mutex &command_lists_lock;
 
     Ptr<uint8_t> alloc_space{};
@@ -1205,7 +1211,7 @@ struct SceGxmContext {
     gxm::DefaultUniformReservation vertex_reservation;
     gxm::DefaultUniformReservation fragment_reservation;
 
-    SceGxmContext(std::mutex &callback_lock_, std::recursive_mutex &command_lists_lock_)
+    SceGxmContext(std::shared_mutex &callback_lock_, std::recursive_mutex &command_lists_lock_)
         : callback_lock(callback_lock_)
         , command_lists_lock(command_lists_lock_) {
     }
@@ -1283,7 +1289,7 @@ struct SceGxmContext {
         curr_command_list->memory_ranges.push(it);
     }
 
-    bool make_new_alloc_space(KernelState &kern, const MemState &mem, const SceUID thread_id, bool force = false) {
+    bool make_new_alloc_space(const MemState &mem, bool force = false) {
         if (alloc_space && (state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)) {
             return false;
         }
@@ -1313,8 +1319,8 @@ struct SceGxmContext {
         } else {
             constexpr uint32_t DEFAULT_SIZE = 1024;
 
-            Ptr<void> space = gxmRunDeferredMemoryCallback(kern, mem, callback_lock, actual_size, state.vdm_memory_callback,
-                state.memory_callback_userdata, DEFAULT_SIZE, thread_id);
+            Ptr<void> space = gxmRunDeferredMemoryCallback(mem, callback_lock, actual_size, state.vdm_memory_callback,
+                state.memory_callback_userdata, DEFAULT_SIZE);
 
             if (!space) {
                 LOG_ERROR("VDM callback runs out of memory!");
@@ -1329,7 +1335,7 @@ struct SceGxmContext {
         return true;
     }
 
-    bool reserve_vdm_slot(KernelState &kern, const MemState &mem, const SceUID thread_id) {
+    bool reserve_vdm_slot(const MemState &mem) {
         if (state.type != SCE_GXM_CONTEXT_TYPE_DEFERRED) {
             return false;
         }
@@ -1339,7 +1345,7 @@ struct SceGxmContext {
         constexpr uint32_t allocated_on_vdm = 4;
 
         if (alloc_space.address() + allocated_on_vdm > alloc_space_end.address()) {
-            if (!make_new_alloc_space(kern, mem, thread_id, true)) {
+            if (!make_new_alloc_space(mem, true)) {
                 return false;
             }
         }
@@ -1348,8 +1354,8 @@ struct SceGxmContext {
         return true;
     }
 
-    std::uint8_t *linearly_allocate(KernelState &kern, const MemState &mem, const SceUID thread_id, const std::uint32_t size) {
-        if (!reserve_vdm_slot(kern, mem, thread_id)) {
+    std::uint8_t *linearly_allocate(const MemState &mem, const std::uint32_t size) {
+        if (!reserve_vdm_slot(mem)) {
             return nullptr;
         }
 
@@ -1358,11 +1364,11 @@ struct SceGxmContext {
     }
 
     template <typename T>
-    T *linearly_allocate(KernelState &kern, const MemState &mem, const SceUID thread_id) {
-        return reinterpret_cast<T *>(linearly_allocate(kern, mem, thread_id, sizeof(T)));
+    T *linearly_allocate(const MemState &mem) {
+        return reinterpret_cast<T *>(linearly_allocate(mem, sizeof(T)));
     }
 
-    renderer::Command *allocate_new_command(KernelState &kern, const MemState &mem, SceUID current_thread_id) {
+    renderer::Command *allocate_new_command(const MemState &mem) {
         renderer::Command *new_command = nullptr;
 
         if (state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
@@ -1372,7 +1378,7 @@ struct SceGxmContext {
                 new_command->flags |= renderer::Command::FLAG_FROM_HOST;
             }
         } else {
-            if (!reserve_vdm_slot(kern, mem, current_thread_id)) {
+            if (!reserve_vdm_slot(mem)) {
                 return nullptr;
             }
             new_command = (curr_command_list ? curr_command_list->commands : commands_outside_lists).allocate(spare_command_blocks);
@@ -1543,7 +1549,7 @@ void shutdown(EmuEnvState &emuenv) {
     emuenv.renderer->wake_all_waiters();
 
     // wait for any deferred GXM callback to finish before continuing shutdown
-    const std::lock_guard<std::mutex> callback_guard(emuenv.gxm.callback_lock);
+    const std::lock_guard<std::shared_mutex> callback_guard(emuenv.gxm.callback_lock);
 }
 
 } // namespace gxm
@@ -2062,11 +2068,9 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
             if (auto *vk = dynamic_cast<renderer::vulkan::VKContext *>(context->renderer.get()))
                 vk->render_target = static_cast<renderer::vulkan::VKRenderTarget *>(target);
         }
-        KernelState *kernel = &emuenv.kernel;
         MemState *mem = &emuenv.mem;
-        const SceUID thread_id = emuenv.main_thread_id;
-        context->renderer->alloc_func = [context, kernel, mem, thread_id]() {
-            return context->allocate_new_command(*kernel, *mem, thread_id);
+        context->renderer->alloc_func = [context, mem]() {
+            return context->allocate_new_command(*mem);
         };
         context->renderer->free_func = snapshot.deferred
             ? renderer::CommandFreeFunc([](renderer::Command *) {})
@@ -2668,7 +2672,7 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     // what was set between the lists is the beginning of this one
     std::swap(deferredContext->curr_command_list->commands, deferredContext->commands_outside_lists);
 
-    if (!deferredContext->make_new_alloc_space(emuenv.kernel, emuenv.mem, thread_id)) {
+    if (!deferredContext->make_new_alloc_space(emuenv.mem)) {
         return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);
     }
 
@@ -2676,8 +2680,8 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     deferredContext->alloc_space_start = deferredContext->alloc_space;
 
     if (!deferredContext->state.vertex_ring_buffer) {
-        deferredContext->state.vertex_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.kernel, emuenv.mem, emuenv.gxm.callback_lock, deferredContext->state.vertex_ring_buffer_size,
-            deferredContext->state.vertex_memory_callback, deferredContext->state.memory_callback_userdata, DEFAULT_RING_SIZE, thread_id);
+        deferredContext->state.vertex_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.mem, emuenv.gxm.callback_lock, deferredContext->state.vertex_ring_buffer_size,
+            deferredContext->state.vertex_memory_callback, deferredContext->state.memory_callback_userdata, DEFAULT_RING_SIZE);
 
         if (!deferredContext->state.vertex_ring_buffer) {
             return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);
@@ -2685,8 +2689,8 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     }
 
     if (!deferredContext->state.fragment_ring_buffer) {
-        deferredContext->state.fragment_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.kernel, emuenv.mem, emuenv.gxm.callback_lock, deferredContext->state.fragment_ring_buffer_size,
-            deferredContext->state.fragment_memory_callback, deferredContext->state.memory_callback_userdata, DEFAULT_RING_SIZE, thread_id);
+        deferredContext->state.fragment_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.mem, emuenv.gxm.callback_lock, deferredContext->state.fragment_ring_buffer_size,
+            deferredContext->state.fragment_memory_callback, deferredContext->state.memory_callback_userdata, DEFAULT_RING_SIZE);
 
         if (!deferredContext->state.fragment_ring_buffer) {
             return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);
@@ -2694,11 +2698,10 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     }
 
     // Set command allocate functions
-    KernelState *kernel = &emuenv.kernel;
     MemState *mem = &emuenv.mem;
 
-    deferredContext->renderer->alloc_func = [deferredContext, kernel, mem, thread_id]() {
-        return deferredContext->allocate_new_command(*kernel, *mem, thread_id);
+    deferredContext->renderer->alloc_func = [deferredContext, mem]() {
+        return deferredContext->allocate_new_command(*mem);
     };
 
     deferredContext->renderer->free_func = [](renderer::Command *cmd) {
@@ -3252,15 +3255,13 @@ EXPORT(int, sceGxmCreateContext, const SceGxmContextParams *params, Ptr<SceGxmCo
     ctx->state.vdm_buffer = params->vdmRingBufferMem;
     ctx->state.vdm_buffer_size = params->vdmRingBufferMemSize;
 
-    ctx->make_new_alloc_space(emuenv.kernel, emuenv.mem, thread_id);
+    ctx->make_new_alloc_space(emuenv.mem);
 
     // Set command allocate functions
-    // The command buffer will not be reallocated, so this is fine to use this thread ID
-    KernelState *kernel = &emuenv.kernel;
     MemState *mem = &emuenv.mem;
 
-    ctx->renderer->alloc_func = [ctx, kernel, mem, thread_id]() {
-        return ctx->allocate_new_command(*kernel, *mem, thread_id);
+    ctx->renderer->alloc_func = [ctx, mem]() {
+        return ctx->allocate_new_command(*mem);
     };
 
     ctx->renderer->free_func = [ctx](renderer::Command *cmd) {
@@ -4258,8 +4259,7 @@ EXPORT(int, sceGxmEndCommandList, SceGxmContext *deferredContext, SceGxmCommandL
     const uint64_t identity = allocate_command_list_identity();
     if (!identity) return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
     // only set the first two fields for commandList (its size is assumed to be 32 bytes by the game)
-    commandList->list = deferredContext->linearly_allocate<renderer::CommandList>(emuenv.kernel, emuenv.mem,
-        thread_id);
+    commandList->list = deferredContext->linearly_allocate<renderer::CommandList>(emuenv.mem);
 
     // also update our own command list
     deferredContext->curr_command_list->list = commandList->list;
@@ -4368,7 +4368,7 @@ static bool append_deferred_command_list(SceGxmContext &dest_context, KernelStat
             return false;
         }
 
-        renderer::Command *copy = dest_context.allocate_new_command(kern, mem, thread_id);
+        renderer::Command *copy = dest_context.allocate_new_command(mem);
         if (!copy) {
             destroy_copied_command_chain(dest_context, first_copy);
             return false;
@@ -5581,8 +5581,8 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
 
     if (next_used > context->state.fragment_ring_buffer_size) {
         if (context->state.type != SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
-            context->state.fragment_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.kernel, emuenv.mem, emuenv.gxm.callback_lock, context->state.fragment_ring_buffer_size,
-                context->state.fragment_memory_callback, context->state.memory_callback_userdata, DEFAULT_RING_SIZE, thread_id);
+            context->state.fragment_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.mem, emuenv.gxm.callback_lock, context->state.fragment_ring_buffer_size,
+                context->state.fragment_memory_callback, context->state.memory_callback_userdata, DEFAULT_RING_SIZE);
 
             if (!context->state.fragment_ring_buffer) {
                 return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);
@@ -5633,8 +5633,8 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
 
     if (next_used > context->state.vertex_ring_buffer_size) {
         if (context->state.type != SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
-            context->state.vertex_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.kernel, emuenv.mem, emuenv.gxm.callback_lock, context->state.vertex_ring_buffer_size,
-                context->state.vertex_memory_callback, context->state.memory_callback_userdata, DEFAULT_RING_SIZE, thread_id);
+            context->state.vertex_ring_buffer = gxmRunDeferredMemoryCallback(emuenv.mem, emuenv.gxm.callback_lock, context->state.vertex_ring_buffer_size,
+                context->state.vertex_memory_callback, context->state.memory_callback_userdata, DEFAULT_RING_SIZE);
 
             if (!context->state.vertex_ring_buffer) {
                 return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);

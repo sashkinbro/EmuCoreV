@@ -288,6 +288,20 @@ public:
         return core >= 0 && core < USER_CORES ? cores_[core].thread : nullptr;
     }
 
+#if !defined(NDEBUG) || ECV_ORACLE
+    // For the list of what every thread waits for: visit(cpu, core or -1, priority, cores, its host thread waits for a core)
+    template <typename Visit>
+    void look(Visit &&visit) const {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        for (int c = 0; c < USER_CORES; c++) {
+            if (const Ticket *t = cores_[c].thread)
+                visit(t->cpu, c, t->priority_, t->cores_, t->arrived_);
+        }
+        for (const Ticket *t : ready_)
+            visit(t->cpu, -1, t->priority_, t->cores_, t->arrived_);
+    }
+#endif
+
 private:
     struct Holder {
         Ticket *thread = nullptr;

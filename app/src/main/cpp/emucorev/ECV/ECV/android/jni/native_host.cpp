@@ -20,8 +20,12 @@
 
 #include "jni_util.h"
 
+#include <config/standard_picture.h>
 #include <ctrl/state.h>
+#include <dialog/state.h>
+#include <emuenv/state.h>
 #include <hostio/hostio.h>
+#include <renderer/state.h>
 #include <session/session.h>
 #include <util/android_jni.h>
 #include <util/host_power.h>
@@ -93,6 +97,28 @@ Java_com_sbro_emucorev_core_vita_HostBridge_surfaceChanged(JNIEnv *, jclass, jin
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_HostBridge_surfaceDestroyed(JNIEnv *, jclass) {
     hostio::window_destroyed();
+}
+
+// Pictures the running game has handed over; -1 without a game or while a dialog of the system stands over it
+JNIEXPORT jlong JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_gamePictures(JNIEnv *, jclass) {
+    const auto *emuenv = ecv::session().emuenv();
+    if (!emuenv || !emuenv->renderer || emuenv->common_dialog.status == SCE_COMMON_DIALOG_STATUS_RUNNING)
+        return -1;
+    return static_cast<jlong>(emuenv->renderer->restore_presentation.frames());
+}
+
+// The screen stays black although the game draws: the picture gets a new surface
+JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_replaceSurface(JNIEnv *, jclass) {
+    if (auto *emuenv = ecv::session().emuenv(); emuenv && emuenv->renderer)
+        emuenv->renderer->new_surface_wanted.store(true, std::memory_order_relaxed);
+}
+
+// The next launch goes with the standard picture settings, or with those of the user
+JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_standardPicture(JNIEnv *, jclass, jboolean wanted) {
+    config::standard_picture_wanted.store(wanted == JNI_TRUE, std::memory_order_relaxed);
 }
 
 JNIEXPORT void JNICALL

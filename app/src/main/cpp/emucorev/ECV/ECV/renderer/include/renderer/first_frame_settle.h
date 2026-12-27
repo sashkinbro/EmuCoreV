@@ -29,11 +29,14 @@ namespace renderer {
 // translating a little code every frame, so "nothing at all" is never reached: a frame is quiet when no pipeline was compiled, nothing is
 // being prepared right now, the GPU keeps up with the submits (the work of the previous frame is finished) and every other kind is down
 // to the level the last frames settled at (and far below the burst of the first frames). The game is shown after consecutive quiet
-// frames that include fresh guest frames. There is no time limit: readiness is "no pending work".
+// frames that include fresh guest frames. There is no time limit: readiness is "no pending work". A game that stood still when it was saved
+// (a menu, a system dialog, a pause) may deliver no frame at all until somebody presses a button: the same picture shown often enough with
+// nothing left to prepare is ready too.
 class FirstFrameSettle {
 public:
     static constexpr uint32_t quiet_frames_needed = 3;
     static constexpr uint64_t fresh_frames_needed = 2;
+    static constexpr uint32_t still_frames_needed = 40; // about a second of the same picture (RepeatPace)
     static constexpr size_t kinds = 3;       // textures, images, guest code (pipelines are judged on their own)
     static constexpr size_t window = 6;      // frames the "settled level" is taken over
     static constexpr uint64_t burst_divisor = 20; // quiet is at most 1/20 of the largest burst seen
@@ -82,7 +85,7 @@ public:
             return false;
         }
         ++quiet_streak_;
-        return quiet_streak_ >= quiet_frames_needed && s.fresh_frames - streak_fresh_start_ >= fresh_frames_needed;
+        return (quiet_streak_ >= quiet_frames_needed && s.fresh_frames - streak_fresh_start_ >= fresh_frames_needed) || quiet_streak_ >= still_frames_needed;
     }
 
     uint32_t quiet_streak() const { return quiet_streak_; }
