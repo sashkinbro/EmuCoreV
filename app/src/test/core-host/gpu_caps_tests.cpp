@@ -264,6 +264,34 @@ TEST(DepthWindow, DrawsWhatTheConsoleDraws) {
     }
 }
 
+// The depth clamp turns the clipping of the rasteriser off. It is asked for only where that clipping would be another one than the console's.
+TEST(DepthWindow, TheDepthClampIsOnlyForWhatTheRasteriserClipsWrong) {
+    using renderer::depth_clamp_needed;
+    for (const auto &[offset, scale] : { std::pair{ 0.5f, 0.5f }, { 0.05f, 0.05f }, { 0.502f, 0.498f }, { 0.5f, -0.5f }, { 999.0f, 0.0f } })
+        EXPECT_FALSE(depth_clamp_needed(false, offset, scale)) << offset << " " << scale;
+    EXPECT_TRUE(depth_clamp_needed(false, 0.0f, 1.0f));
+    EXPECT_TRUE(depth_clamp_needed(false, 0.5f, 1.0f));
+    // the viewport is off: its depth is brought into the range by the shader
+    EXPECT_FALSE(depth_clamp_needed(true, 0.0f, 1.0f));
+}
+
+// The pause menu of The Amazing Spider-Man: a quad on the eye plane, nearer than the near plane in all its corners. Without the depth clamp the
+// rasteriser itself throws it away, whatever the sign of w; a GPU that got it with the clamp on painted half of the screen black.
+TEST(DepthWindow, AQuadNearerThanTheNearPlaneIsThrownAwayByTheRasteriser) {
+    constexpr float corners_y[] = { 8.69668293f, 8.70668316f, 8.69668293f, 8.70668316f };
+    const auto window = renderer::depth_window(0.5f, 0.5f);
+    ASSERT_FALSE(renderer::depth_clamp_needed(false, 0.5f, 0.5f));
+    bool in_front = false, behind = false;
+    for (const float y : corners_y) {
+        const float z = -1.00130653f * y + 8.69303703f, w = -1.00000012f * y + 8.70168209f;
+        in_front |= w > 0.0f;
+        behind |= w < 0.0f;
+        EXPECT_LT(z, -w);
+        EXPECT_LT(z * window.shader_scale + w * window.shader_offset, 0.0f); // one plane of the rasteriser has all corners outside
+    }
+    EXPECT_TRUE(in_front && behind);
+}
+
 TEST(DepthWindow, TheRasteriserClipsWhereverTheRangeFits) {
     using renderer::depth_window;
     const auto usual = depth_window(0.5f, 0.5f);
@@ -309,9 +337,7 @@ TEST(GpuDriverFacts, OtherVendorsGetNoQualcommWorkaround) {
     EXPECT_FALSE(mali.custom_driver_capable);
     EXPECT_FALSE(mali.present_gui_in_own_pass);
     EXPECT_FALSE(mali.swapchain_storage_unsupported);
-    EXPECT_FALSE(mali.queue_global_priority_unsupported);
     const DriverFacts nvidia = driver_facts({ vendor_id_nvidia, 4, 0 });
-    EXPECT_TRUE(nvidia.queue_global_priority_unsupported);
     EXPECT_TRUE(nvidia.mprotect_on_imported_host_memory);
     EXPECT_FALSE(nvidia.custom_driver_capable);
 }

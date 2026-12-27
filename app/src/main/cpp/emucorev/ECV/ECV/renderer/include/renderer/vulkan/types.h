@@ -29,6 +29,9 @@
 #include <renderer/vulkan/raster_model.h>
 #include <renderer/vulkan/scene_writes.h>
 #include <renderer/vulkan/surface_sync.h>
+#include <renderer/vulkan/guest_span_set.h>
+#include <renderer/vulkan/recent_entries.h>
+#include <renderer/vulkan/stencil_once.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/visibility_model.h>
 #include <shader/fetch_lift.h>
@@ -317,6 +320,8 @@ struct TrappedBuffer {
 // this is used for: storage buffers, index buffers and vertex buffers
 struct BufferTrapping {
     std::map<Address, TrappedBuffer> trapped_buffers;
+    // the way to an entry without a walk through the map: thousands of draws a frame ask for the same few thousand buffers
+    RecentEntries<TrappedBuffer> recent;
     // Used when no buffer trapping is applied
     TrappedBuffer temp_buffer;
 
@@ -490,7 +495,7 @@ struct VKContext : public renderer::Context {
     };
     std::vector<GpuConstants> gpu_constants;
     // guest memory that programs with stores write through their uniform buffers
-    std::vector<GuestSpan> stored_spans;
+    GuestSpanSet stored_spans;
 
     // used to implement the Visibility Buffer
     std::map<Address, VisibilityBuffer> visibility_buffers;
@@ -580,6 +585,7 @@ struct VKContext : public renderer::Context {
     // the guest surface has a depth / stencil aspect and the host format can hold it (otherwise that test is off, like on the Vita)
     bool ds_depth_test = true;
     bool ds_stencil_test = true;
+    StencilOnce stencil_once;
     // GXM bias units -> host bias units (depends on the precision of the host depth format)
     float ds_bias_units_scale = 1.0f;
     // front values are mirrored in record.depth_bias_*, which also survives a save state; the back values only live here
@@ -801,5 +807,7 @@ struct VKRenderTarget : public renderer::RenderTarget {
 struct VKFragmentProgram : public renderer::FragmentProgram {
     vk::PipelineColorBlendAttachmentState blending;
     uint64_t blending_hash;
+    // PipelineCache::adds_to_colour: 0 = not looked at yet, 1 = no, 2 = yes
+    uint8_t adds_to_colour = 0;
 };
 } // namespace renderer::vulkan

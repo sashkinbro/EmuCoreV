@@ -18,7 +18,8 @@
 namespace emucorev::savestate {
 namespace {
 
-constexpr uint32_t max_items = 4096;
+// As many as the kernel part of a state may hold of one kind (kernel_state_io.h): Silent Hill keeps over 4096 event flags in a level
+constexpr uint32_t max_items = 65536;
 constexpr uint32_t max_text = 1u << 20;
 constexpr uint32_t max_icon = 32u << 20;
 
@@ -305,7 +306,7 @@ bool parse_services(const std::vector<uint8_t> &data, ServicesSnapshot &services
             good = read.good && block.ok() && !block.remaining();
         });
         if (!good) {
-            error = "invalid block in the services section";
+            error = std::string("invalid block ") + std::string(reinterpret_cast<const char *>(&id), sizeof(id)) + " in the services section";
             return false;
         }
     }

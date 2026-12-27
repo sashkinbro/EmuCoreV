@@ -774,6 +774,8 @@ ss::GxmSnapshot sample_gxm_snapshot() {
     context.state.active = true;
     context.renderer_record.depth_bias_unit = -4;
     context.renderer_record.depth_bias_slope = 2;
+    // older saves have the W buffer in the place of the depth clamp: it follows from the viewport, whatever is written there
+    context.renderer_record.depth_clamp = true;
     context.command_next_free_pos = 128;
     context.command_allocator_size = 64;
     context.pending_first = 1;
@@ -854,6 +856,7 @@ TEST(SaveStateRoundTrip, GxmSectionKeepsEngine20Fields) {
     EXPECT_TRUE(context.state.visibility_back_is_increment);
     EXPECT_TRUE(context.state.active);
     EXPECT_EQ(context.renderer_record.depth_bias_unit, -4);
+    EXPECT_FALSE(context.renderer_record.depth_clamp);
     EXPECT_EQ(std::memcmp(context.yuv_profile, original.contexts[0].yuv_profile, sizeof(context.yuv_profile)), 0);
     ASSERT_EQ(context.deferred_lists.size(), 1u);
     EXPECT_EQ(context.deferred_lists[0].ranges, original.contexts[0].deferred_lists[0].ranges);
@@ -1633,6 +1636,32 @@ TEST(SaveStateServices, OldNewerAndDamagedStates) {
     for (size_t size = 1; size < whole.size(); ++size)
         accepted += ss::parse_services({ whole.data().begin(), whole.data().begin() + size }, parsed, error);
     EXPECT_LE(accepted, 15u); // one fewer than there are blocks
+}
+
+// Whatever the kernel part of a state may hold has to fit here too: Silent Hill has over 4096 event flags in a level, and its quick
+// save was refused.
+TEST(SaveStateServices, AsManyKernelObjectsAsTheKernelPartTakes) {
+    auto original = sample_services();
+    original.event_flags.clear();
+    original.threads.clear();
+    for (int32_t id = 1; id <= 65536; id++) {
+        original.event_flags.push_back({ id, static_cast<uint32_t>(id) * 3 });
+        original.threads.push_back({ id, 160, 0 });
+    }
+    ss::BufferWriter bytes;
+    ss::encode_services(original, bytes);
+    ss::ServicesSnapshot parsed;
+    std::string error;
+    ASSERT_TRUE(ss::parse_services(bytes.data(), parsed, error)) << error;
+    ASSERT_EQ(parsed.event_flags.size(), 65536u);
+    EXPECT_EQ(parsed.event_flags.back().pattern, 65536u * 3);
+    ASSERT_EQ(parsed.threads.size(), 65536u);
+
+    // and what is refused is named
+    std::vector<uint8_t> damaged = bytes.data();
+    damaged[8] = 0xFF, damaged[9] = 0xFF, damaged[10] = 0xFF, damaged[11] = 0xFF; // how many threads there are
+    EXPECT_FALSE(ss::parse_services(damaged, parsed, error));
+    EXPECT_NE(error.find("KRNL"), std::string::npos) << error;
 }
 
 TEST(IoFiles, ANameNobodyHasYetStaysAsAskedFor) {

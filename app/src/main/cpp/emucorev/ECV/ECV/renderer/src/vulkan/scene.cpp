@@ -94,26 +94,6 @@ static void copy_uniform_slack(VKContext &context, MemState &mem, const Address 
     std::memcpy(mirror + copy_range->offset, guest + copy_range->offset, static_cast<size_t>(copy_range->size));
 }
 
-static bool written_by_shader(const VKContext &context, const Address address, const uint32_t size) {
-    return std::any_of(context.stored_spans.begin(), context.stored_spans.end(), [&](const GuestSpan &span) {
-        return address < span.end && static_cast<uint64_t>(address) + size > span.start;
-    });
-}
-
-static void note_shader_stores(VKContext &context, const Address address, const uint32_t size) {
-    GuestSpan span{ address, static_cast<uint64_t>(address) + size };
-    if (std::any_of(context.stored_spans.begin(), context.stored_spans.end(), [&](const GuestSpan &known) { return known.start <= span.start && known.end >= span.end; }))
-        return;
-    // one span for everything that touches it
-    std::erase_if(context.stored_spans, [&](const GuestSpan &known) {
-        if (known.end < span.start || known.start > span.end)
-            return false;
-        span = { std::min(known.start, span.start), std::max(known.end, span.end) };
-        return true;
-    });
-    context.stored_spans.push_back(span);
-}
-
 // The part of a uniform buffer that the draw brings to its program (shader/draw_constants.h) goes into the info block
 template <typename Block>
 static void take_draw_constants(VKContext &context, MemState &mem, Block &block, const bool vertex_shader, const int block_num, const shader::DrawConstants::Part &part, const Address data, const bool gpu_written) {
@@ -178,9 +158,9 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
 #endif
     if (context.state.features.enable_memory_mapping) {
         const bool aliases_surface = context.state.surface_cache.sync_surface_for_gpu_read(data.address(), data_size_upload);
-        const bool shader_written = !context.stored_spans.empty() && written_by_shader(context, data.address(), data_size_upload);
+        const bool shader_written = context.stored_spans.touches(data.address(), data_size_upload);
         if (program->stores_buffers)
-            note_shader_stores(context, data.address(), data_size_upload);
+            context.stored_spans.add(data.address(), data_size_upload);
 
         if (const shader::DrawConstants &constants = program->constants; constants.size != 0 && constants.parts[block_num].size != 0) {
             if (vertex_shader)
@@ -959,6 +939,10 @@ static void fill_frag_ublock_late(VKContext &context) {
     frag_ublock.inv_frag_height = 1.0f / static_cast<float>(context.render_target->height);
 }
 
+static bool is_half_colour(const vk::Format format) {
+    return format == vk::Format::eR16G16B16A16Sfloat || format == vk::Format::eR16G16Sfloat || format == vk::Format::eR16Sfloat;
+}
+
 static bool is_unorm_colour(vk::Format format) {
     switch (format) {
     case vk::Format::eR8G8B8A8Unorm:
@@ -1011,6 +995,10 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     const VKFragmentProgram &vk_fragment = *reinterpret_cast<const VKFragmentProgram *>(gxm_fragment_program.renderer_data.get());
     if (vk_fragment.blending.blendEnable || !vk_fragment.blending.colorWriteMask)
         return (why = "gxm blend", shader::FetchLift::None);
+    // Light that the program adds to a float surface by itself (fetch_add.h): nothing depends on the values, so nothing else has to be known
+    if (const auto entry = state.colour_entry(record.color_base_format); entry && entry->blend_ok && is_half_colour(entry->format)
+        && state.pipeline_cache.adds_to_colour(gxm_fragment_program, fragment_program_gxp))
+        return shader::FetchLift::Add;
     if (std::any_of(context.gpu_constants.begin(), context.gpu_constants.end(), [](const VKContext::GpuConstants &part) { return !part.vertex_shader; }))
         return (why = "constants written by the GPU", shader::FetchLift::None);
     if (record.color_surface.colorFormat == SCE_GXM_COLOR_FORMAT_U8_A
@@ -1176,7 +1164,7 @@ static shader::FetchLift decide_fetch_lift(VKContext &context, MemState &mem, co
         static std::unordered_set<uint64_t> logged;
         uint64_t key = 0;
         std::memcpy(&key, gxm_fragment_program.renderer_data->hash.data(), sizeof(key));
-        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : lift == shader::FetchLift::Watched ? "blended on trust" : why;
+        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : lift == shader::FetchLift::Watched ? "blended on trust" : lift == shader::FetchLift::Add ? "added" : why;
         const uint64_t pair_key = key ^ (reinterpret_cast<uintptr_t>(now) * 0x9e3779b97f4a7c15ull);
         if (logged.size() < 4096 && logged.insert(pair_key).second) {
             LOG_WARN("fetch lift {:016x}: {}", key, now);
@@ -1395,7 +1383,10 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         context.fetch_lift = fetch_lift;
         context.refresh_pipeline = true;
     }
-    const bool fetches = fragment_program_gxp.is_frag_color_used() && fetch_lift == shader::FetchLift::None;
+    // A draw without a fragment stage (the game has switched it off, to draw into the stencil only) reads nothing
+    const bool no_fragments = context.record.front_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED
+        && (context.record.two_sided != SCE_GXM_TWO_SIDED_ENABLED || context.record.back_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED);
+    const bool fetches = fragment_program_gxp.is_frag_color_used() && !no_fragments && fetch_lift == shader::FetchLift::None;
 #if ECV_LAB_PROF
     if (fetch_lift != shader::FetchLift::None)
         prof::count(prof::C_fetch_lifted);
@@ -1449,7 +1440,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
     if (context.state.features.preserve_f16_nan_as_u16) {
         const VKFragmentProgram &vk_frag_program = *reinterpret_cast<VKFragmentProgram *>(gxm_fragment_program.renderer_data.get());
-        if (vk_frag_program.blending.blendEnable)
+        if (vk_frag_program.blending.blendEnable || fetch_lift == shader::FetchLift::Add)
             context.state.surface_cache.mark_current_surface_blended();
     }
     if (context.state.features.direct_fragcolor && fetches && context.state.features.split_fbfetch_between_draws
@@ -1886,6 +1877,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     const bool serialize_prims = ((context.state.features.serialize_fbfetch_primitives && writes_color) || prof_reverse_fetch) && context.state.features.direct_fragcolor
         && fetches && context.in_renderpass
         && !(context.shell_fetch_snapshot && !context.ms_scene.active); // a snapshot input holds the pre-draw pixels whatever the order
+    // (nor can they where the stencil lets a pixel be coloured only once: stencil_once.h)
+    const bool one_primitive_at_a_time = serialize_prims && (prof_reverse_fetch || draws_mask_update || !context.ds_stencil_test || !context.stencil_once(context.record));
     bool prims_issued = false; // a serialised draw orders every sub-draw after the first one (also across facings, brush and clip repeats)
     const auto issue_draw = [&]() {
         uint32_t step = 0, size = 0, min_size = 0;
@@ -1898,7 +1891,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         default: break;
         }
         const uint32_t total = static_cast<uint32_t>(count);
-        const bool one_by_one = serialize_prims || type == SCE_GXM_PRIMITIVE_TRIANGLE_EDGES;
+        const bool one_by_one = one_primitive_at_a_time || type == SCE_GXM_PRIMITIVE_TRIANGLE_EDGES;
         if (!one_by_one || (instance_count <= 1 && (step == 0 || total <= size))) {
             if (serialize_prims && prims_issued)
                 fbfetch_self_dependency(context);
@@ -1909,7 +1902,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
             return;
         }
-        if (serialize_prims)
+        if (one_primitive_at_a_time)
             LOG_INFO_ONCE("Framebuffer fetch without in-draw order: fetching draws are issued one primitive at a time");
         for (uint32_t n = 0; n < instance_count; n++) {
             const uint32_t inst = prof_reverse_fetch ? instance_count - 1 - n : n;

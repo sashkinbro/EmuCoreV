@@ -46,6 +46,7 @@
 #include <renderer/shaders.h>
 #include <renderer/shader_variant.h>
 #include <shader/declared_samplers.h>
+#include <shader/fetch_add.h>
 #include <shader/fetch_lift.h>
 #include <shader/hint_use.h>
 #include <shader/vertex_pull.h>
@@ -1568,7 +1569,6 @@ static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], co
     set_field(offsetof(GxmRecordState, region_clip_mode), SCE_GXM_REGION_CLIP_OUTSIDE);
     const bool false_val = false;
     set_field(offsetof(GxmRecordState, w_clamp_off), false_val);
-    set_field(offsetof(GxmRecordState, w_buffer), false_val);
     set_field(offsetof(GxmRecordState, front_line_fill_last_pixel), false_val);
     set_field(offsetof(GxmRecordState, back_line_fill_last_pixel), false_val);
 
@@ -1620,6 +1620,29 @@ vk::CullModeFlags PipelineCache::draw_cull_mode(SceGxmCullMode guest, dsmodel::P
     else if (variant == dsmodel::PassVariant::SplitBack)
         cull_mode |= vk::CullModeFlagBits::eFront;
     return cull_mode;
+}
+
+bool PipelineCache::adds_to_colour(const SceGxmFragmentProgram &gxm_program, const SceGxmProgram &gxp) {
+    if (!gxp.is_frag_color_used() || gxm_program.is_maskupdate || !state.features.direct_fragcolor)
+        return false;
+    VKFragmentProgram &program = *reinterpret_cast<VKFragmentProgram *>(gxm_program.renderer_data.get());
+    if (program.adds_to_colour == 0) {
+        program.adds_to_colour = 1;
+        if (!program.blending.blendEnable && program.blending.colorWriteMask && !(gxp.program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED) && !gxp.has_no_effect()) {
+            // the program as it is drawn on a float surface without the copy as whole numbers. The formats of its textures say how they are
+            // sampled, not what is done with the old colour: any will do.
+            shader::Hints hints{};
+            std::fill(std::begin(hints.vertex_textures), std::end(hints.vertex_textures), SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
+            std::fill(std::begin(hints.fragment_textures), std::end(hints.fragment_textures), SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
+            hints.color_format = SCE_GXM_COLOR_FORMAT_F16F16F16F16_ABGR;
+            hints.vertex_output_mask = 0xFFFFFFFFu;
+            shader::canonicalize_fragment_hints(gxp, state.features, hints, true);
+            const std::vector<uint32_t> spirv = load_spirv_shader(gxp, state.features, hints, false, state.shaders_path, state.shaders_log_path, fmt::format("vk{}", shader::CURRENT_VERSION), false, 0, false);
+            if (shader::adds_to_fetched_colour(spirv.data(), spirv.size(), static_cast<uint32_t>(program.blending.colorWriteMask)))
+                program.adds_to_colour = 2;
+        }
+    }
+    return program.adds_to_colour == 2;
 }
 
 std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints) {
@@ -1722,13 +1745,13 @@ vk::Pipeline PipelineCache::gpl_get_vi_lib(vk::PrimitiveTopology topology, const
     });
 }
 
-vk::Pipeline PipelineCache::gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, const RenderPassArgs &rp_args) {
+vk::Pipeline PipelineCache::gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, bool depth_clamp, const RenderPassArgs &rp_args) {
     struct KeyData {
         Sha256Hash hash;
         uint32_t vert_tex_count;
-        uint32_t polygon_mode;
+        uint32_t polygon_mode; // the highest bit: with depth clamp
         uint64_t rp_key;
-    } kd{ vert_variant_hash, vert_tex_count, static_cast<uint32_t>(polygon_mode), gpl_rp_compat_key(rp_args) };
+    } kd{ vert_variant_hash, vert_tex_count, static_cast<uint32_t>(polygon_mode) | (depth_clamp ? 0x80000000u : 0u), gpl_rp_compat_key(rp_args) };
     const uint64_t lib_key = XXH3_64bits(&kd, sizeof(kd));
 
     return acquire_or_build_gpl_lib(gpl_libs_mutex, gpl_vs_libs, lib_key, [&] {
@@ -1736,7 +1759,7 @@ vk::Pipeline PipelineCache::gpl_get_vs_lib(const vk::PipelineShaderStageCreateIn
             static_cast<vk::Format>(rp_args.format), false, false, false, false, false,
             rp_args.has_raw_attachment != 0, static_cast<vk::Format>(rp_args.ds_format));
         const vk::PipelineRasterizationStateCreateInfo rasterizer{
-            .depthClampEnable = state.gpu_strategy.depth_range != DepthRangePath::VertexClamp ? VK_TRUE : VK_FALSE,
+            .depthClampEnable = depth_clamp ? VK_TRUE : VK_FALSE,
             .polygonMode = polygon_mode,
             .cullMode = vk::CullModeFlags(),
             .frontFace = vk::FrontFace::eCounterClockwise,
@@ -1971,6 +1994,8 @@ static shader::Hints derive_fragment_hints(const VKState &state, const shader::H
     fragment_hints.fetch_as_blend = hints.fetch_as_blend && !fragment_hints.fetch_as_one && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
         && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
     fragment_hints.fetch_watched = hints.fetch_watched && fragment_hints.fetch_as_blend;
+    fragment_hints.fetch_as_zero = hints.fetch_as_zero && !fragment_hints.fetch_as_one && !fragment_hints.fetch_as_blend && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
+        && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
     fragment_hints.sampler_casts = record.sampler_casts;
     // formats that change nothing in this program must not make another module of it
     shader::canonicalize_fragment_hints(fragment_shader, state.features, fragment_hints, raw_dropped);
@@ -2012,7 +2037,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     // what the blend unit gets has to be rounded, and so has a colour that is encoded for an sRGB attachment
     const auto host_colour = state.colour_entry(record.color_base_format);
     const bool rounding_target = !fragment_program_gxm.is_maskupdate && !record.is_gamma_corrected && !fragment_program.blending.blendEnable
-        && !fragment_hints.fetch_as_one && !fragment_hints.fetch_as_blend
+        && !fragment_hints.fetch_as_one && !fragment_hints.fetch_as_blend && !fragment_hints.fetch_as_zero
         && (host_colour ? host_colour->format : color::translate_surface_format(record.color_base_format)) == vk::Format::eR8G8B8A8Unorm;
     const FragmentVariantState fragment_variant{
         .is_srgb = record.is_gamma_corrected,
@@ -2064,8 +2089,8 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     const vk::CullModeFlags cull_mode = (eds_mask & EDS_CULL_MODE) ? vk::CullModeFlags() : draw_cull_mode(record.cull_mode, variant);
 
     const vk::PipelineRasterizationStateCreateInfo rasterizer{
-        // the Vita clips only at the far plane in depth: the clamp tiers keep near geometry, their shaders cut the far plane
-        .depthClampEnable = state.gpu_strategy.depth_range != DepthRangePath::VertexClamp ? VK_TRUE : VK_FALSE,
+        // only where the rasteriser would not clip in depth as the console does; the clip distances of the shader then do it all
+        .depthClampEnable = record.depth_clamp && state.gpu_strategy.depth_range != DepthRangePath::VertexClamp ? VK_TRUE : VK_FALSE,
         .polygonMode = polygon_mode,
         .cullMode = cull_mode,
         // front face is always counter clockwise
@@ -2149,6 +2174,12 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             blend_attachments[0].srcAlphaBlendFactor = vk::BlendFactor::eOne;
             blend_attachments[0].dstAlphaBlendFactor = vk::BlendFactor::eSrc1Alpha;
             blend_attachments[0].alphaBlendOp = vk::BlendOp::eAdd;
+        } else if (fragment_hints.fetch_as_zero) {
+            // fetch_add.h: the program outputs s (it read 0.0 for the colour), the result is s + dst
+            blend_attachments[0].blendEnable = VK_TRUE;
+            blend_attachments[0].srcColorBlendFactor = blend_attachments[0].dstColorBlendFactor = vk::BlendFactor::eOne;
+            blend_attachments[0].srcAlphaBlendFactor = blend_attachments[0].dstAlphaBlendFactor = vk::BlendFactor::eOne;
+            blend_attachments[0].colorBlendOp = blend_attachments[0].alphaBlendOp = vk::BlendOp::eAdd;
         }
     }
     color_blending.attachmentCount = with_raw_attachment ? 2 : 1;
@@ -2248,7 +2279,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         }
         if (have_rp_args) {
             const vk::Pipeline vi_lib = gpl_get_vi_lib(input_assembly.topology, use_vids ? nullptr : &vertex_input);
-            const vk::Pipeline vs_lib = gpl_get_vs_lib(vertex_shader, vert_variant_hash, vertex_program.texture_count, polygon_mode, rp_args);
+            const vk::Pipeline vs_lib = gpl_get_vs_lib(vertex_shader, vert_variant_hash, vertex_program.texture_count, polygon_mode, rasterizer.depthClampEnable, rp_args);
             const vk::Pipeline fs_lib = gpl_get_fs_lib(
                 is_fragment_disabled ? nullptr : &fragment_shader, frag_variant_hash, fragment_variant,
                 fragment_program.texture_count, samples, fragment_hints.ms_color_input, rp_args, ds_info);
@@ -2380,6 +2411,9 @@ static std::pair<uint64_t, uint64_t> compute_pipeline_key(
     } else if (fetch_lift == shader::FetchLift::Scale) {
         key = XXH3_64bits_withSeed(&key, sizeof(key), 0x4C1F7A3D9E2B5C47ull);
         check ^= 0x9A3C5E7F1B2D4F61ull;
+    } else if (fetch_lift == shader::FetchLift::Add) {
+        key = XXH3_64bits_withSeed(&key, sizeof(key), 0x3D9F60B2E7481AC5ull);
+        check ^= 0x68E1D7034BC29F5Aull;
     }
     // the few programs whose code depends on the texture formats
     if (texture_formats) {
@@ -2501,6 +2535,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     context.shader_hints.color_format = record.color_surface.colorFormat;
     set_vertex_hints(context.shader_hints, vertex_program_gxm, state.features.enable_memory_mapping);
     context.shader_hints.fetch_as_one = context.fetch_lift == shader::FetchLift::Scale;
+    context.shader_hints.fetch_as_zero = context.fetch_lift == shader::FetchLift::Add;
     context.shader_hints.fetch_watched = context.fetch_lift == shader::FetchLift::Watched;
     context.shader_hints.fetch_as_blend = context.shader_hints.fetch_watched || context.fetch_lift == shader::FetchLift::Blend;
 
@@ -2821,6 +2856,7 @@ bool parse_prewarm_recipe(const std::vector<uint8_t> &state, PrewarmRecipe &r) {
     r.vertex_output_mask = u32();
     const uint32_t lift = u32();
     r.hints.fetch_as_one = lift == static_cast<uint32_t>(shader::FetchLift::Scale);
+    r.hints.fetch_as_zero = lift == static_cast<uint32_t>(shader::FetchLift::Add);
     r.hints.fetch_watched = lift == static_cast<uint32_t>(shader::FetchLift::Watched);
     r.hints.fetch_as_blend = r.hints.fetch_watched || lift == static_cast<uint32_t>(shader::FetchLift::Blend);
     return p == state.data() + state.size();
@@ -2899,7 +2935,7 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
         put_u32(out, fragment_program.textures_used[i] ? static_cast<uint32_t>(shader::canonical_texture_format(hints.fragment_textures[i], (fragment_program.format_type_units >> i) & 1, (fragment_program.format_count_units >> i) & 1, (fragment_program.format_range_units >> i) & 1)) : 0);
     put_u32(out, fragment_program_gxm.is_maskupdate ? 1 : 0);
     put_u32(out, vertex_program.varying_location_mask);
-    put_u32(out, static_cast<uint32_t>(hints.fetch_as_one ? shader::FetchLift::Scale : hints.fetch_watched ? shader::FetchLift::Watched : hints.fetch_as_blend ? shader::FetchLift::Blend : shader::FetchLift::None));
+    put_u32(out, static_cast<uint32_t>(hints.fetch_as_one ? shader::FetchLift::Scale : hints.fetch_as_zero ? shader::FetchLift::Add : hints.fetch_watched ? shader::FetchLift::Watched : hints.fetch_as_blend ? shader::FetchLift::Blend : shader::FetchLift::None));
     assert(out.size() == prewarm_state_size);
     if (render_pass && !pass.no_color && !pass.is_color_transient && samples == vk::SampleCountFlagBits::e1
         && note_pair_target(fragment_program_gxm, record, ds, pass) && !state.use_graphics_pipeline_library) {
@@ -3664,14 +3700,14 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                         .format = static_cast<uint32_t>(vk::Format::eR8G8B8A8Unorm),
                         .ds_format = static_cast<uint32_t>(state.deep_stencil_use),
                     };
-                    gpl_get_vs_lib(stage, vert_variant_hash, vertex_program->renderer_data->texture_count, vk::PolygonMode::eFill, std_rp);
+                    gpl_get_vs_lib(stage, vert_variant_hash, vertex_program->renderer_data->texture_count, vk::PolygonMode::eFill, false, std_rp);
                     RenderPassArgs extra_rp{};
                     {
                         std::lock_guard<std::mutex> guard(render_pass_mutex);
                         extra_rp = last_scene_rp_args;
                     }
                     if (extra_rp.format != 0 && (extra_rp.format != std_rp.format || extra_rp.ds_format != std_rp.ds_format || extra_rp.has_raw_attachment != std_rp.has_raw_attachment))
-                        gpl_get_vs_lib(stage, vert_variant_hash, vertex_program->renderer_data->texture_count, vk::PolygonMode::eFill, extra_rp);
+                        gpl_get_vs_lib(stage, vert_variant_hash, vertex_program->renderer_data->texture_count, vk::PolygonMode::eFill, false, extra_rp);
                 }
             }
         } else {
@@ -4061,6 +4097,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 job.hints.color_format = shadow_rec.color_surface.colorFormat;
                 set_vertex_hints(job.hints, *vertex_program_gxm, state.features.enable_memory_mapping);
                 job.hints.fetch_as_one = false;
+                job.hints.fetch_as_zero = false;
                 job.hints.fetch_as_blend = false;
                 job.hints.fetch_watched = false;
                 candidates.push_back(std::move(job));
@@ -4268,8 +4305,9 @@ bool scene_blends_ahead(VKContext &context, Command *first_cmd, Command *last_cm
             if (!looked_at) {
                 const auto &host = *reinterpret_cast<const VKFragmentProgram *>(program->renderer_data.get());
                 const SceGxmProgram *gxp = get_program(*program, mem);
-                blends = host.blending.blendEnable;
                 reads_colour = gxp && gxp->is_frag_color_used();
+                // (what a program adds by itself is blended as well: decide_fetch_lift)
+                blends = host.blending.blendEnable || (reads_colour && context.state.pipeline_cache.adds_to_colour(*program, *gxp));
                 looked_at = true;
             }
             if (!scene.draw(blends, reads_colour))

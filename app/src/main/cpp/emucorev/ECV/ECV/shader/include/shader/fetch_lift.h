@@ -75,6 +75,7 @@ enum class FetchLift : uint8_t {
     Scale, // Hints::fetch_as_one, dst * src
     Blend, // Hints::fetch_as_blend, src0 + dst * src1
     Watched, // Hints::fetch_as_blend with fetch_watched, the same on trust
+    Add, // Hints::fetch_as_zero, src + dst on a float attachment (fetch_add.h)
 };
 
 enum class FetchLiftStatus : uint8_t {

@@ -128,10 +128,11 @@ struct GxmRecordState {
     bool is_gamma_corrected = false;
     // Vulkan: the draw is tested against the scene's mask (a mask update program changed it, or the background mask is clear)
     bool mask_test = false;
-    // MTE control of the context (sceGxmSetWClampEnable / sceGxmSetWBufferEnable) and the line fill last pixel modes. The W clamp
+    // MTE control of the context (sceGxmSetWClampEnable) and the line fill last pixel modes. The W clamp
     // is on after sceGxmCreateContext (libgxm 3.74 0x8100ecf4: control word 0x8000), so the record keeps its inverse.
     bool w_clamp_off = false;
-    bool w_buffer = false;
+    // Vulkan: the viewport of the draw needs the depth clamp of the rasteriser (depth_window.h depth_clamp_needed)
+    bool depth_clamp = false;
     bool front_line_fill_last_pixel = false;
     bool back_line_fill_last_pixel = false;
 

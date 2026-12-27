@@ -117,6 +117,9 @@ class PipelineCache {
 public:
     // fetch_lift.h: the analysis of a fetching fragment program variant (render thread only), translated on first use. A null slot never
     // lifts; the caller empties the slot when the analysis refuses the program for good.
+    // The program reads the colour it overwrites only to add something to it (shader/fetch_add.h), and nothing but that is asked of its draw.
+    // Looked at once per program.
+    bool adds_to_colour(const SceGxmFragmentProgram &program, const SceGxmProgram &gxp);
     std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints);
     // cull mode of a draw of this variant (a split draw culls the other facing on top of the guest mode)
     static vk::CullModeFlags draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant);
@@ -325,7 +328,7 @@ private:
     void gpl_lto_worker();
     void gpl_drain_completed();
     vk::Pipeline gpl_get_vi_lib(vk::PrimitiveTopology topology, const vk::PipelineVertexInputStateCreateInfo *static_vertex_input);
-    vk::Pipeline gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, const RenderPassArgs &rp_args);
+    vk::Pipeline gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, bool depth_clamp, const RenderPassArgs &rp_args);
     vk::Pipeline gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, const FragmentVariantState &variant, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info);
     vk::Pipeline gpl_get_fo_lib(const vk::PipelineColorBlendStateCreateInfo &color_blending, vk::SampleCountFlagBits samples, const RenderPassArgs &rp_args);
 

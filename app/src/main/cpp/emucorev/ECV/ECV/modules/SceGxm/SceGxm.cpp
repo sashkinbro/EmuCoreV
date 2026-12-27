@@ -1393,7 +1393,7 @@ struct SceGxmContext {
             if (cmd->flags & renderer::Command::FLAG_FROM_HOST) {
                 delete cmd;
             } else {
-                command_ring->release();
+                command_ring->release(cmd);
             }
         }
     }

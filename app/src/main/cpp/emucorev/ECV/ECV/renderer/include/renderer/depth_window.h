@@ -36,4 +36,13 @@ inline DepthWindow depth_window(float offset, float scale) {
     return { offset, scale, 0.0f, 1.0f, false };
 }
 
+// Whether the rasteriser has to clamp the depth, which turns its own clipping in depth off and leaves it all to the clip distances of the
+// vertex shader. Only where the rasteriser would clip somewhere else than the console. Not needed is not wanted: with it on, a quad
+// that crosses the eye plane and lies nearer than the near plane, of which nothing may be seen, covered the lower half of the screen of
+// an Adreno 610 (pause menu of The Amazing Spider-Man).
+// flat: the viewport is off, the shader brings the depth into the range itself and nothing is clipped.
+inline bool depth_clamp_needed(bool flat, float offset, float scale) {
+    return !flat && !depth_window(offset, scale).native_clip;
+}
+
 } // namespace renderer

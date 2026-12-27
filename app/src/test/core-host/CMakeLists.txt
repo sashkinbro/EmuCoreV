@@ -31,6 +31,7 @@ add_executable(core_host_tests
     versioned_monitor_tests.cpp
     stub_dialog_tests.cpp
     shader_variant_key_tests.cpp
+    fetch_add_tests.cpp "${CORE_ROOT}/shader/src/fetch_add.cpp"
     fetch_lift_tests.cpp "${CORE_ROOT}/shader/src/fetch_lift.cpp" "${CORE_ROOT}/shader/src/fetch_blend.cpp"
     spirv_simplify_tests.cpp "${CORE_ROOT}/shader/src/spirv_simplify.cpp"
     draw_constants_tests.cpp "${CORE_ROOT}/shader/src/draw_constants.cpp" "${CORE_ROOT}/shader/src/gxp_parser.cpp"

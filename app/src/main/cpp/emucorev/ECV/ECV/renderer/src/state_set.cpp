@@ -21,6 +21,7 @@
 #include <cpu/functions.h>
 #include <gxm/types.h>
 #include <renderer/commands.h>
+#include <renderer/depth_window.h>
 #include <renderer/driver_functions.h>
 #include <renderer/state.h>
 #include <renderer/types.h>
@@ -143,6 +144,13 @@ COMMAND_SET_STATE(uniform_buffer) {
     }
 }
 
+static void set_depth_clamp(Context &context, bool needed) {
+    if (context.record.depth_clamp == needed)
+        return;
+    context.record.depth_clamp = needed;
+    vulkan::refresh_pipeline(reinterpret_cast<vulkan::VKContext &>(context));
+}
+
 COMMAND_SET_STATE(viewport) {
     TRACY_FUNC_COMMANDS_SET_STATE(viewport);
     const bool flat = helper.pop<bool>();
@@ -176,6 +184,7 @@ COMMAND_SET_STATE(viewport) {
         render_context->record.viewport_flip[3] = 1.0f;
         render_context->record.z_offset = zOffset;
         render_context->record.z_scale = zScale;
+        set_depth_clamp(*render_context, depth_clamp_needed(false, zOffset, zScale));
 
         vulkan::sync_viewport_real(*reinterpret_cast<vulkan::VKContext *>(render_context), xOffset, yOffset, zOffset, xScale, yScale, zScale);
     } else {
@@ -185,6 +194,7 @@ COMMAND_SET_STATE(viewport) {
         render_context->record.viewport_flip[3] = 1.0f;
         render_context->record.z_offset = 0.0f;
         render_context->record.z_scale = 1.0f;
+        set_depth_clamp(*render_context, depth_clamp_needed(true, 0.0f, 1.0f));
 
         vulkan::sync_viewport_flat(*reinterpret_cast<vulkan::VKContext *>(render_context));
     }
@@ -316,7 +326,7 @@ COMMAND_SET_STATE(texture) {
 COMMAND_SET_STATE(mte_control) {
     TRACY_FUNC_COMMANDS_SET_STATE(mte_control);
     const bool w_clamp = helper.pop<uint8_t>() != 0;
-    render_context->record.w_buffer = helper.pop<uint8_t>() != 0;
+    helper.pop<uint8_t>(); // the W buffer: not followed
     render_context->record.front_line_fill_last_pixel = helper.pop<uint8_t>() != 0;
     render_context->record.back_line_fill_last_pixel = helper.pop<uint8_t>() != 0;
     render_context->w_clamp_value = helper.pop<float>();

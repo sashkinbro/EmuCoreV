@@ -90,3 +90,18 @@ TEST(TitleFixes, AnotherGameStaysAsItIs) {
         EXPECT_EQ(code, before);
     }
 }
+
+// Silent Hill releases the pictures of its loading screen when a loading ends; the mark "they are loaded" (byte 0xC behind the
+// one r5 points to) has to go with them, or the next loading draws pictures that are gone.
+TEST(TitleFixes, SilentHillForgetsThePicturesItReleases) {
+    for (const auto title : { "PCSE00011", "PCSB00115" }) {
+        const auto fix = std::ranges::find(title_fixes::FIXES, std::string_view(title), &title_fixes::Fix::title_id);
+        ASSERT_NE(fix, std::end(title_fixes::FIXES));
+        const std::string_view release = fix->places[2].now;
+        // b, bl unlock, bl "lock off" (leaves r1 = 0), strb r1, [r5, #0xc], and only then the pictures: mov r0, r9; bl release
+        EXPECT_EQ(release.substr(20, 4), "2973") << title;
+        EXPECT_EQ(release.substr(40, 4), "4846") << title;
+        // the five other pictures follow behind the first: add.w r9, r9, #0x48
+        EXPECT_EQ(release.substr(52, 8), "09f14809") << title;
+    }
+}

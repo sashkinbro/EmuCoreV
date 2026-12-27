@@ -143,8 +143,6 @@ struct DriverFacts {
     // Arm's stock Mali driver forgets the dynamic stencil test and operations when a new reference or mask is recorded:
     // they have to be recorded again after it, also when they stay the same.
     bool stencil_ops_lost_with_reference = false;
-    // NVIDIA refuses a queue global priority above normal
-    bool queue_global_priority_unsupported = false;
     // desktop NVIDIA: mprotect works on buffers imported with VK_EXT_external_memory_host
     bool mprotect_on_imported_host_memory = false;
 };
@@ -167,7 +165,6 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     f.swapchain_storage_unsupported = turnip;
     f.fixed_texture_decode_budget = is_arm_proprietary(id);
     f.stencil_ops_lost_with_reference = is_arm_proprietary(id);
-    f.queue_global_priority_unsupported = id.vendor_id == vendor_id_nvidia;
     f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
     return f;
 }

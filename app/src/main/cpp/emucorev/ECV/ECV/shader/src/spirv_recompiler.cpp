@@ -1146,7 +1146,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             // B140: a multisampled colour attachment is read per sample (SampleId turns the shader into a per-sample one)
             const bool ms_input = translation_state.hints->ms_color_input;
             // the lifted variant (fetch_lift.h) reads 1.0 instead of the colour and has no input attachment
-            const bool fetch_as_one = translation_state.hints->fetch_as_one;
+            const bool fetch_as_zero = translation_state.hints->fetch_as_zero;
+            const bool fetch_as_one = translation_state.hints->fetch_as_one || fetch_as_zero; // no colour is read, a number stands for it
             spv::Id sample_id = spv::NoResult;
             if (ms_input && !fetch_as_one) {
                 b.addCapability(spv::CapabilitySampleRateShading);
@@ -1172,9 +1173,9 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             coord_0 = b.makeCompositeConstant(ivec2, { coord_0, coord_0 });
             const auto read_subpass = [&](spv::Id result_type, spv::Id image_var) {
                 if (fetch_as_one) {
-                    // float colour: 1.0; the raw path is never taken by a lifted draw (use_raw_image is 0)
+                    // float colour: 1.0 or 0.0; the raw path is never taken by a lifted draw (use_raw_image is 0)
                     const bool is_float = result_type == v4;
-                    const spv::Id one = is_float ? b.makeFloatConstant(1.0f) : b.makeUintConstant(0);
+                    const spv::Id one = is_float ? b.makeFloatConstant(fetch_as_zero ? 0.0f : 1.0f) : b.makeUintConstant(0);
                     return b.makeCompositeConstant(result_type, { one, one, one, one });
                 }
                 if (!ms_input)
@@ -2093,7 +2094,7 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         spv::Id out = b.createVariable(precision, spv::StorageClassOutput, b.makeVectorType(b.makeFloatType(32), 4), "out_color");
         translate_state.interfaces.push_back(out);
         b.addDecoration(out, spv::DecorationLocation, 0);
-        if (!translate_state.hints->fetch_as_one && !translate_state.hints->fetch_as_blend) { // those are blended
+        if (!translate_state.hints->fetch_as_one && !translate_state.hints->fetch_as_zero && !translate_state.hints->fetch_as_blend) { // those are blended
             // the same colour twice here: simplify_spirv() finds the one before the last rounding, if there is one
             const spv::Id rounds = b.makeBoolConstant(false, true);
             b.addDecoration(rounds, spv::DecorationSpecId, static_cast<int>(ROUNDING_TARGET_SPECIALIZATION_ID));

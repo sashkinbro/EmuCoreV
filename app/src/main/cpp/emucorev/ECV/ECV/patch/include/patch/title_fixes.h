@@ -42,13 +42,16 @@ struct Fix {
 // are still on. The console loads longer than the logos last; a phone does not, two threads drew into one scene and the game
 // stopped with "Error with sceGxmDraw". Both places that end the loading now wait for the logos too, and the logos do not start
 // the loading picture any more once the loading is over.
+// The pictures of that screen are loaded once at the start and marked as loaded; the mark goes away when the screen is shown for
+// the first time. Now it may never be shown before they are released, so the release takes the mark away too: without that the
+// next loading drew pictures that are gone ("Texture was selected for rendering without being cached").
 inline constexpr Place SILENT_HILL_US[] = {
     { 0x19715C, "007849f62851c8f26a1101220a7078b9",
         "0cc849f62851c8f26a111a4309707ab9" },
     { 0x19709C, "4ef21420c8f27810",
         "49f62850c8f26a10" },
     { 0x197516, "80b98df080fb8df03dfb4af27c70c8f2be10a5f041fb4af2c479c8f2be195ff005080ee08df06ffb49f69910c3f6b9705ff020410a1c031c43ec102be1f02dfcdae7",
-        "10e08df080fb8df03dfb4af27c70c8f2be10a5f041fb4af2c479c8f2be195ff005080ee029790843ebd08df06cfb49f69910c3f6b970002140ec101be1f02dfcdae7" },
+        "10e08df080fb8df03dfb29734af27c79c8f2be194846a5f03ffb09f148095ff005080ee029790843ebd08df06cfb49f69910c3f6b970002140ec101be1f02dfcdae7" },
 };
 inline constexpr Place SILENT_HILL_EU[] = {
     { 0x1975D8, "00784af62451c8f26a1101220a7078b9",
@@ -56,7 +59,7 @@ inline constexpr Place SILENT_HILL_EU[] = {
     { 0x197518, "4ff21420c8f27810",
         "4af62450c8f26a10" },
     { 0x197992, "80b98ef02ef98ef0ebf84bf27c70c8f2be10a6f0eff84bf2c479c8f2be195ff005080ee08ef01df949f69910c3f6b9705ff020410a1c031c43ec102be2f07ff9dae7",
-        "10e08ef02ef98ef0ebf84bf27c70c8f2be10a6f0eff84bf2c479c8f2be195ff005080ee029790843ebd08ef01af949f69910c3f6b970002140ec101be2f07ff9dae7" },
+        "10e08ef02ef98ef0ebf829734bf27c79c8f2be194846a6f0edf809f148095ff005080ee029790843ebd08ef01af949f69910c3f6b970002140ec101be2f07ff9dae7" },
 };
 
 inline constexpr Fix FIXES[] = {

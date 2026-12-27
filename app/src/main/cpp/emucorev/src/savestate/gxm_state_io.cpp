@@ -2,6 +2,7 @@
 #include <emucorev/savestate/state_io.h>
 #include <emucorev/savestate/memory_image.h>
 #include <gxm/functions.h>
+#include <renderer/depth_window.h>
 #include <renderer/vulkan/context_snapshot.h>
 #include <renderer/yuv.h>
 #include <algorithm>
@@ -50,8 +51,11 @@ T checked_struct(BufferReader &reader, std::initializer_list<size_t> bools, bool
 }
 renderer::GxmRecordState read_record(BufferReader &reader, bool &bad) {
     using T = renderer::GxmRecordState;
-    return checked_struct<T>(reader, {offsetof(T, is_maskupdate), offsetof(T, is_gamma_corrected), offsetof(T, mask_test), offsetof(T, w_clamp_off),
-        offsetof(T, w_buffer), offsetof(T, front_line_fill_last_pixel), offsetof(T, back_line_fill_last_pixel), offsetof(T, viewport_flat)}, bad);
+    T record = checked_struct<T>(reader, {offsetof(T, is_maskupdate), offsetof(T, is_gamma_corrected), offsetof(T, mask_test), offsetof(T, w_clamp_off),
+        offsetof(T, depth_clamp), offsetof(T, front_line_fill_last_pixel), offsetof(T, back_line_fill_last_pixel), offsetof(T, viewport_flat)}, bad);
+    // older saves have the W buffer there
+    record.depth_clamp = renderer::depth_clamp_needed(record.viewport_flat, record.z_offset, record.z_scale);
+    return record;
 }
 GxmContextState read_context(BufferReader &reader, bool &bad) {
     using T = GxmContextState;

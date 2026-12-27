@@ -55,6 +55,10 @@ struct Hints {
     // the colour by; the pipeline blends dst * src instead (Vulkan subpass fetch only). No input attachment is declared.
     bool fetch_as_one = false;
 
+    // The program adds something to the colour (shader/fetch_add.h): the fetched colour reads as 0 and the pipeline adds the old one. No input
+    // attachment is declared.
+    bool fetch_as_zero = false;
+
     // The program does an ordinary blend by itself (shader/fetch_blend.h): it outputs the colour to add and the factor of the old one as two
     // sources of the attachment, and the pipeline blends them. No input attachment is declared.
     bool fetch_as_blend = false;

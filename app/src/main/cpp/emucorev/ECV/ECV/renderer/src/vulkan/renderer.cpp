@@ -788,7 +788,6 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         std::vector<const char *> device_extensions = required_device_extensions_for(physical_device_properties);
         bool temp_bool;
         bool support_half_floats = false;
-        bool support_global_priority = false;
         bool support_buffer_device_address = false;
         bool support_external_memory = false;
         bool support_shader_interlock = false;
@@ -809,7 +808,6 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             // can be used by vma to improve performance
             { vk::KHRDedicatedAllocationExtensionName, &support_dedicated_allocations },
             // used to tell the driver this application is high priority
-            { vk::EXTGlobalPriorityExtensionName, &support_global_priority },
             // can be used to specify which format will be used by mutable images
             { vk::KHRImageFormatListExtensionName, &surface_cache.support_image_format_specifier },
             { vk::KHRExternalMemoryExtensionName, &temp_bool },
@@ -965,20 +963,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 #endif
         }
 
-        if (driver_facts({ physical_device_properties.vendorID, 0, physical_device_properties.driverVersion }).queue_global_priority_unsupported) {
-            // no need to remove the priority extension
-            support_global_priority = false;
-        }
-        // this is an emulator, tell the system it should have a high priority
-        const vk::DeviceQueueGlobalPriorityCreateInfoEXT queue_priority{
-            .globalPriority = vk::QueueGlobalPriorityEXT::eHigh
-        };
-        if (support_global_priority) {
-            // add queue_priority to each queue creation info
-            for (auto &queue_info : queue_infos) {
-                queue_info.pNext = &queue_priority;
-            }
-        }
+        // The queues keep the priority every application has. With a high one the GPU does nothing for anybody else while a heavy game keeps it
+        // busy: the menu over the game and the system's own bars wait for seconds, until Android says that they do not answer.
 
         if (support_half_floats) {
             // the extension may offer 8-bit integers only
@@ -1293,17 +1279,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             device_info.get().pNext = &ycbcr_features;
         }
 
-        try {
-            device = physical_device.createDevice(device_info.get());
-        } catch (vk::NotPermittedError &) {
-            // according to the vk spec, when using a priority higher than medium
-            // we can get this error (although I think it will only possibly happen
-            // for realtime priority)
-            for (auto &queue_info : queue_infos) {
-                queue_info.pNext = nullptr;
-            }
-            device = physical_device.createDevice(device_info.get());
-        }
+        device = physical_device.createDevice(device_info.get());
         VULKAN_HPP_DEFAULT_DISPATCHER.init(device);
         watch_destroyed_handles();
         if (use_vertex_input_dynamic_state && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetVertexInputEXT) {
@@ -2191,6 +2167,7 @@ void VKState::cleanup() {
 #ifdef __ANDROID__
     trim_native_buffer_cache(0);
 #endif
+    buffer_trapping.recent.forget_all();
     buffer_trapping.trapped_buffers.clear();
 
     default_image.destroy();
@@ -3384,18 +3361,76 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
     const auto drop_overlapping_dirty_buffers = [&](std::map<Address, TrappedBuffer>::iterator next_it) {
         next_it++;
         while (next_it != trapped_buffers.end() && next_it->first < addr + size) {
-            if (next_it->second.dirty->load(std::memory_order_acquire))
+            if (next_it->second.dirty->load(std::memory_order_acquire)) {
+                recent.forget(next_it->first);
                 next_it = trapped_buffers.erase(next_it);
-            else
+            } else
                 next_it++;
         }
     };
+
+    // nothing changed in the protected pages of this buffer
+    const auto bring_edges_up_to_date = [&](TrappedBuffer &buffer) -> TrappedBuffer * {
+        // the protected pages are unchanged; the partial edge pages are not protected (a guest write there raises no
+        // fault): bring them up to date in the mirror without reading back from uncached write-combined memory
+        const Address end = addr + buffer.size;
+        Address r0_beg = 0, r0_end = 0, r1_beg = 0, r1_end = 0;
+        if (buffer.mapped_location) {
+            if (buffer.protect_begin >= buffer.protect_end) {
+                r0_beg = addr;
+                r0_end = end;
+            } else {
+                r0_beg = addr;
+                r0_end = std::min(buffer.protect_begin, end);
+                r1_beg = std::max(buffer.protect_end, addr);
+                r1_end = end;
+            }
+        }
+        const uint32_t len0 = (r0_beg < r0_end) ? (r0_end - r0_beg) : 0;
+        const uint32_t len1 = (r1_beg < r1_end) ? (r1_end - r1_beg) : 0;
+        if (len0 == 0 && len1 == 0)
+            return &buffer;
+
+        if (buffer.extra == ~0u) {
+            if (len0)
+                memcpy(buffer.mapped_location + (r0_beg - addr), Ptr<uint8_t>(r0_beg).get(mem), len0);
+            if (len1)
+                memcpy(buffer.mapped_location + (r1_beg - addr), Ptr<uint8_t>(r1_beg).get(mem), len1);
+            buffer.edge_hash_valid = false;
+            return &buffer;
+        }
+
+        const uint8_t *guest0 = len0 ? Ptr<uint8_t>(r0_beg).get(mem) : nullptr;
+        const uint8_t *guest1 = len1 ? Ptr<uint8_t>(r1_beg).get(mem) : nullptr;
+        uint64_t new_hash = 0;
+        if (len0 && len1) {
+            new_hash = XXH3_64bits(guest0, len0);
+            new_hash = XXH3_64bits_withSeed(guest1, len1, new_hash);
+        } else if (len0) {
+            new_hash = XXH3_64bits(guest0, len0);
+        } else {
+            new_hash = XXH3_64bits(guest1, len1);
+        }
+        if (!buffer.edge_hash_valid || new_hash != buffer.edge_hash) {
+            if (len0)
+                memcpy(buffer.mapped_location + (r0_beg - addr), guest0, len0);
+            if (len1)
+                memcpy(buffer.mapped_location + (r1_beg - addr), guest1, len1);
+            buffer.edge_hash = new_hash;
+            buffer.edge_hash_valid = true;
+            buffer.extra = ~0u; // derived from the content (max index)
+        }
+        return &buffer;
+    };
+    if (TrappedBuffer *const known = recent.find(addr); known && !known->dirty->load(std::memory_order_acquire) && known->size >= size)
+        return bring_edges_up_to_date(*known);
 
     auto it = trapped_buffers.find(addr);
     bool is_new = false;
     if (it != trapped_buffers.end()) {
         // must check if everything match
         TrappedBuffer &buffer = it->second;
+        recent.remember(addr, &buffer);
         if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size < size && buffer.mapped_location
             && buffer.protect_begin < buffer.protect_end) {
             // The next draw reaches further into a buffer that did not change (many draws out of one vertex buffer, each with
@@ -3416,60 +3451,11 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
             memcpy(buffer.mapped_location + (new_begin - addr), Ptr<uint8_t>(new_begin).get(mem), addr + size - new_begin);
             return &buffer;
         }
-        if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size >= size) {
-            // the protected pages are unchanged; the partial edge pages are not protected (a guest write there raises no
-            // fault): bring them up to date in the mirror without reading back from uncached write-combined memory
-            const Address end = addr + buffer.size;
-            Address r0_beg = 0, r0_end = 0, r1_beg = 0, r1_end = 0;
-            if (buffer.mapped_location) {
-                if (buffer.protect_begin >= buffer.protect_end) {
-                    r0_beg = addr;
-                    r0_end = end;
-                } else {
-                    r0_beg = addr;
-                    r0_end = std::min(buffer.protect_begin, end);
-                    r1_beg = std::max(buffer.protect_end, addr);
-                    r1_end = end;
-                }
-            }
-            const uint32_t len0 = (r0_beg < r0_end) ? (r0_end - r0_beg) : 0;
-            const uint32_t len1 = (r1_beg < r1_end) ? (r1_end - r1_beg) : 0;
-            if (len0 == 0 && len1 == 0)
-                return &buffer;
-
-            if (buffer.extra == ~0u) {
-                if (len0)
-                    memcpy(buffer.mapped_location + (r0_beg - addr), Ptr<uint8_t>(r0_beg).get(mem), len0);
-                if (len1)
-                    memcpy(buffer.mapped_location + (r1_beg - addr), Ptr<uint8_t>(r1_beg).get(mem), len1);
-                buffer.edge_hash_valid = false;
-                return &buffer;
-            }
-
-            const uint8_t *guest0 = len0 ? Ptr<uint8_t>(r0_beg).get(mem) : nullptr;
-            const uint8_t *guest1 = len1 ? Ptr<uint8_t>(r1_beg).get(mem) : nullptr;
-            uint64_t new_hash = 0;
-            if (len0 && len1) {
-                new_hash = XXH3_64bits(guest0, len0);
-                new_hash = XXH3_64bits_withSeed(guest1, len1, new_hash);
-            } else if (len0) {
-                new_hash = XXH3_64bits(guest0, len0);
-            } else {
-                new_hash = XXH3_64bits(guest1, len1);
-            }
-            if (!buffer.edge_hash_valid || new_hash != buffer.edge_hash) {
-                if (len0)
-                    memcpy(buffer.mapped_location + (r0_beg - addr), guest0, len0);
-                if (len1)
-                    memcpy(buffer.mapped_location + (r1_beg - addr), guest1, len1);
-                buffer.edge_hash = new_hash;
-                buffer.edge_hash_valid = true;
-                buffer.extra = ~0u; // derived from the content (max index)
-            }
-            return &buffer;
-        }
+        if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size >= size)
+            return bring_edges_up_to_date(buffer);
     } else {
         it = trapped_buffers.emplace(std::piecewise_construct, std::forward_as_tuple(addr), std::forward_as_tuple()).first;
+        recent.remember(addr, &it->second);
         is_new = true;
     }
 
@@ -3512,8 +3498,10 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
 
 void BufferTrapping::remove_range(Address start, Address end) {
     auto it = trapped_buffers.lower_bound(start);
-    while (it != trapped_buffers.end() && it->first < end)
+    while (it != trapped_buffers.end() && it->first < end) {
+        recent.forget(it->first);
         it = trapped_buffers.erase(it);
+    }
 }
 
 } // namespace renderer::vulkan
