@@ -251,7 +251,7 @@ no emulator/SDL/guest CPU dependency), exposed to Kotlin through
 - Not from firmware: the Home bubble mesh/base material are generated in process
   (`paf/bubble_reference.*`: analytic mesh within 3e-6 of the recorded stream,
   recorded uniform blocks as PROVISIONAL constants, zero environment map, neutral
-  icon); EmuCoreV's own Quick Saves application art (`ECVS00001`) is an APK asset
+  icon); EmuCoreV's own application art (`ECVS0000x`) is an APK asset
   copied into the pack; the startup busy dot is generated.
 - Missing optional pack content degrades to neutral placeholders (transparent
   texel, platform font); required content (fonts ltn0/ltn4, topmenu and common

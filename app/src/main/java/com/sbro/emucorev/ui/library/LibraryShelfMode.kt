@@ -572,8 +572,7 @@ private fun ShelfCoverCard(
                 shape = shape,
                 interactionSource = interactionSource,
                 addFocusTarget = false,
-                // For 3D covers the art already has depth padding; inset the focus ring to match.
-                focusBorderVerticalInsetFraction = if (is3dCover) 0.07f else 0f
+                contentEdge = is3dCover
             ),
         shape = shape,
         color = Color.Transparent,

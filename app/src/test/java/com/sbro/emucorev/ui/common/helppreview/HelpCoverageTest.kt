@@ -72,6 +72,16 @@ class HelpCoverageTest {
         assertEquals(null, findHelpPreview(context, "A cheat without a text"))
     }
 
+    @Test fun thePicturesOfTheTranslationsAreFoundInEveryLanguage() {
+        LANGUAGES.forEach { tag ->
+            val localized = localized(tag)
+            assertNotNull(tag, findHelpPreview(localized, localized.getString(key("translations_hint"))))
+            // the names of the buttons stand in the text
+            val names = arrayOf("translations_page", "translations_from_file", "translations_install").map { localized.getString(key(it)) }
+            assertNotNull(tag, findHelpPreview(localized, localized.getString(key("translations_steps"), *names.toTypedArray())))
+        }
+    }
+
     private fun findHelpPreview(app: Context, localized: Context, name: String): HelpPreviewSpec? =
         findHelpPreview(localized, localized.getString(localized.resources.getIdentifier(name, "string", app.packageName)))
 

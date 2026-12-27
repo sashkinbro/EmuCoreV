@@ -63,6 +63,7 @@ import com.sbro.emucorev.ui.achievements.AchievementsScreen
 import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.ui.catalog.CatalogScreen
 import com.sbro.emucorev.ui.cheats.CheatManagerScreen
+import com.sbro.emucorev.ui.translations.TranslationManagerScreen
 import com.sbro.emucorev.ui.detail.GameDetailScreen
 import com.sbro.emucorev.ui.emulation.TouchLayoutEditorScreen
 import com.sbro.emucorev.ui.feedback.FeedbackScreen
@@ -125,6 +126,8 @@ private const val ROUTE_SAVE_MANAGER = "save-manager"
 private const val ROUTE_SAVE_MANAGER_WITH_TITLE = "save-manager/{titleId}"
 private const val ROUTE_SAVE_STATES = "save-states"
 private const val ROUTE_SAVE_STATES_WITH_TITLE = "save-states/{titleId}"
+private const val ROUTE_TRANSLATIONS = "translations"
+private const val ROUTE_TRANSLATIONS_WITH_TITLE = "translations/{titleId}"
 private const val ROUTE_CHEAT_MANAGER = "cheat-manager"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_PROFILE = "profile"
@@ -145,6 +148,7 @@ private fun settingsRoute(tab: SettingsTab = SettingsTab.General): String = "$RO
 private fun saveManagerRoute(titleId: String? = null): String =
     titleId?.takeIf(String::isNotBlank)?.let { "$ROUTE_SAVE_MANAGER/$it" } ?: ROUTE_SAVE_MANAGER
 
+private fun translationsRoute(titleId: String) = "$ROUTE_TRANSLATIONS/$titleId"
 private fun saveStatesRoute(titleId: String? = null): String =
     titleId?.takeIf(String::isNotBlank)?.let { "$ROUTE_SAVE_STATES/$it" } ?: ROUTE_SAVE_STATES
 private fun gameManagerRoute(titleId: String? = null): String =
@@ -414,6 +418,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     CompositionLocalProvider(
         LocalOpenProjects provides navigateProjects,
         LocalOpenHub provides navigateHub,
+        LocalOpenTranslations provides { navController.navigate(ROUTE_TRANSLATIONS) { launchSingleTop = true } },
         LocalFirmwareSetup provides FirmwareSetup(
             baseInstalled = firmwareInstalled,
             fontsInstalled = firmwareUpdateInstalled,
@@ -608,6 +613,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onInstallContent = openInstallChoiceDialog
                 ) { openDrawer ->
                     LibraryScreen(
+                        onOpenTranslations = { titleId -> navController.navigate(translationsRoute(titleId)) { launchSingleTop = true } },
                         shelfMode = shelfMode && !com.sbro.emucorev.core.vita.NativeLibraryMode.available(context),
                         onShelfModeChanged = {
                             shelfMode = it
@@ -1317,6 +1323,45 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onOpenItem = { id -> navController.navigate("$ROUTE_STORE_ITEM/${Uri.encode(id)}") }
                 )
             }
+            composable(ROUTE_TRANSLATIONS) {
+                AdaptiveShell(
+                    selected = PrimaryDestination.Translations,
+                    onNavigateSetup = {
+                        navController.navigate(ROUTE_SETUP) { launchSingleTop = true }
+                    },
+                    onNavigateLibrary = {
+                        navController.navigate(ROUTE_LIBRARY) { launchSingleTop = true }
+                    },
+                    onNavigateGameManager = { navigateGameManager(null) },
+                    onNavigatePlayTime = { navigatePlayTime(null) },
+                    onNavigateAchievements = navigateAchievementsRoot,
+                    onNavigateSaveStates = { navController.navigate(saveStatesRoute()) { launchSingleTop = true } },
+                    onNavigateSaveData = {
+                        navController.navigate(saveManagerRoute()) { launchSingleTop = true }
+                    },
+                    onNavigateSearch = {
+                        navController.navigate(ROUTE_CATALOG) { launchSingleTop = true }
+                    },
+                    onNavigateSettings = {
+                        navController.navigate(settingsRoute()) { launchSingleTop = true }
+                    },
+                    onNavigateProfile = navigateProfile,
+                    onNavigateDiscord = navigateDiscord,
+                    onNavigateCheatManager = { navController.navigate(ROUTE_CHEAT_MANAGER) { launchSingleTop = true } },
+                    onNavigateFeedback = navigateFeedback,
+                    onBackClick = { navController.popBackStack() },
+                    onInstallFirmware = null,
+                    onInstallContent = openInstallChoiceDialog
+                ) { openDrawer ->
+                    TranslationManagerScreen(titleId = null, onBackClick = { navController.popBackStack() }, onMenuClick = openDrawer)
+                }
+            }
+            page(ROUTE_TRANSLATIONS_WITH_TITLE) { entry ->
+                TranslationManagerScreen(
+                    titleId = entry.arguments?.getString("titleId"),
+                    onBackClick = { navController.popBackStack() }
+                )
+            }
             composable(ROUTE_PROJECTS) {
                 AdaptiveShell(
                     selected = PrimaryDestination.Projects,
@@ -1425,6 +1470,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onOpenSaveStates = { titleId ->
                         navController.navigate(saveStatesRoute(titleId)) { launchSingleTop = true }
                     },
+                    onOpenTranslations = { titleId -> navController.navigate(translationsRoute(titleId)) { launchSingleTop = true } },
                     onInstallDlc = { titleId -> openDlcInstall("", titleId) }
                 )
             }

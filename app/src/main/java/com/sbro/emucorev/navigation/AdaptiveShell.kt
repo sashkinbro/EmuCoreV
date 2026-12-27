@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.DrawerValue
@@ -106,7 +107,7 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.ExperimentalFoundationApi
 
 enum class PrimaryDestination {
-    Home, Setup, Library, MyLists, GameManager, PlayTime, Achievements, SaveData, SaveStates, CheatManager, Search, Settings, Profile, Discord, Feedback, Projects, Hub
+    Home, Setup, Library, MyLists, GameManager, PlayTime, Achievements, SaveData, SaveStates, Translations, CheatManager, Search, Settings, Profile, Discord, Feedback, Projects, Hub
 }
 
 /** Opens the "Our other projects" screen from the drawer; null hides the drawer entry. */
@@ -114,6 +115,9 @@ val LocalOpenProjects = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Opens the Hub (news and Store) from the drawer; null hides the drawer entry. */
 val LocalOpenHub = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Opens the manager of translations from the drawer; null hides the drawer entry. */
+val LocalOpenTranslations = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Starts the PS Vita mode (the console's own Home); null in a build without it, which hides the drawer entry. */
 val LocalOpenVitaMode = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -158,6 +162,7 @@ fun AdaptiveShell(
         val openProjects = LocalOpenProjects.current
         val openHub = LocalOpenHub.current
         val openVitaMode = LocalOpenVitaMode.current
+        val openTranslations = LocalOpenTranslations.current
         fun item(icon: ImageVector, label: String, destination: PrimaryDestination?, onClick: (() -> Unit)?) =
             onClick?.let { TvMenuItem(icon, label, selected = destination == selected, onClick = it) }
         TvShell(
@@ -191,6 +196,7 @@ fun AdaptiveShell(
                         item(Icons.Rounded.QueryStats, stringResource(R.string.nav_play_time), PrimaryDestination.PlayTime, onNavigatePlayTime),
                         item(Icons.Rounded.Save, stringResource(R.string.nav_save_manager), PrimaryDestination.SaveData, onNavigateSaveData),
                         item(Icons.Rounded.History, stringResource(R.string.nav_save_states), PrimaryDestination.SaveStates, onNavigateSaveStates),
+                        item(Icons.Rounded.Translate, stringResource(R.string.translations_title), PrimaryDestination.Translations, openTranslations),
                         item(Icons.Rounded.AutoFixHigh, stringResource(R.string.nav_cheat_manager), PrimaryDestination.CheatManager, onNavigateCheatManager.takeIf { CHEATS_ENABLED })
                     )
                 ),
@@ -513,6 +519,13 @@ private fun SideNavigation(
             it()
         }
     }
+    val openTranslations = LocalOpenTranslations.current
+    val navigateTranslations = openTranslations?.let {
+        rememberDebouncedClick {
+            onCloseDrawer()
+            it()
+        }
+    }
     val openVitaMode = LocalOpenVitaMode.current
     val startVitaMode = openVitaMode?.let {
         rememberDebouncedClick {
@@ -715,6 +728,14 @@ private fun SideNavigation(
                     selected = selected == PrimaryDestination.SaveStates,
                     onClick = navigateSaveStates
                 )
+                if (navigateTranslations != null) {
+                    ShellItem(
+                        icon = Icons.Rounded.Translate,
+                        label = stringResource(R.string.translations_title),
+                        selected = selected == PrimaryDestination.Translations,
+                        onClick = navigateTranslations
+                    )
+                }
                 if (CHEATS_ENABLED) {
                     ShellItem(
                         icon = Icons.Rounded.AutoFixHigh,

@@ -95,6 +95,7 @@ import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -164,6 +165,7 @@ fun LibraryScreen(
     onLaunchGame: (String) -> Unit,
     onOpenSaveManager: (String) -> Unit,
     onOpenSaveStates: (String) -> Unit,
+    onOpenTranslations: (String) -> Unit,
     onOpenGameManager: (String) -> Unit,
     onOpenPlayTime: (String) -> Unit,
     onOpenAchievements: (String) -> Unit,
@@ -297,6 +299,10 @@ fun LibraryScreen(
         achievementsLabel = achievementsLabel,
         onOpenAchievements = {
             onOpenAchievements(game.titleId)
+            dismiss()
+        },
+        onOpenTranslations = {
+            onOpenTranslations(game.titleId)
             dismiss()
         },
         manageSaveStatesLabel = manageSaveStatesLabel,
@@ -671,7 +677,7 @@ fun LibraryScreen(
                                     .fillMaxWidth()
                                     .then(if (game == startGame) Modifier.focusRequester(startFocus) else Modifier)
                                     .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                                    .gamepadFocusableCard(shape = shape, interactionSource = cardInteraction, addFocusTarget = false, showIdleBorder = !is3dCover)
+                                    .gamepadFocusableCard(shape = shape, interactionSource = cardInteraction, addFocusTarget = false, showIdleBorder = !is3dCover, contentEdge = is3dCover)
                                     .combinedClickable(
                                         interactionSource = cardInteraction,
                                         indication = null,
@@ -875,6 +881,7 @@ private fun LibraryGameContextMenu(
     onOpenPlayTime: () -> Unit,
     achievementsLabel: String,
     onOpenAchievements: () -> Unit,
+    onOpenTranslations: () -> Unit,
     manageSaveStatesLabel: String,
     onOpenSaveStates: () -> Unit,
     deleteGameLabel: String,
@@ -922,6 +929,11 @@ private fun LibraryGameContextMenu(
             text = manageSaveStatesLabel,
             icon = Icons.Rounded.Save,
             onClick = onOpenSaveStates
+        )
+        LibraryGameContextMenuItem(
+            text = stringResource(R.string.translations_title),
+            icon = Icons.Rounded.Translate,
+            onClick = onOpenTranslations
         )
         LibraryGameContextMenuDivider()
         LibraryGameContextMenuItem(
@@ -1050,7 +1062,7 @@ private fun LibraryRecentRow(
                             .fillMaxWidth()
                             .then(if (game == games.first()) Modifier.focusRequester(startFocus) else Modifier)
                             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                            .gamepadFocusableCard(shape = RectangleShape, interactionSource = interaction, addFocusTarget = false, showIdleBorder = !is3dCover)
+                            .then(if (is3dCover) Modifier else Modifier.gamepadFocusableCard(shape = RectangleShape, interactionSource = interaction, addFocusTarget = false))
                             .combinedClickable(
                                 interactionSource = interaction,
                                 indication = null,
@@ -1066,7 +1078,10 @@ private fun LibraryRecentRow(
                             contentDescription = game.title,
                             fallbackTitle = game.title,
                             onPresentationChanged = { is3dCover = it },
-                            modifier = Modifier.fillMaxWidth().aspectRatio(GameCoverAspectRatio)
+                            // round the case alone: the name below it is not a part of the picture
+                            modifier = Modifier
+                                .then(if (is3dCover) Modifier.gamepadFocusableCard(interactionSource = interaction, addFocusTarget = false, contentEdge = true) else Modifier)
+                                .fillMaxWidth().aspectRatio(GameCoverAspectRatio)
                         )
                         Text(
                             text = game.title,

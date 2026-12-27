@@ -670,7 +670,8 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
         }
     }
 
-    if (emuenv.io.case_isens_find_enabled && !fs::exists(system_path)) {
+    const auto over = emuenv.io.overlay ? emuenv.io.overlay->instead_of(system_path) : fs::path{};
+    if (over.empty() && emuenv.io.case_isens_find_enabled && !fs::exists(system_path)) {
         // Attempt a case-insensitive file search.
         const auto original_translated_module_path = translated_module_path;
         const auto cached_path = find_in_cache(emuenv.io, string_utils::tolower(translated_module_path.string()));
@@ -693,7 +694,9 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
 
     vfs::FileBuffer module_buffer;
     bool res;
-    if (device == VitaIoDevice::app0)
+    if (!over.empty())
+        res = fs_utils::read_data(over, module_buffer);
+    else if (device == VitaIoDevice::app0)
         res = vfs::read_app_file(module_buffer, emuenv.vita_fs_path, emuenv.io.app_path, translated_module_path);
     else
         res = vfs::read_file(device, module_buffer, emuenv.vita_fs_path, translated_module_path);

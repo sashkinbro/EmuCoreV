@@ -546,7 +546,7 @@ void restore_kernel_starts(EmuEnvState &emuenv, const ServicesSnapshot &s) {
     for (const auto &saved : s.directories) {
         const auto dir = emuenv.io.dir_entries.find(saved.fd);
         if (dir == emuenv.io.dir_entries.end()) continue;
-        while (dir->second.entries_read() < saved.read && dir->second.get_dir_ptr())
+        while (dir->second.entries_read() < saved.read && dir->second.next_name())
             ;
     }
 }

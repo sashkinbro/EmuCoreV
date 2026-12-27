@@ -138,6 +138,18 @@ class InstalledGameRepository {
             .toSet()
     }
 
+    /** Everything a game left on the memory card, without the saves. */
+    internal fun pathsOfGame(titleSegment: String): List<String> = listOf(
+        "ux0/app/$titleSegment",
+        "ux0/appmeta/$titleSegment",
+        "ux0/patch/$titleSegment",
+        "ux0/addcont/$titleSegment",
+        "ux0/license/app/$titleSegment",
+        // its translations, in use and put aside
+        "ux0/rePatch/$titleSegment",
+        "ux0/reAddcont/$titleSegment",
+        "ux0/rePatch/.off/$titleSegment")
+
     private fun deleteInstalledGameFiles(
         vitaRoot: File,
         titleSegment: String,
@@ -145,13 +157,7 @@ class InstalledGameRepository {
         failed: MutableList<File>
     ) {
         if (!isSafePathSegment(titleSegment)) return
-        listOf(
-            "ux0/app/$titleSegment",
-            "ux0/appmeta/$titleSegment",
-            "ux0/patch/$titleSegment",
-            "ux0/addcont/$titleSegment",
-            "ux0/license/app/$titleSegment"
-        ).forEach { relativePath ->
+        pathsOfGame(titleSegment).forEach { relativePath ->
             deleteRecursively(File(vitaRoot, relativePath), deleted, failed)
         }
     }

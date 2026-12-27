@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
@@ -166,6 +167,7 @@ fun GameDetailScreen(
     onBack: () -> Unit,
     onOpenSaveManager: (String) -> Unit = {},
     onOpenSaveStates: (String) -> Unit = {},
+    onOpenTranslations: (String) -> Unit = {},
     onInstallDlc: (String) -> Unit = {},
     viewModel: GameDetailViewModel = viewModel()
 ) {
@@ -258,6 +260,14 @@ fun GameDetailScreen(
                                     contentDescription = null
                                 )
                             }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.translations_title)) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenTranslations(game.titleId)
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) }
                         )
                         DropdownMenuItem(
                             text = { Text(manageSaveStatesLabel) },

@@ -138,7 +138,7 @@ def main():
 
     # system applications: byte-identical copies of the firmware files
     for path in sorted((golden / "system-apps").rglob("*")):
-        if not path.is_file() or "ECVS00001" in path.parts or "ECVS00002" in path.parts:
+        if not path.is_file() or any(part.startswith("ECVS") for part in path.parts):
             continue
         relative = path.relative_to(golden).as_posix()
         mine = pack / relative

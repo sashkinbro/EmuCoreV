@@ -28,12 +28,17 @@
 #include <util/fs.h>
 
 #include <string>
+#include <vector>
 
 struct IOState;
 
 inline SceUID invalid_fd = -1;
 
 void init_device_paths(IOState &io);
+// Looks for the files a player laid over the game (ux0:rePatch, ux0:reAddcont). After the paths of the devices are known.
+void init_game_overlay(IOState &io, const fs::path &vita_fs_path);
+// A file of the game as the game sees it: from the overlay when that has it.
+bool read_game_file(const IOState &io, std::vector<uint8_t> &buf, const fs::path &vita_fs_path, const fs::path &vfs_file_path);
 bool init_savedata_app_path(IOState &io, const fs::path &vita_fs_path);
 bool init(IOState &io, const fs::path &cache_path, const fs::path &log_path, const fs::path &vita_fs_path, bool redirect_stdio);
 void io_deinit(IOState &io);

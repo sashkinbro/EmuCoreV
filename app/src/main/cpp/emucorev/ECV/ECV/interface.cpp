@@ -1000,8 +1000,10 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
     LOG_INFO("Category: {}", emuenv.app_info.app_category);
 
     init_device_paths(emuenv.io);
-    if (!is_native_library(launch_request) && !is_native_trophies(launch_request))
+    if (!is_native_library(launch_request) && !is_native_trophies(launch_request)) {
         init_savedata_app_path(emuenv.io, emuenv.vita_fs_path);
+        init_game_overlay(emuenv.io, emuenv.vita_fs_path);
+    }
 
     // Load param.sfo
     vfs::FileBuffer param_sfo;
@@ -1062,7 +1064,7 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
         if ((process_preload_disabled & code) == 0) {
             if (is_lle_module(name, emuenv)) {
                 const auto module_name_file = fmt::format("{}.suprx", name);
-                if (load_from_app && fs::exists(module_app_path / module_name_file))
+                if (load_from_app && (fs::exists(module_app_path / module_name_file) || (emuenv.io.overlay && !emuenv.io.overlay->instead_of(module_app_path / module_name_file).empty())))
                     lib_load_list.emplace_back(fmt::format("app0:sce_module/{}", module_name_file));
                 else if (fs::exists(emuenv.vita_fs_path / "vs0/sys/external" / module_name_file))
                     lib_load_list.emplace_back(fmt::format("vs0:sys/external/{}", module_name_file));

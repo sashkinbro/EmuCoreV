@@ -1787,6 +1787,7 @@ bool preflight_io(const std::vector<uint8_t> &data, std::string &error) {
 bool stage_io(EmuEnvState &emuenv, const IoSnapshot &snapshot, IOState &staged, bool recreate, std::string &error) {
     IOState &io = emuenv.io;
     staged.device_paths = io.device_paths;
+    staged.overlay = io.overlay;
     staged.redirect_stdio = io.redirect_stdio;
     staged.case_isens_find_enabled = io.case_isens_find_enabled;
     {

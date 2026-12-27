@@ -257,7 +257,12 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
             if (!isFinishing && !isDestroyed) askText(getString(R.string.setup_pkg_zrif_placeholder), current, onResult)
         }
         override fun installed() = refreshHomeCatalog()
-    }).also { installerApp = it }
+    }).also { installerApp = it } + ShellTranslationsApp(application, object : ShellTranslationsActions {
+        override val locale: java.util.Locale get() = resources.configuration.locales[0]
+        override fun pickFile(onPicked: (android.net.Uri?) -> Unit) = pickDocument(arrayOf("*/*"), onPicked)
+        override fun pickFolder(onPicked: (android.net.Uri?) -> Unit) = this@NativeShellHostActivity.pickFolder(onPicked)
+        override fun openPage(url: String) { openLink(url) }
+    })
 
     override fun onLiveAreaTarget(titleId: String, target: String) {
         // The gate (Start) target carries the title id; other live items are

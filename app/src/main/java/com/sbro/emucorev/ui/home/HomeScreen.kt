@@ -346,7 +346,7 @@ private fun FeaturedGameCard(
             modifier = Modifier
                 .width((if (compact) 98.dp else 108.dp) * coverScale)
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false, showIdleBorder = !is3dCover)
+                .then(if (is3dCover) Modifier else Modifier.gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false))
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -366,6 +366,7 @@ private fun FeaturedGameCard(
                     fallbackTitle = game.title,
                     onPresentationChanged = { is3dCover = it },
                     modifier = Modifier
+                        .then(if (is3dCover) Modifier.gamepadFocusableCard(interactionSource = interactionSource, addFocusTarget = false, contentEdge = true) else Modifier)
                         .fillMaxWidth()
                         .aspectRatio(GameCoverAspectRatio)
                 )

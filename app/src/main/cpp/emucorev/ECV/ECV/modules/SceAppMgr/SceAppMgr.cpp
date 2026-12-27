@@ -19,6 +19,7 @@
 
 #include <algorithm>
 
+#include <io/functions.h>
 #include <io/state.h>
 #include <app/state.h>
 #include <kernel/state.h>
@@ -451,7 +452,7 @@ EXPORT(SceInt32, _sceAppMgrLoadExec, const char *appPath, Ptr<char> const argv[]
 
     // Load exec executable
     vfs::FileBuffer exec_buffer;
-    if (vfs::read_app_file(exec_buffer, emuenv.vita_fs_path, emuenv.io.app_path, exec_path)) {
+    if (read_game_file(emuenv.io, exec_buffer, emuenv.vita_fs_path, exec_path)) {
         std::vector<std::string> exec_argv;
         if (argv && argv->get(emuenv.mem)) {
             size_t args = 0;

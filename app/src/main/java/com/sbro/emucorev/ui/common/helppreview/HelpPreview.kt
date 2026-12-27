@@ -145,7 +145,7 @@ internal val PREVIEW_BY_HELP_TEXT: List<KindPreview> by lazy { vitaKindPreviews 
 /** Every custom preview, family by family. Each family file owns its own list. */
 internal val CUSTOM_PREVIEWS_BASE: List<Pair<Int, CustomPreview>> by lazy {
     controlsPreviews + audioAppPreviews + emulationPreviews + graphicsFixPreviews +
-        extraInputPreviews + extraAppPreviews + dualScreenPreviews + miscPreviews
+        extraInputPreviews + extraAppPreviews + dualScreenPreviews + miscPreviews + translationPreviews
 }
 
 internal val CUSTOM_PREVIEWS: List<Pair<Int, CustomPreview>> by lazy { CUSTOM_PREVIEWS_BASE + vitaPreviews }
@@ -157,9 +157,17 @@ fun rememberHelpPreview(description: String): HelpPreviewSpec? {
     return remember(description) { findHelpPreview(context, description) }
 }
 
+private val NAMED_PLACE = Regex("%\\d+\\\$s")
+
+/** The text with anything in the places left for names: a help that mentions a button by the name it has on the screen. */
+private fun filled(text: String) =
+    Regex(text.split(NAMED_PLACE).joinToString("[^\n]+") { Regex.escape(it) })
+
 /** Some rows show "short summary, blank line, help"; the help, which may have blank lines itself, is what a preview is filed under. */
 internal fun findHelpPreview(context: Context, description: String): HelpPreviewSpec? {
-    fun matches(help: Int) = context.getString(help).let { it == description || description.endsWith("\n\n" + it) }
+    fun matches(help: Int) = context.getString(help).let {
+        it == description || description.endsWith("\n\n" + it) || (NAMED_PLACE.containsMatchIn(it) && filled(it).matches(description))
+    }
     return PREVIEW_BY_HELP_TEXT.firstOrNull { matches(it.help) }?.let { HelpPreviewSpec(it.kind, null, it.labels, it.labelText) }
         ?: CUSTOM_PREVIEWS.firstOrNull { matches(it.first) }?.let { HelpPreviewSpec(null, it.second) }
 }

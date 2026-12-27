@@ -93,7 +93,8 @@ fun TitleWithHelp(
     returnFocusRequester: FocusRequester? = null,
     onResetToDefault: (() -> Unit)? = null,
     /** False for a row that has no default to go back to. */
-    resetTip: Boolean = true
+    resetTip: Boolean = true,
+    eyebrow: String = stringResource(R.string.settings_help_dialog_eyebrow)
 ) {
     if (helpText == null) {
         Text(text = text, modifier = modifier, style = style, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = overflow)
@@ -112,7 +113,7 @@ fun TitleWithHelp(
             appendInlineContent(HELP_DOT_ID, "(?)")
         }
     }
-    val inline = remember(dot, density, helpTitle, helpText, focusRequester, returnFocusRequester, canReset, resetTip) { mapOf(
+    val inline = remember(dot, density, helpTitle, helpText, focusRequester, returnFocusRequester, canReset, resetTip, eyebrow) { mapOf(
         HELP_DOT_ID to androidx.compose.foundation.text.InlineTextContent(
             androidx.compose.ui.text.Placeholder(
                 width = with(density) { (dot + 2.dp).toSp() },
@@ -127,7 +128,8 @@ fun TitleWithHelp(
                     focusRequester = focusRequester,
                     returnFocusRequester = returnFocusRequester,
                     onResetToDefault = if (canReset) ({ reset?.invoke() }) else null,
-                    resetTip = resetTip
+                    resetTip = resetTip,
+                    eyebrow = eyebrow
                 )
             }
         }
@@ -154,7 +156,8 @@ fun SettingHelpButton(
     focusRequester: FocusRequester? = null,
     returnFocusRequester: FocusRequester? = null,
     onResetToDefault: (() -> Unit)? = null,
-    resetTip: Boolean = true
+    resetTip: Boolean = true,
+    eyebrow: String = stringResource(R.string.settings_help_dialog_eyebrow)
 ) {
     val showDialog = rememberSaveable(title, description) { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -198,7 +201,7 @@ fun SettingHelpButton(
     if (showDialog.value) {
         SettingsStyledDialog(
             title = title,
-            eyebrow = stringResource(R.string.settings_help_dialog_eyebrow),
+            eyebrow = eyebrow,
             icon = Icons.Rounded.Info,
             onDismissRequest = { showDialog.value = false },
         ) {

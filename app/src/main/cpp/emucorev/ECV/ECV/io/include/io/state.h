@@ -19,12 +19,14 @@
 
 #include <io/async_io.h>
 #include <io/filesystem.h>
+#include <io/game_overlay.h>
 #include <io/types.h>
 #include <io/util.h>
 
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -129,9 +131,13 @@ class DirStats : public VitaStats {
     // Shared directory pointer
     DirPtr dir_ptr;
     std::shared_ptr<std::atomic<uint32_t>> read = std::make_shared<std::atomic<uint32_t>>(0); // entries so far
+    // names an overlay adds to the folder, told after its own
+    GameOverlay::Names added;
+    std::shared_ptr<std::atomic<size_t>> added_read = std::make_shared<std::atomic<size_t>>(0);
 
 public:
-    DirStats(const char *vita, const std::string &t, const fs::path &file, DirPtr ptr) {
+    DirStats(const char *vita, const std::string &t, const fs::path &file, DirPtr ptr, GameOverlay::Names added = nullptr)
+        : added(std::move(added)) {
         dir_ptr = std::move(ptr);
 
         file_info.vita_loc = vita;
@@ -142,11 +148,19 @@ public:
         file_info.access_mode = SCE_S_IFDIR | SCE_S_IRUSR;
     }
 
-    auto get_dir_ptr() const {
-        const auto entry = get_system_dir_ptr(dir_ptr);
-        if (entry)
+    // The next name in the folder, none at its end
+    std::optional<std::string> next_name() const {
+        if (const auto entry = get_system_dir_ptr(dir_ptr)) {
             read->fetch_add(1);
-        return entry;
+            return get_file_in_dir(entry);
+        }
+        if (!added)
+            return std::nullopt;
+        const size_t place = added_read->fetch_add(1);
+        if (place >= added->size())
+            return std::nullopt;
+        read->fetch_add(1);
+        return (*added)[place];
     }
 
     uint32_t entries_read() const {
@@ -174,6 +188,9 @@ struct IOState {
     std::string savedata;
     std::string title_id;
     std::string app_path;
+
+    // what lies over the files of the game, null for most games; it does not change while the game runs
+    std::shared_ptr<const GameOverlay> overlay;
 
     std::string user_id;
     std::string user_name;

@@ -194,6 +194,7 @@ void io_deinit(IOState &io) {
     io.priorities.clear();
 
     io.device_paths = {};
+    io.overlay.reset();
     io.addcont.clear();
     io.content_id.clear();
     io.savedata.clear();
@@ -214,6 +215,24 @@ void init_device_paths(IOState &io) {
     io.device_paths.savedata0 = "user/" + io.user_id + "/savedata/" + io.savedata;
     io.device_paths.app0 = "app/" + io.app_path;
     io.device_paths.addcont0 = "addcont/" + io.addcont;
+}
+
+void init_game_overlay(IOState &io, const fs::path &vita_fs_path) {
+    io.overlay = GameOverlay::find(vita_fs_path, io.app_path, io.addcont);
+    if (io.overlay)
+        LOG_INFO("{} files lie over those of the game {}", io.overlay->file_count(), io.app_path);
+}
+
+// The place of a game file that is only read, in the overlay if it is there.
+static fs::path laid_over(const IOState &io, const fs::path &system_path) {
+    return io.overlay ? io.overlay->instead_of(system_path) : fs::path{};
+}
+
+bool read_game_file(const IOState &io, std::vector<uint8_t> &buf, const fs::path &vita_fs_path, const fs::path &vfs_file_path) {
+    const auto over = laid_over(io, device::construct_emulated_path(VitaIoDevice::ux0, fs::path("app") / io.app_path / vfs_file_path, vita_fs_path));
+    if (!over.empty())
+        return fs_utils::read_data(over, buf);
+    return vfs::read_app_file(buf, vita_fs_path, io.app_path, vfs_file_path);
 }
 
 bool init_savedata_app_path(IOState &io, const fs::path &vita_fs_path) {
@@ -390,7 +409,9 @@ fs::path expand_path(IOState &io, const char *path, const fs::path &vita_fs_path
     auto device = device::get_device(path);
 
     const auto translated_path = translate_path(path, device, io.device_paths);
-    return device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio).string();
+    const auto system_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
+    const auto over = laid_over(io, system_path);
+    return over.empty() ? system_path.string() : over.string();
 }
 
 template <typename Map, typename Value>
@@ -445,7 +466,9 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
     }
 
     auto system_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
-    if (!of_the_game) // its files are found by the index below
+    if (const auto over = flags & SCE_O_WRONLY ? fs::path{} : laid_over(io, system_path); !over.empty())
+        system_path = over;
+    else if (!of_the_game) // its files are found by the index below
         system_path = path_on_disk(io, system_path);
     const auto status = fs::status(system_path);
     if (fs::exists(status) && (flags & SCE_O_CREAT) && (flags & SCE_O_EXCL)) {
@@ -721,7 +744,9 @@ static int find_host_file(IOState &io, const char *file, const SceUID fd, const 
 
         const auto translated_path = translate_path(file, device, io.device_paths);
         file_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
-        if (device_for_icase != VitaIoDevice::app0)
+        if (const auto over = laid_over(io, file_path); !over.empty())
+            file_path = over;
+        else if (device_for_icase != VitaIoDevice::app0)
             file_path = path_on_disk(io, file_path);
 
         if (!fs::exists(file_path)) {
@@ -1016,7 +1041,11 @@ SceUID open_dir(IOState &io, const char *path, const fs::path &vita_fs_path, con
     const auto translated_path = translate_path(path, device, io.device_paths);
 
     auto named_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
-    if (device_for_icase != VitaIoDevice::app0)
+    // a folder of the game goes on with what the overlay adds to it, one only the overlay has is opened there
+    auto added = io.overlay ? io.overlay->added_to(named_path) : nullptr;
+    if (const auto over = laid_over(io, named_path); !over.empty())
+        named_path = over;
+    else if (device_for_icase != VitaIoDevice::app0)
         named_path = path_on_disk(io, named_path);
     if (fs::is_regular_file(named_path))
         return IO_ERROR(SCE_ERROR_ERRNO_ENOTDIR);
@@ -1051,8 +1080,18 @@ SceUID open_dir(IOState &io, const char *path, const fs::path &vita_fs_path, con
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
+    if (added) {
+        std::unordered_set<std::string> own;
+        boost::system::error_code error;
+        for (fs::directory_iterator entry(dir_path, error), end; !error && entry != end; entry.increment(error))
+            own.insert(string_utils::tolower(entry->path().filename().string()));
+        auto names = std::make_shared<std::vector<std::string>>(*added);
+        std::erase_if(*names, [&](const std::string &name) { return own.contains(string_utils::tolower(name)); });
+        added = std::move(names);
+    }
+
     const auto normalized = device::construct_normalized_path(device, translated_path);
-    const DirStats d{ path, normalized, dir_path, opened };
+    const DirStats d{ path, normalized, dir_path, opened, std::move(added) };
     const SceUID fd = insert_io_fd(io, io.dir_entries, d);
 
     LOG_TRACE_IF(log_file_op, "{}: Opening dir {} ({}), fd: {}", export_name, path, normalized, log_hex(fd));
@@ -1076,11 +1115,11 @@ SceUID read_dir(IOState &io, const SceUID fd, SceIoDirent *dent, const fs::path 
         const DirStats entry = dir->second;
         lock.unlock();
 
-        const auto d = entry.get_dir_ptr();
-        if (!d)
+        const auto name = entry.next_name();
+        if (!name)
             return 0;
 
-        const auto d_name_utf8 = get_file_in_dir(d);
+        const std::string &d_name_utf8 = *name;
         strncpy(dent->d_name, d_name_utf8.c_str(), sizeof(dent->d_name));
 
         const auto cur_path = entry.get_system_location() / d_name_utf8;

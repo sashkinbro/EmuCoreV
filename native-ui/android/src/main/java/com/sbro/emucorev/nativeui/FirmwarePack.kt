@@ -38,6 +38,9 @@ object FirmwarePack {
     /** Application-owned (not firmware) system applications copied into the pack. */
     private const val OWN_SYSTEM_APPS_ASSET_ROOT = "system-apps"
 
+    /** What [OWN_SYSTEM_APPS_ASSET_ROOT] holds: with another value the packs built before are built again and get it. */
+    const val OWN_SYSTEM_APPS_REVISION = "b43d7ecc"
+
     /** True when the installed firmware has the sources the pack is built from. */
     fun sourcesPresent(vitaRoot: File): Boolean = SOURCES.all { File(vitaRoot, it).isFile }
 
@@ -45,7 +48,7 @@ object FirmwarePack {
     fun key(vitaRoot: File): String? {
         if (!sourcesPresent(vitaRoot)) return null
         val digest = MessageDigest.getInstance("SHA-256")
-        digest.update("extractor=$EXTRACTOR_REVISION\n".toByteArray())
+        digest.update("extractor=$EXTRACTOR_REVISION own=$OWN_SYSTEM_APPS_REVISION\n".toByteArray())
         for (relative in SOURCES) {
             val file = File(vitaRoot, relative)
             digest.update("$relative:${file.length()}:${file.lastModified()}\n".toByteArray())

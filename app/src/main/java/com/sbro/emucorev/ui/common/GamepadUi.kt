@@ -34,14 +34,9 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
@@ -86,7 +81,8 @@ fun Modifier.gamepadFocusableCard(
     interactionSource: MutableInteractionSource? = null,
     addFocusTarget: Boolean = true,
     showIdleBorder: Boolean = true,
-    focusBorderVerticalInsetFraction: Float = 0f,
+    /** The focus follows the picture's own edge instead of [shape]: a case drawn in perspective is not a rectangle. */
+    contentEdge: Boolean = false,
     expandOnFocus: Boolean = true
 ): Modifier = composed {
     val effectiveShape = shape ?: neonShape(18.dp)
@@ -103,27 +99,14 @@ fun Modifier.gamepadFocusableCard(
     if (expandOnFocus && !LocalTvUiEnvironment.current.enabled) {
         val scale by animateFloatAsState(if (shouldHighlight) 1.02f else 1f, label = "gamepadFocusScale")
         result = result.graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(if (shouldHighlight) Modifier.outsideShadow(effectiveShape, 14.dp) else Modifier)
+            .then(if (shouldHighlight && !contentEdge) Modifier.outsideShadow(effectiveShape, 14.dp) else Modifier)
+    }
+    if (contentEdge) {
+        if (shouldHighlight) result = result.contentEdgeFrame()
+        return@composed if (addFocusTarget) result.focusable(enabled, source) else result
     }
     result = result.clip(effectiveShape)
-    if (border != null) {
-        val inset = if (shouldHighlight) focusBorderVerticalInsetFraction.coerceIn(0f, 0.45f) else 0f
-        result = if (inset == 0f) result.border(border, effectiveShape) else result.drawWithCache {
-            // Inset decoration only: layout, artwork, focus and pointer bounds stay unchanged.
-            val strokeWidth = border.width.toPx()
-            val outline = effectiveShape.createOutline(
-                Size((size.width - strokeWidth).coerceAtLeast(0f),
-                    (size.height * (1f - 2f * inset) - strokeWidth).coerceAtLeast(0f)),
-                layoutDirection, this
-            )
-            onDrawWithContent {
-                drawContent()
-                translate(left = strokeWidth / 2f, top = size.height * inset + strokeWidth / 2f) {
-                    drawOutline(outline, brush = border.brush, style = Stroke(strokeWidth))
-                }
-            }
-        }
-    }
+    if (border != null) result = result.border(border, effectiveShape)
     if (addFocusTarget) result.focusable(enabled, source) else result
 }
 

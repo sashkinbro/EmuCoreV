@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusEvent
@@ -20,6 +21,7 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -118,6 +120,43 @@ fun Modifier.focusFrame(shape: Shape, visibleSize: DpSize = DpSize.Unspecified, 
         )
     )
 
+/**
+ * The focus frame of a picture with a transparent background, along its own edge. The case of a cover is blue, so on
+ * a blue theme the frame takes the page's text color.
+ */
+@Composable
+internal fun Modifier.contentEdgeFrame(width: Dp = FrameWidth): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    val color = if (contrastRatio(scheme.primary, VitaCase) >= MIN_FRAME_CONTRAST) scheme.primary else scheme.onSurface
+    val solid = remember(color) { solidEdge(color) }
+    return drawWithContent {
+        drawSilhouette(solid, width.toPx())
+        drawContent()
+    }
+}
+
+private val VitaCase = Color(0xFF1F5FAE)
+
+/** [color] wherever the picture is; its soft shadow, half transparent at most, is left out. */
+private fun solidEdge(color: Color) = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+    0f, 0f, 0f, 0f, color.red * 255f,
+    0f, 0f, 0f, 0f, color.green * 255f,
+    0f, 0f, 0f, 0f, color.blue * 255f,
+    0f, 0f, 0f, 4f, -2.5f * 255f
+)))
+
+private const val SILHOUETTE_STEPS = 12
+
+/** The content through [filter], spread by [width] so that its edge shows around it. */
+private fun ContentDrawScope.drawSilhouette(filter: ColorFilter, width: Float) {
+    drawContext.canvas.withSaveLayer(size.toRect().inflate(width + 1f), Paint().apply { colorFilter = filter }) {
+        for (step in 0 until if (width == 0f) 1 else SILHOUETTE_STEPS) {
+            val angle = 2 * PI * step / SILHOUETTE_STEPS
+            translate((width * cos(angle)).toFloat(), (width * sin(angle)).toFloat()) { this@drawSilhouette.drawContent() }
+        }
+    }
+}
+
 /** The frame in the TV interface only. */
 @Composable
 internal fun Modifier.tvFocusFrame(shape: Shape, visibleSize: DpSize = DpSize.Unspecified, outlined: Boolean = false): Modifier =
@@ -176,7 +215,7 @@ private class FocusFrameNode(private var look: FocusFrameElement) : Modifier.Nod
     override fun ContentDrawScope.draw() {
         val shape = look.shape
         if (focused && shape == null) {
-            drawInColor()
+            drawSilhouette(ColorFilter.tint(look.color, BlendMode.SrcIn), look.width.toPx())
             if (look.width > 0.dp) drawContent()
             return
         }
@@ -195,20 +234,7 @@ private class FocusFrameNode(private var look: FocusFrameElement) : Modifier.Nod
         }
     }
 
-    /** The content in the focus color, spread by the frame's width so its edge shows around it. */
-    private fun ContentDrawScope.drawInColor() {
-        val width = look.width.toPx()
-        val paint = Paint().apply { colorFilter = ColorFilter.tint(look.color, BlendMode.SrcIn) }
-        drawContext.canvas.withSaveLayer(size.toRect().inflate(width + 1f), paint) {
-            for (step in 0 until if (width == 0f) 1 else SILHOUETTE_STEPS) {
-                val angle = 2 * PI * step / SILHOUETTE_STEPS
-                translate((width * cos(angle)).toFloat(), (width * sin(angle)).toFloat()) { this@drawInColor.drawContent() }
-            }
-        }
-    }
-
     private companion object {
         const val TINT = 0.08f
-        const val SILHOUETTE_STEPS = 12
     }
 }

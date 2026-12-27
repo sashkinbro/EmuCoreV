@@ -459,16 +459,24 @@ open class NativeShellActivity : NativeActivity() {
      * Opens the system document picker (SAF) for a shell application; [onPicked] gets the
      * chosen document, or null when the picker was dismissed. Main thread.
      */
-    protected fun pickDocument(mimeTypes: Array<String>, onPicked: (android.net.Uri?) -> Unit) { mainHandler.post {
+    protected fun pickDocument(mimeTypes: Array<String>, onPicked: (android.net.Uri?) -> Unit) = pick(onPicked) {
+        android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(android.content.Intent.EXTRA_MIME_TYPES, mimeTypes)
+        }
+    }
+
+    /** The same for a folder with everything in it. */
+    protected fun pickFolder(onPicked: (android.net.Uri?) -> Unit) =
+        pick(onPicked) { android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE) }
+
+    private fun pick(onPicked: (android.net.Uri?) -> Unit, request: () -> android.content.Intent) { mainHandler.post {
         if (closed.get() || isFinishing || picking) return@post
         picking = true
         documentPicked = onPicked
         runCatching {
-            startActivityForResult(documentIntent(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(android.content.Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(android.content.Intent.EXTRA_MIME_TYPES, mimeTypes)
-            }), REQUEST_DOCUMENT)
+            startActivityForResult(documentIntent(request()), REQUEST_DOCUMENT)
         }.onFailure {
             picking = false
             documentPicked = null
@@ -1828,7 +1836,7 @@ open class NativeShellActivity : NativeActivity() {
         else startOutside(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query), Intent(Intent.ACTION_VIEW, Uri.parse(page)))
     }
 
-    private fun openLink(url: String) =
+    protected fun openLink(url: String) =
         startOutside(linkIntent(url) ?: Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
 
     private fun startOutside(vararg intents: Intent) = mainHandler.post {
@@ -2035,9 +2043,12 @@ open class NativeShellActivity : NativeActivity() {
             SETTINGS_TITLE_ID to R.string.native_ui_settings,
             QuickSavesApp.TITLE_ID to R.string.native_ui_saves,
             INSTALLER_TITLE_ID to R.string.native_ui_installer,
+            TRANSLATIONS_TITLE_ID to R.string.native_ui_translations,
         )
         /** Package Installer (EmuCoreV addition, supplied by the application host). */
         const val INSTALLER_TITLE_ID = "ECVS00002"
+        /** Translations of games (EmuCoreV addition, supplied by the application host). */
+        const val TRANSLATIONS_TITLE_ID = "ECVS00003"
         init { System.loadLibrary("emucorev_shell") }
     }
 }
