@@ -252,8 +252,6 @@ internal class FileManagerViewModel(app: Application, private val saved: SavedSt
         workJob?.cancel()
     }
 
-    fun failed() = say(R.string.files_failed)
-
     private fun askIfTaken(folder: File, names: () -> List<String>, go: (FileConflict) -> Unit) {
         viewModelScope.launch {
             val taken = attempt { store.taken(names(), folder) } ?: return@launch
