@@ -32,6 +32,7 @@ fun AppDialog(
 ) {
     val parentView = LocalView.current
     val holder = remember { DialogWindowBindingHolder() }
+    DrawDialogsOnGpu(parentView) // before the dialog: its window is shown by the effect that comes next
     androidx.compose.ui.window.Dialog(onDismissRequest, properties) {
         BindImmersiveDialogWindow(parentView, holder)
         content()
@@ -60,6 +61,7 @@ fun ImmersiveMaterialAlertDialog(
 ) {
     val parentView = LocalView.current
     val holder = remember { DialogWindowBindingHolder() }
+    DrawDialogsOnGpu(parentView) // before the dialog: its window is shown by the effect that comes next
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -80,6 +82,19 @@ fun ImmersiveMaterialAlertDialog(
         properties = properties
     )
     SideEffect { holder.current?.refresh() }
+}
+
+@Composable
+private fun DrawDialogsOnGpu(parentView: View) {
+    val activity = remember(parentView) { parentView.context.findActivity() }
+    DisposableEffect(activity) {
+        val lease = activity?.window?.let(::DialogAcceleration)
+        (activity as? DialogHost)?.onDialogShown(true)
+        onDispose {
+            (activity as? DialogHost)?.onDialogShown(false)
+            lease?.close()
+        }
+    }
 }
 
 private class DialogWindowBindingHolder {
@@ -113,8 +128,10 @@ private fun View.findDialogWindow(): Window? = generateSequence(this as Any?) {
     (it as? View)?.parent
 }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
 
-private fun Context.findActivityWindow(): Window? = when (this) {
-    is Activity -> window
-    is ContextWrapper -> if (baseContext !== this) baseContext.findActivityWindow() else null
+private fun Context.findActivityWindow(): Window? = findActivity()?.window
+
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> if (baseContext !== this) baseContext.findActivity() else null
     else -> null
 }

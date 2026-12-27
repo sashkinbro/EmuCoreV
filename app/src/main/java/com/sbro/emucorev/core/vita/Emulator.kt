@@ -119,7 +119,7 @@ import com.sbro.emucorev.ui.emulation.EmulationOverlayHost
 import com.sbro.emucorev.ui.theme.EmuCoreVTheme
 import java.io.File
 
-open class Emulator : HostActivity(), InputManager.InputDeviceListener {
+open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro.emucorev.ui.common.DialogHost {
     private var isNativeShellSession = false
     private var isNativeTrophySession = false
     private val isFirmwareSession get() = isNativeShellSession || isNativeTrophySession
@@ -358,7 +358,15 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     /** While the pause menu is open the Activity routes controller keys into it (its window is not focusable). */
     fun setOverlayMenuKeyHandler(handler: ((KeyEvent) -> Boolean)?) {
         overlayMenuKeyHandler = handler
+        dialogLayers.onMenuShown(handler != null)
     }
+
+    // Before Android 11 a surface keeps the place it was created with.
+    private val dialogLayers = com.sbro.emucorev.ui.common.DialogLayers(Handler(Looper.getMainLooper())) { over ->
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) mSurface?.setZOrderOnTop(over)
+    }
+
+    override fun onDialogShown(shown: Boolean) = dialogLayers.onDialogShown(shown)
 
     fun dispatchOverlayBack(): Boolean = overlayBackHandler?.invoke() == true
 

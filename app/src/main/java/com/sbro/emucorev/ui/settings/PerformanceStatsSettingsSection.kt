@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.focusFrame
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
@@ -83,11 +84,11 @@ fun PerformanceStatsSettingsSection(
             .border(1.dp, textSecondary.copy(alpha = 0.18f), neonShape(12.dp))
             .padding(horizontal = if (compact) 12.dp else labelPadding, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.stats_enabled), Modifier.weight(1f),
+            TitleWithHelp(stringResource(R.string.stats_enabled), stringResource(R.string.stats_help_enabled), Modifier.weight(1f), resetTip = false,
                 style = MaterialTheme.typography.bodyMedium, color = textPrimary)
             Switch(settings.enabled, preferences::setEnabled, Modifier.testTag("stats_enabled"))
         }
-        Text(stringResource(R.string.stats_mode), Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.labelLarge, color = textSecondary)
+        TitleWithHelp(stringResource(R.string.stats_mode), stringResource(R.string.stats_help_mode), Modifier.padding(horizontal = labelPadding), resetTip = false, style = MaterialTheme.typography.labelLarge, color = textSecondary)
         StatsChipRow(scrollBleed, labelPadding) {
             listOf(StatsMode.FPS, StatsMode.DETAILED).forEach { mode ->
                 FilterChip(
@@ -98,7 +99,7 @@ fun PerformanceStatsSettingsSection(
             }
         }
         run {
-            Text(stringResource(R.string.stats_position), Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.labelLarge, color = textSecondary)
+            TitleWithHelp(stringResource(R.string.stats_position), stringResource(R.string.stats_help_position), Modifier.padding(horizontal = labelPadding), resetTip = false, style = MaterialTheme.typography.labelLarge, color = textSecondary)
             StatsChipRow(scrollBleed, labelPadding) {
                 StatsPosition.entries.forEach { position ->
                     FilterChip(
@@ -111,10 +112,10 @@ fun PerformanceStatsSettingsSection(
                         })) })
                 }
             }
-            StatsSlider(stringResource(R.string.stats_size), settings.scalePercent, 75f..200f,
+            StatsSlider(stringResource(R.string.stats_size), stringResource(R.string.stats_help_size), settings.scalePercent, 75f..200f,
                 textPrimary, textSecondary, rowBackground, compact, labelPadding) { value -> preferences.update { it.copy(scalePercent = value) } }
             if (settings.rememberedMode == StatsMode.DETAILED) {
-                Text(stringResource(R.string.stats_metrics), Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.labelLarge, color = textSecondary)
+                TitleWithHelp(stringResource(R.string.stats_metrics), stringResource(R.string.stats_help), Modifier.padding(horizontal = labelPadding), resetTip = false, style = MaterialTheme.typography.labelLarge, color = textSecondary)
                 StatsChipRow(scrollBleed, labelPadding) {
                     StatsMetric.selectable.forEach { metric ->
                         FilterChip(
@@ -159,13 +160,13 @@ private fun StatsChipRow(bleed: Dp, extraRowPadding: Dp, content: @Composable ()
 }
 
 @Composable
-private fun StatsSlider(label: String, value: Int, range: ClosedFloatingPointRange<Float>,
+private fun StatsSlider(label: String, help: String, value: Int, range: ClosedFloatingPointRange<Float>,
     textPrimary: Color, textSecondary: Color, rowBackground: Color, compact: Boolean, extraRowPadding: Dp, change: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(neonShape(12.dp)).background(rowBackground)
             .border(1.dp, textSecondary.copy(alpha = 0.18f), neonShape(12.dp))
         .padding(horizontal = if (compact) 12.dp else extraRowPadding, vertical = 9.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = textPrimary)
+            TitleWithHelp(label, help, Modifier.weight(1f), resetTip = false, style = MaterialTheme.typography.bodyMedium, color = textPrimary)
             Text("$value%", style = MaterialTheme.typography.labelMedium, color = textSecondary)
         }
         SyncedSlider(value.toFloat(), { change(it.roundToInt()) }, valueRange = range)

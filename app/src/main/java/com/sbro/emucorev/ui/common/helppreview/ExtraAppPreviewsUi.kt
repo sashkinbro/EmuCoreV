@@ -240,7 +240,7 @@ private fun xuLanguageScreen(c: Canvas, s: RectF, lang: Int, a: Float) {
 }
 
 /** Language: the same settings screen, in English, then in Ukrainian, Chinese and Arabic (mirrored, right to left). */
-private val xuLanguage = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val xuLanguage = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)
     XaKit.closePhone(c, h, w / 2f)
     AudioAppKit.beginScreen(c, AudioAppKit.APP_BG)

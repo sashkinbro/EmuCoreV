@@ -38,5 +38,28 @@ internal val extraInputPreviews: List<Pair<Int, CustomPreview>> = listOf(
     R.string.help_input_mouse_invert_x to CustomPreview(MouseInvertDrawer(vertical = false), layout = SIDE, labels = OFF_ON),
     R.string.help_input_mouse_invert_y to CustomPreview(MouseInvertDrawer(vertical = true), layout = SIDE, labels = OFF_ON),
 
+    R.string.help_input_keyboard_player to CustomPreview(
+        TargetPlayerDrawer(mouse = false), layout = SIDE,
+        labels = R.string.settings_gamepad_player_1 to R.string.settings_gamepad_player_2
+    ),
+    R.string.help_input_mouse_player to CustomPreview(
+        TargetPlayerDrawer(mouse = true), layout = SIDE,
+        labels = R.string.settings_gamepad_player_1 to R.string.settings_gamepad_player_2
+    ),
+    R.string.help_input_mouse_wheel to CustomPreview(
+        mouseWheelDrawer, layout = SIDE,
+        labels = R.string.settings_mouse_wheel_off to R.string.settings_mouse_wheel_shoulders
+    ),
+    R.string.help_input_mouse_wheel_pulse to CustomPreview(wheelPulseDrawer, layout = SIDE, labels = LESS_MORE),
+    R.string.help_input_mouse_vertical_sensitivity to CustomPreview(MouseGainDrawer(vertical = true), layout = SIDE, labels = LESS_MORE),
+    R.string.help_input_mouse_deadzone to CustomPreview(mouseDeadzoneDrawer, layout = SIDE, labels = LESS_MORE),
+    R.string.help_input_overlay_dim_opacity to CustomPreview(dimOpacityDrawer, usesScene = true, labels = LESS_MORE),
+
     // Game menu handle.
+    R.string.help_input_handle_side to CustomPreview(
+        handleSideDrawer, usesScene = true, layout = SIDE,
+        labels = R.string.game_menu_handle_side_right to R.string.game_menu_handle_side_left
+    ),
+    R.string.help_input_handle_size to CustomPreview(handleSizeDrawer, usesScene = true, layout = SIDE, labels = LESS_MORE),
+    R.string.help_input_handle_opacity to CustomPreview(handleOpacityDrawer, usesScene = true, layout = SIDE, labels = LESS_MORE)
 )

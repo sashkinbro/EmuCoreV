@@ -3,6 +3,11 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.sliderHelp
+import com.sbro.emucorev.ui.common.sliderGroup
+import com.sbro.emucorev.ui.common.SliderFocus
+import com.sbro.emucorev.ui.common.helpAside
+import com.sbro.emucorev.ui.common.HelpAside
 import com.sbro.emucorev.ui.common.NameAndChoices
 import androidx.compose.foundation.BorderStroke
 import android.view.KeyEvent
@@ -176,7 +181,8 @@ private fun KeyboardMouseSettingsContent(
                 selectedValue = settings.keyboardTargetPad,
                 onSelect = { padIndex ->
                     onSettingsChange(settings.copy(keyboardTargetPad = padIndex))
-                }
+                },
+                helpText = stringResource(R.string.help_input_keyboard_player)
             )
             KeyboardMouseClickRow(
                 icon = Icons.Rounded.Keyboard,
@@ -204,7 +210,8 @@ private fun KeyboardMouseSettingsContent(
                 selectedValue = settings.mouseTargetPad,
                 onSelect = { padIndex ->
                     onSettingsChange(settings.copy(mouseTargetPad = padIndex))
-                }
+                },
+                helpText = stringResource(R.string.help_input_mouse_player)
             )
             KeyboardMouseClickRow(
                 icon = Icons.Rounded.Mouse,
@@ -243,11 +250,13 @@ private fun KeyboardMouseSettingsContent(
                 selectedValue = settings.mouseWheelMode,
                 onSelect = { mode ->
                     onSettingsChange(settings.copy(mouseWheelMode = mode))
-                }
+                },
+                helpText = stringResource(R.string.help_input_mouse_wheel)
             )
             if (settings.mouseWheelMode != AppPreferences.MOUSE_WHEEL_OFF) {
                 KeyboardMouseSliderItem(
                     title = stringResource(R.string.settings_mouse_wheel_pulse),
+                    helpText = stringResource(R.string.help_input_mouse_wheel_pulse),
                     value = settings.mouseWheelPulseMs,
                     range = AppPreferences.MOUSE_WHEEL_PULSE_MIN_MS.toFloat()..
                         AppPreferences.MOUSE_WHEEL_PULSE_MAX_MS.toFloat(),
@@ -273,6 +282,7 @@ private fun KeyboardMouseSettingsContent(
             if (settings.mouseAimMode != KeyboardMouseBindings.MOUSE_AIM_OFF) {
                 KeyboardMouseSliderItem(
                     title = stringResource(R.string.settings_mouse_sensitivity),
+                    helpText = stringResource(R.string.settings_mouse_sensitivity_desc),
                     value = settings.mouseSensitivity,
                     range = AppPreferences.MOUSE_SENSITIVITY_MIN.toFloat()..
                         AppPreferences.MOUSE_SENSITIVITY_MAX.toFloat(),
@@ -282,6 +292,7 @@ private fun KeyboardMouseSettingsContent(
                 )
                 KeyboardMouseSliderItem(
                     title = stringResource(R.string.settings_mouse_vertical_sensitivity),
+                    helpText = stringResource(R.string.help_input_mouse_vertical_sensitivity),
                     value = settings.mouseVerticalSensitivity,
                     range = AppPreferences.MOUSE_VERTICAL_SENSITIVITY_MIN.toFloat()..
                         AppPreferences.MOUSE_VERTICAL_SENSITIVITY_MAX.toFloat(),
@@ -291,6 +302,7 @@ private fun KeyboardMouseSettingsContent(
                 )
                 KeyboardMouseSliderItem(
                     title = stringResource(R.string.settings_mouse_smoothing),
+                    helpText = stringResource(R.string.settings_mouse_smoothing_desc),
                     value = settings.mouseSmoothing,
                     range = AppPreferences.MOUSE_SMOOTHING_MIN.toFloat()..
                         AppPreferences.MOUSE_SMOOTHING_MAX.toFloat(),
@@ -300,6 +312,7 @@ private fun KeyboardMouseSettingsContent(
                 )
                 KeyboardMouseSliderItem(
                     title = stringResource(R.string.settings_mouse_deadzone),
+                    helpText = stringResource(R.string.help_input_mouse_deadzone),
                     value = settings.mouseAimDeadzone,
                     range = AppPreferences.MOUSE_DEADZONE_MIN.toFloat()..
                         AppPreferences.MOUSE_DEADZONE_MAX.toFloat(),
@@ -620,8 +633,9 @@ private fun KeyboardMouseToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val aside = remember { HelpAside() }
     Surface(
-        modifier = (Modifier.fillMaxWidth()).controllerFocus(shape = neonShape(18.dp)),
+        modifier = (Modifier.fillMaxWidth().helpAside(aside, true)).controllerFocus(shape = neonShape(18.dp)),
         shape = neonShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
@@ -636,8 +650,12 @@ private fun KeyboardMouseToggleRow(
         ) {
             KeyboardMouseIconBox(icon)
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                TitleWithHelp(
                     text = title,
+                    helpText = subtitle,
+                    focusRequester = aside.button,
+                    returnFocusRequester = aside.row,
+                    resetTip = false,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -658,7 +676,7 @@ private fun KeyboardMouseChoiceSection(
     options: List<Pair<Int, String>>,
     selectedValue: Int,
     onSelect: (Int) -> Unit,
-    helpText: String? = null
+    helpText: String
 ) {
     NameAndChoices(8.dp) {
         Row(
@@ -668,6 +686,7 @@ private fun KeyboardMouseChoiceSection(
             TitleWithHelp(
                 text = title,
                 helpText = helpText,
+                resetTip = false,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -825,20 +844,25 @@ private fun KeyboardMouseNote(text: String) {
 @Composable
 private fun KeyboardMouseSliderItem(
     title: String,
+    helpText: String,
     value: Int,
     range: ClosedFloatingPointRange<Float>,
     valueSuffix: String = "%",
     onValueChange: (Int) -> Unit
 ) {
     var sliderValue by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    Column(Modifier.tvFocusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val sliderFocus = remember { SliderFocus() }
+    Column(Modifier.sliderGroup(sliderFocus), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            TitleWithHelp(
                 text = title,
+                helpText = helpText,
+                resetTip = false,
+                modifier = Modifier.weight(1f).sliderHelp(sliderFocus),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

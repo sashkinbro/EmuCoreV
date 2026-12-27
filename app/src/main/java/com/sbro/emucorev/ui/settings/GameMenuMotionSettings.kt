@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.tvFocusFrame
 import com.sbro.emucorev.data.store.StoreMotions
 import com.sbro.emucorev.data.store.StoreKind
@@ -82,8 +83,10 @@ internal fun GameMenuMotionPicker(horizontalPadding: Dp = 16.dp) {
     val chooseHubMotion = rememberHubChooser()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        TitleWithHelp(
             text = stringResource(R.string.game_menu_motion),
+            helpText = stringResource(R.string.game_menu_motion_help),
+            resetTip = false,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = horizontalPadding)
@@ -213,11 +216,9 @@ internal fun LiveThemeBackgroundsToggle() {
     val context = LocalContext.current
     val preferences = remember(context) { com.sbro.emucorev.data.AppPreferences(context) }
     val enabled by preferences.liveThemeBackgroundsFlow.collectAsState(initial = preferences.liveThemeBackgrounds)
-    val subtitle = stringResource(R.string.settings_live_theme_background_desc)
-    val help = stringResource(R.string.settings_live_theme_background_help)
     SettingToggleRow(
         title = stringResource(R.string.settings_live_theme_background),
-        description = "$subtitle\n\n$help",
+        description = withHelp(stringResource(R.string.settings_live_theme_background_desc), stringResource(R.string.settings_live_theme_background_help)),
         checked = enabled,
         onCheckedChange = { preferences.liveThemeBackgrounds = it },
         onResetDefault = { preferences.liveThemeBackgrounds = true },

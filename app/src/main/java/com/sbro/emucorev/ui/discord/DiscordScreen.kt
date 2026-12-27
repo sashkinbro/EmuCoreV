@@ -3,6 +3,9 @@
 
 package com.sbro.emucorev.ui.discord
 
+import com.sbro.emucorev.ui.common.helpAside
+import com.sbro.emucorev.ui.common.HelpAside
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.controllerFocus
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -610,9 +613,11 @@ private fun DiscordToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val aside = remember { HelpAside() }
     Surface(
         modifier = (Modifier
             .fillMaxWidth()
+            .helpAside(aside, true)
             .padding(horizontal = 16.dp)).controllerFocus(shape = neonShape(18.dp)),
         onClick = { onCheckedChange(!checked) },
         enabled = enabled,
@@ -645,8 +650,12 @@ private fun DiscordToggleRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
+                TitleWithHelp(
                     text = title,
+                    helpText = subtitle,
+                    focusRequester = aside.button,
+                    returnFocusRequester = aside.row,
+                    resetTip = false,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.55f)
                 )

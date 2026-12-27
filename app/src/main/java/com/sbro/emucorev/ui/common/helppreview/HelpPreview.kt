@@ -154,14 +154,14 @@ internal val CUSTOM_PREVIEWS: List<Pair<Int, CustomPreview>> by lazy { CUSTOM_PR
 @Composable
 fun rememberHelpPreview(description: String): HelpPreviewSpec? {
     val context = LocalContext.current
-    return remember(description) {
-        // Some rows show "short summary, blank line, help"; the help is the part a preview is filed under.
-        val tail = description.substringAfterLast("\n\n")
-        PREVIEW_BY_HELP_TEXT.firstOrNull { context.getString(it.help).let { text -> text == description || text == tail } }
-            ?.let { HelpPreviewSpec(it.kind, null, it.labels, it.labelText) }
-            ?: CUSTOM_PREVIEWS.firstOrNull { (res, _) -> context.getString(res).let { text -> text == description || text == tail } }
-                ?.let { HelpPreviewSpec(null, it.second) }
-    }
+    return remember(description) { findHelpPreview(context, description) }
+}
+
+/** Some rows show "short summary, blank line, help"; the help, which may have blank lines itself, is what a preview is filed under. */
+internal fun findHelpPreview(context: Context, description: String): HelpPreviewSpec? {
+    fun matches(help: Int) = context.getString(help).let { it == description || description.endsWith("\n\n" + it) }
+    return PREVIEW_BY_HELP_TEXT.firstOrNull { matches(it.help) }?.let { HelpPreviewSpec(it.kind, null, it.labels, it.labelText) }
+        ?: CUSTOM_PREVIEWS.firstOrNull { matches(it.first) }?.let { HelpPreviewSpec(null, it.second) }
 }
 
 /** The before/after panel. Split previews can be compared by dragging the divider. */

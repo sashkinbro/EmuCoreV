@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.helpAside
 import com.sbro.emucorev.ui.common.HelpAside
 import com.sbro.emucorev.ui.common.focusText
@@ -1747,8 +1748,10 @@ private fun VibrationTestRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                TitleWithHelp(
                     text = title,
+                    helpText = description,
+                    resetTip = false,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )

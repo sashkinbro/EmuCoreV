@@ -12,7 +12,13 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import com.sbro.emucorev.ui.settings.touchSettingsShown
 import com.sbro.emucorev.ui.common.tvPane
 import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
+import com.sbro.emucorev.ui.common.HelpAside
+import com.sbro.emucorev.ui.common.helpAside
 import com.sbro.emucorev.ui.common.NameAndChoices
+import com.sbro.emucorev.ui.common.SliderFocus
+import com.sbro.emucorev.ui.common.sliderGroup
+import com.sbro.emucorev.ui.common.sliderHelp
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.tv.TvBringIntoView
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.tvChosen
@@ -601,6 +607,7 @@ private fun GameTab(
     ) {
         MenuSliderRow(
             label = stringResource(R.string.settings_core_audio_volume_label),
+            help = stringResource(R.string.settings_help_audio_volume),
             value = config.audioVolume.toFloat(),
             valueText = { "${it.roundToInt()}%" },
             valueRange = 0f..100f,
@@ -624,6 +631,7 @@ private fun CheatsTab(gameId: String, cheats: VitaCheatSnapshot, callbacks: Emul
     ) {
         MenuToggleRow(
             label = stringResource(R.string.emulation_cheats_master),
+            help = stringResource(R.string.cheat_manager_enable_desc),
             checked = cheats.masterEnabled,
             enabled = !packsBusy,
             onCheckedChange = callbacks.onCheatsMaster
@@ -658,6 +666,8 @@ private fun CheatsTab(gameId: String, cheats: VitaCheatSnapshot, callbacks: Emul
                     val cheat = row.entry
                     MenuToggleRow(
                         label = cheat.name,
+                        // A cheat explains itself by its name: its pack brings no text.
+                        help = null,
                         checked = cheat.enabled && !cheat.broken,
                         enabled = cheats.masterEnabled && !packsBusy && !cheat.broken,
                         badge = if (cheat.broken) MenuBadge.Broken else null,
@@ -669,6 +679,7 @@ private fun CheatsTab(gameId: String, cheats: VitaCheatSnapshot, callbacks: Emul
                 val runnableEntries = entries.filterNot { it.entry.broken }
                 MenuToggleRow(
                     label = stringResource(R.string.emulation_cheats_group_enable),
+                    help = null,
                     checked = runnableEntries.isNotEmpty() && runnableEntries.all { it.entry.enabled },
                     enabled = cheats.masterEnabled && !packsBusy && runnableEntries.isNotEmpty(),
                     onCheckedChange = { enabled ->
@@ -722,11 +733,13 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_show_touch_switch),
+            help = stringResource(R.string.settings_help_show_touch_switch),
             checked = config.overlayShowTouchSwitch,
             onCheckedChange = callbacks.onTouchSwitch
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_core_overlay_scale_label),
+            help = stringResource(R.string.settings_help_overlay_scale),
             value = config.overlayScale,
             valueText = { stringResource(R.string.settings_core_overlay_scale_value, it) },
             valueRange = 0.5f..2f,
@@ -735,6 +748,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_core_overlay_opacity_label),
+            help = stringResource(R.string.settings_help_overlay_opacity),
             value = config.overlayOpacity.toFloat(),
             valueText = { stringResource(R.string.settings_core_overlay_opacity_value, it.roundToInt()) },
             valueRange = 10f..100f,
@@ -771,6 +785,7 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         if (LiveGraphicsSettings.Option.RESOLUTION in live) {
             MenuChipRow(
                 label = stringResource(R.string.settings_core_resolution_label),
+                help = stringResource(R.string.settings_help_resolution),
                 selected = LiveGraphicsSettings.resolutionIndex(LiveGraphicsSettings.displayedResolution(
                     config.resolutionMultiplier, callbacks.liveResolution, callbacks.liveResolutionLimit)),
                 options = LiveGraphicsSettings.resolutionChoices(callbacks.liveResolutionLimit).map {
@@ -790,6 +805,7 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         if (LiveGraphicsSettings.Option.SCREEN_FILTER in live) {
             MenuChipRow(
                 label = stringResource(R.string.settings_core_screen_filter_label),
+                help = stringResource(R.string.settings_help_screen_filter),
                 selected = LiveGraphicsSettings.screenFilters.indexOf(config.screenFilter)
                     .takeIf { it >= 0 && callbacks.screenFilterMask and (1 shl it) != 0 }
                     ?: LiveGraphicsSettings.screenFilters.indexOf(LiveGraphicsSettings.DEFAULT_SCREEN_FILTER),
@@ -801,6 +817,7 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         }
         MenuToggleRow(
             label = stringResource(R.string.settings_stretch_display_area),
+            help = stringResource(R.string.settings_help_stretch_display),
             checked = config.stretchDisplayArea,
             onCheckedChange = callbacks.onStretchDisplay
         )
@@ -812,6 +829,7 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
     ) {
         MenuSliderRow(
             label = stringResource(R.string.settings_frame_limit),
+            help = stringResource(R.string.settings_help_frame_limit),
             value = FrameLimit.toSlider(config.frameLimit),
             valueText = {
                 val limit = FrameLimit.fromSlider(it)
@@ -827,6 +845,7 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         }
         MenuToggleRow(
             label = stringResource(R.string.settings_core_shader_compilation_notice),
+            help = stringResource(R.string.settings_help_shader_compilation_notice),
             checked = config.showCompileShaders,
             onCheckedChange = callbacks.onShowShaderNotice
         )
@@ -842,6 +861,7 @@ private fun SystemTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks)
     ) {
         MenuToggleRow(
             label = stringResource(R.string.settings_pstv_mode),
+            help = stringResource(R.string.settings_help_pstv_mode),
             subtitle = stringResource(R.string.emulation_menu_next_launch),
             checked = config.pstvMode,
             onCheckedChange = callbacks.onPstvMode
@@ -963,10 +983,12 @@ internal fun SaveStateAutomationSection(gameId: String, enabled: Boolean = true)
     DisposableEffect(preferences) { onDispose { preferences.close() } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MenuToggleRow(label = stringResource(R.string.emulation_auto_save_on_exit),
+            help = stringResource(R.string.emulation_auto_save_on_exit_desc),
             subtitle = stringResource(R.string.emulation_auto_save_on_exit_desc),
             checked = settings.autoSaveOnExit, enabled = enabled && gameId.isNotBlank(),
             onCheckedChange = preferences::setAutoSaveOnExit)
         MenuToggleRow(label = stringResource(R.string.emulation_auto_load_on_start),
+            help = stringResource(R.string.emulation_auto_load_on_start_desc),
             subtitle = stringResource(R.string.emulation_auto_load_on_start_desc),
             checked = settings.autoLoadOnStart, enabled = enabled && gameId.isNotBlank(),
             onCheckedChange = preferences::setAutoLoadOnStart)
@@ -1139,6 +1161,7 @@ private fun GamepadTab(
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_gamepad_deadzone),
+            help = stringResource(R.string.settings_help_gamepad_deadzone),
             value = config.gamepadDeadzone,
             valueText = { stringResource(R.string.settings_gamepad_percent_value, (it * 100f).roundToInt()) },
             valueRange = 0f..0.45f,
@@ -1148,6 +1171,7 @@ private fun GamepadTab(
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_core_analog_multiplier_label),
+            help = stringResource(R.string.settings_help_analog_multiplier),
             value = config.analogMultiplier,
             valueText = { stringResource(R.string.settings_core_analog_multiplier_value, it) },
             valueRange = 0.5f..2f,
@@ -1157,6 +1181,7 @@ private fun GamepadTab(
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_gamepad_trigger_threshold),
+            help = stringResource(R.string.settings_help_gamepad_trigger_threshold),
             value = config.gamepadTriggerThreshold,
             valueText = { stringResource(R.string.settings_gamepad_percent_value, (it * 100f).roundToInt()) },
             valueRange = 0f..0.9f,
@@ -1166,6 +1191,7 @@ private fun GamepadTab(
         )
         MenuChipRow(
             label = stringResource(R.string.settings_gamepad_button_profile),
+            help = stringResource(R.string.settings_help_gamepad_button_profile),
             selected = when (config.gamepadButtonProfile) {
                 VitaCoreConfig.GAMEPAD_PROFILE_SWAP_CROSS_CIRCLE -> 1
                 VitaCoreConfig.GAMEPAD_PROFILE_NINTENDO_FACE -> 2
@@ -1189,11 +1215,13 @@ private fun GamepadTab(
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_vibration_enable),
+            help = stringResource(R.string.settings_help_vibration_enable),
             checked = config.gamepadVibration,
             onCheckedChange = callbacks.onGamepadVibration
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_vibration_strength),
+            help = stringResource(R.string.settings_help_vibration_strength),
             value = config.gamepadVibrationStrength.toFloat(),
             valueText = { stringResource(R.string.settings_gamepad_percent_value, it.roundToInt()) },
             valueRange = 0f..100f,
@@ -1203,24 +1231,28 @@ private fun GamepadTab(
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_device_vibration_fallback),
+            help = stringResource(R.string.settings_help_device_vibration_fallback),
             checked = config.deviceVibrationFallback,
             enabled = config.gamepadVibration,
             onCheckedChange = callbacks.onDeviceVibrationFallback
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_gamepad_swap_sticks),
+            help = stringResource(R.string.settings_help_gamepad_swap_sticks),
             checked = config.gamepadSwapSticks,
             enabled = physicalGamepadConnected,
             onCheckedChange = callbacks.onGamepadSwapSticks
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_gamepad_invert_left_y),
+            help = stringResource(R.string.settings_help_gamepad_invert_y),
             checked = config.gamepadInvertLeftY,
             enabled = physicalGamepadConnected,
             onCheckedChange = callbacks.onGamepadInvertLeftY
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_gamepad_invert_right_y),
+            help = stringResource(R.string.settings_help_gamepad_invert_y),
             checked = config.gamepadInvertRightY,
             enabled = physicalGamepadConnected,
             onCheckedChange = callbacks.onGamepadInvertRightY
@@ -2012,6 +2044,8 @@ private fun Badge(text: String, color: Color) {
 @Composable
 private fun MenuToggleRow(
     label: String,
+    /** What the info dot tells about the option. Always given, so no option is left without: null only for a cheat or a group of them. */
+    help: String?,
     checked: Boolean,
     enabled: Boolean = true,
     badge: MenuBadge? = null,
@@ -2019,9 +2053,11 @@ private fun MenuToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val palette = emulationMenuPalette()
+    val aside = remember { HelpAside() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .helpAside(aside, help != null)
             .controllerFocus(shape = neonShape(16.dp), enabled = enabled)
             .clip(neonShape(16.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
@@ -2035,8 +2071,12 @@ private fun MenuToggleRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
+            TitleWithHelp(
                 text = label,
+                helpText = help,
+                focusRequester = aside.button,
+                returnFocusRequester = aside.row,
+                resetTip = false,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = palette.textPrimary.copy(alpha = if (enabled) 1f else 0.48f)
             )
@@ -2060,6 +2100,7 @@ private fun MenuToggleRow(
 @Composable
 private fun MenuSliderRow(
     label: String,
+    help: String?,
     value: Float,
     /** the text of a slider position, also while the thumb is dragged */
     valueText: @Composable (Float) -> String,
@@ -2074,9 +2115,11 @@ private fun MenuSliderRow(
     LaunchedEffect(value) {
         pendingValue = value
     }
+    val sliderFocus = remember { SliderFocus() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .sliderGroup(sliderFocus)
             .menuFrame(RuntimeMenuSurfaceRole.Slider, neonShape(12.dp)),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -2089,8 +2132,11 @@ private fun MenuSliderRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
+                TitleWithHelp(
                     text = label,
+                    helpText = help,
+                    resetTip = false,
+                    modifier = Modifier.sliderHelp(sliderFocus, enabled),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = palette.textSecondary.copy(alpha = if (enabled) 1f else 0.48f)
                 )
@@ -2133,8 +2179,10 @@ private fun RowBadge(badge: MenuBadge?) {
 private fun MenuFrameRateRow(state: GameFrameRateMenuState, onSelected: (GameFrameRateMode) -> Unit) {
     val palette = emulationMenuPalette()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
+        TitleWithHelp(
             text = stringResource(R.string.game_frame_rate),
+            helpText = stringResource(R.string.game_frame_rate_help),
+            resetTip = false,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = palette.textSecondary
         )
@@ -2182,6 +2230,7 @@ private fun MenuFrameRateRow(state: GameFrameRateMenuState, onSelected: (GameFra
 @Composable
 private fun MenuChipRow(
     label: String,
+    help: String?,
     selected: Int,
     options: List<Pair<Int, String>>,
     enabled: Boolean = true,
@@ -2189,8 +2238,10 @@ private fun MenuChipRow(
 ) {
     val palette = emulationMenuPalette()
     NameAndChoices(10.dp) {
-        Text(
+        TitleWithHelp(
             text = label,
+            helpText = help,
+            resetTip = false,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = palette.textSecondary.copy(alpha = if (enabled) 1f else 0.48f)
         )

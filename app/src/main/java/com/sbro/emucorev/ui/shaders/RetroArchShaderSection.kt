@@ -6,6 +6,9 @@ package com.sbro.emucorev.ui.shaders
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
+import com.sbro.emucorev.ui.common.helpAside
+import com.sbro.emucorev.ui.common.HelpAside
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.focusFrame
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.safeLaunch
@@ -284,9 +287,10 @@ fun RetroArchShaderSettingsSection(
             Column(verticalArrangement = Arrangement.spacedBy(if (perGame) 8.dp else 12.dp)) {
                 // With a remote the whole row is the switch: the small one at its end is out of the way down.
                 val tv = LocalTvUiEnvironment.current.enabled
+                val aside = remember { HelpAside() }
                 val switchEnabled = state.supported && !state.loading && !state.installing && state.selectedPresetPath.isNotBlank()
                 Row(
-                    modifier = Modifier.fillMaxWidth().then(
+                    modifier = Modifier.fillMaxWidth().helpAside(aside, true).then(
                         if (tv) {
                             Modifier.focusFrame(neonShape(14.dp))
                                 .clip(neonShape(14.dp))
@@ -299,7 +303,11 @@ fun RetroArchShaderSettingsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(strings.enabled, style = MaterialTheme.typography.bodyLarge)
+                    TitleWithHelp(
+                        strings.enabled, stringResource(R.string.emulation_shaders_help_enable), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        focusRequester = aside.button, returnFocusRequester = aside.row, resetTip = false
+                    )
                     Switch(checked = state.enabled, onCheckedChange = onEnabledChange.takeUnless { tv }, enabled = switchEnabled)
                 }
                 if (state.context != RetroArchShaderUiContext.GLOBAL && onUseGlobal != null && (!perGame || state.inheritsGlobal)) {
@@ -313,8 +321,12 @@ fun RetroArchShaderSettingsSection(
 
                 var pickerOpen by remember { mutableStateOf(false) }
                 val selectedLabel = currentPreset?.label?.let(::shaderShortLabel) ?: strings.noPreset
+                TitleWithHelp(
+                    strings.choosePreset, stringResource(R.string.settings_help_shader_preset),
+                    style = MaterialTheme.typography.titleSmall, resetTip = false
+                )
                 OutlinedButton(onClick = { pickerOpen = true }, enabled = !state.loading && !state.installing, modifier = Modifier.testTag("shader_preset_picker"), shape = neonButtonShape()) {
-                    Text("${strings.choosePreset}: $selectedLabel")
+                    Text(selectedLabel)
                 }
                 if (pickerOpen) {
                     ShaderPresetPicker(

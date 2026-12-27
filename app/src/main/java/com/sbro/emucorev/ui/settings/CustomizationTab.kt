@@ -264,6 +264,7 @@ fun CustomizationTab(
 
         SectionCard(
             title = stringResource(R.string.customization_home_background),
+            helpText = stringResource(R.string.settings_customization_background_help),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
         ) {
             CustomizationActionRow(

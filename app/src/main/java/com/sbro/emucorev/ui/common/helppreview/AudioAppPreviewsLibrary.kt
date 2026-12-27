@@ -109,7 +109,7 @@ internal val aaGridSize = PreviewDrawer { c, w, h, t, after, _, d ->
 }
 
 /** Custom background: the plain library background, or the user's own image/video looping behind it. */
-private val aaCustomBackground = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val aaCustomBackground = PreviewDrawer { c, w, h, t, after, _, d ->
     aaPortraitPhone(c, w, h, d)
     AudioAppKit.beginScreen(c)
     AudioAppKit.home(c, screen, t, background = if (after) 2 else 0)
@@ -863,7 +863,7 @@ private fun aaSparkle(c: Canvas, x: Float, y: Float, s: Float, color: Int, t: Fl
 }
 
 /** TV interface: a touch layout on the phone, or the big-screen TV layout driven by a moving focus. */
-private val aaTvInterface = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val aaTvInterface = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)
     if (after) {
         AudioAppKit.tv(c, w / 2f, h * 0.45f, w * 0.78f)

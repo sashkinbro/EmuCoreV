@@ -40,8 +40,14 @@ class HelpPreviewRenderTest {
                     .getOrElse { preview.drawer.javaClass.name.substringAfterLast('.') }
                     .replace(Regex("[^A-Za-z0-9_]"), "_")
                 PreviewTone.light = light && !preview.usesScene
-                render("$tone-custom-%03d-$name".format(i)) { c ->
-                    HelpPreviewRenderer(null, preview).drawSplit(c, w.toFloat(), h.toFloat(), 1.7f, 0.5f, 1.5f)
+                val renderer = HelpPreviewRenderer(null, preview)
+                // Three moments of the animation: a drawing may fail only in one part of its loop.
+                for (time in listOf(0.3f, 1.7f, 3.9f)) {
+                    if (preview.layout == PreviewLayout.Split) {
+                        render("$tone-custom-%03d-$name-$time".format(i)) { c -> renderer.drawSplit(c, w.toFloat(), h.toFloat(), time, 0.5f, 1.5f) }
+                    } else for (second in listOf(false, true)) {
+                        render("$tone-custom-%03d-$name-$time-${if (second) "b" else "a"}".format(i)) { c -> renderer.drawSide(c, w.toFloat(), h.toFloat(), time, second, 1.5f) }
+                    }
                 }
             }
         }

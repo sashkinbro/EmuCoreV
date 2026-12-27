@@ -6,6 +6,7 @@ package com.sbro.emucorev.ui.common
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
+import android.view.WindowManager
 
 /** Owns only this modal's listeners; never replaces its key/capture Window.Callback. */
 internal class ImmersiveDialogWindowBinding(
@@ -80,5 +81,28 @@ internal class ImmersiveDialogWindowBinding(
         decor.removeOnAttachStateChangeListener(this)
         removeTreeListeners()
         restoreParent()
+    }
+}
+
+/**
+ * Lets the dialogs opened over [activityWindow] draw on the GPU. A dialog takes its kind of drawing from the window of
+ * its activity at the moment it is shown, and the window of a game is drawn by the processor on purpose: a dialog with
+ * a live picture then kept the main thread at 99 % and still got only 17 frames a second. The game's own window is on
+ * the screen already, so the flag changes nothing for it, and it is taken away with the dialog.
+ */
+internal class DialogAcceleration(activityWindow: Window) : AutoCloseable {
+    // The attributes themselves, not setAttributes(): nothing has to be laid out again.
+    private val attributes = activityWindow.attributes.takeIf { it.flags and FLAG == 0 }
+
+    init {
+        attributes?.let { it.flags = it.flags or FLAG }
+    }
+
+    override fun close() {
+        attributes?.let { it.flags = it.flags and FLAG.inv() }
+    }
+
+    private companion object {
+        const val FLAG = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
     }
 }

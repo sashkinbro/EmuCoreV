@@ -104,6 +104,7 @@ private val vitaSystemEntries: List<Pair<Int, CustomPreview>> by lazy {
             it.getString(R.string.settings_gamepad_profile_standard) to
                 (it.getString(R.string.settings_gamepad_profile_swap_cross_circle) + " · " + it.getString(R.string.settings_gamepad_profile_nintendo_face))
         }),
+        R.string.settings_help_gamepad_invert_x to side(InvertDrawer(vertical = false, aim = true, name = "R")),
         // Motion and rumble reuse the controls drawings.
         R.string.settings_help_disable_motion to side(GyroDrawer(1f, 0f, jitter = false), scene = true),
         R.string.settings_gyro_invert_x_desc to side(GyroInvertDrawer(vertical = false)),
@@ -129,6 +130,42 @@ private val vitaAppEntries: List<Pair<Int, CustomPreview>> by lazy {
         R.string.settings_help_app_font to side(aaAppFont, labelText = PreviewLabelText { it.getString(R.string.customization_font_system) to "Rubik" }),
         R.string.settings_help_text_size to side(aaFontSize, LESS_MORE),
         R.string.settings_help_interface_scale to CustomPreview(aaInterfaceScale, labels = LESS_MORE),
-        R.string.settings_help_cover_size to side(aaGridSize, LESS_MORE)
+        R.string.settings_help_cover_size to side(aaGridSize, LESS_MORE),
+        R.string.settings_customization_background_help to CustomPreview(aaCustomBackground),
+        R.string.settings_customization_drawer_help to side(vaDrawerStyle, labelText = PreviewLabelText {
+            it.getString(R.string.settings_drawer_style_classic) to listOf(
+                R.string.settings_drawer_style_compact, R.string.settings_drawer_style_glass, R.string.settings_drawer_style_console
+            ).joinToString(" · ") { res -> it.getString(res) }
+        }),
+        R.string.settings_game_menu_layout_help to side(vaMenuLayout, labelText = PreviewLabelText {
+            it.getString(R.string.settings_game_menu_layout_sidebar) to listOf(
+                R.string.settings_game_menu_layout_dashboard, R.string.settings_game_menu_layout_command_center, R.string.settings_game_menu_layout_compact
+            ).joinToString(" · ") { res -> it.getString(res) }
+        }),
+        R.string.settings_help_tv_interface to side(aaTvInterface, R.string.settings_tv_interface_standard to R.string.settings_tv_interface_tv),
+        R.string.settings_help_system_language to side(xuLanguage, labelText = previewTexts("EN", "UA · 繁 · AR")),
+        R.string.settings_trophy_sound_description to side(raSoundEffects, R.string.settings_trophy_sound_off to R.string.help_preview_on, scene = true),
+        // Slang shader chain over the picture.
+        R.string.emulation_shaders_help_enable to CustomPreview(gfxShaderEnable, usesScene = true, labels = OFF_ON),
+        R.string.settings_help_shader_preset to CustomPreview(gfxShaderPreset, usesScene = true),
+        // What friends see in Discord.
+        R.string.discord_enabled_desc to side(DiscordCardDrawer(0)),
+        R.string.discord_share_title_desc to side(DiscordCardDrawer(1)),
+        R.string.discord_share_serial_desc to side(DiscordCardDrawer(2)),
+        // Backups on Google Drive.
+        R.string.drive_help_include_save_data to side(vaDriveSaves),
+        R.string.drive_help_after_game to side(vaDriveAfterGame),
+        R.string.drive_help_wifi to side(vaDriveWifi),
+        R.string.drive_help_charging to side(vaDriveCharging),
+        R.string.drive_help_schedule to side(vaDriveSchedule, labelText = PreviewLabelText {
+            it.getString(R.string.drive_manual) to it.getString(R.string.drive_hours, 6)
+        }),
+        R.string.drive_help_retention to side(vaDriveRetention, labelText = previewTexts("3", "10")),
+        // Points of the rear panel.
+        R.string.rear_touch_help_inherit to side(OwnSettingsDrawer(remap = true), R.string.rear_touch_global to R.string.rear_touch_game),
+        R.string.rear_touch_help_trigger to side(vaRearTrigger, R.string.rear_touch_trigger_hold to R.string.rear_touch_trigger_toggle),
+        R.string.rear_touch_help_position to side(vaRearPosition, R.string.rear_touch_fixed to R.string.rear_touch_drag),
+        R.string.rear_touch_zone_hint to side(vaRearZone, R.string.rear_touch_zone_full to R.string.rear_touch_zone_left),
+        R.string.rear_touch_help_screen to side(vaRearScreenButton, scene = true)
     )
 }

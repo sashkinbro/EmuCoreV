@@ -98,7 +98,7 @@ import kotlin.math.roundToInt
  * per-game remap / stick feel entries of the game manager.
  */
 
-private fun withHelp(subtitle: String, help: String) = "$subtitle\n\n$help"
+internal fun withHelp(subtitle: String, help: String) = "$subtitle\n\n$help"
 
 /** Settings → Controls: remaps, touch stick feel, idle dimming, hotkeys and the player-one pad. */
 @Composable
@@ -224,7 +224,7 @@ private fun ControlFeelEditor(feel: ControlFeelOverride, onChange: (ControlFeelO
     if (feel.autoDimSeconds > 0) {
         SettingSliderRow(
             title = stringResource(R.string.controls_overlay_dim_opacity),
-            description = stringResource(R.string.controls_overlay_auto_dim_help),
+            description = stringResource(R.string.help_input_overlay_dim_opacity),
             valueText = "${feel.dimOpacity}%",
             onResetDefault = { onChange(feel.copy(dimOpacity = defaults.dimOpacity)) }
         ) {
@@ -817,7 +817,7 @@ internal fun GameMenuEdgeHandleSettingsContent() {
     }
     SettingChoiceRow(
         title = stringResource(R.string.game_menu_handle_side),
-        description = stringResource(R.string.game_menu_edge_handle_help),
+        description = stringResource(R.string.help_input_handle_side),
         onResetDefault = { preferences.setGameMenuHandleLeft(false) }
     ) {
         ChoiceChip(selected = !settings.left, label = stringResource(R.string.game_menu_handle_side_right)) { preferences.setGameMenuHandleLeft(false) }
@@ -825,7 +825,7 @@ internal fun GameMenuEdgeHandleSettingsContent() {
     }
     SettingSliderRow(
         title = stringResource(R.string.game_menu_handle_size),
-        description = stringResource(R.string.game_menu_edge_handle_help),
+        description = stringResource(R.string.help_input_handle_size),
         valueText = "${settings.sizePercent}%",
         onResetDefault = { preferences.setGameMenuHandleSize(ControlPreferences.DEFAULT_GAME_MENU_HANDLE_SIZE) }
     ) {
@@ -838,7 +838,7 @@ internal fun GameMenuEdgeHandleSettingsContent() {
     }
     SettingSliderRow(
         title = stringResource(R.string.game_menu_handle_opacity),
-        description = stringResource(R.string.game_menu_edge_handle_help),
+        description = stringResource(R.string.help_input_handle_opacity),
         valueText = "${settings.opacityPercent}%",
         onResetDefault = { preferences.setGameMenuHandleOpacity(ControlPreferences.DEFAULT_GAME_MENU_HANDLE_OPACITY) }
     ) {

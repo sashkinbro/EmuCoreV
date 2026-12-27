@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.R
 import com.sbro.emucorev.data.GameMenuLayoutStyle
@@ -40,11 +42,12 @@ internal fun GameMenuStyleSection(
         title = stringResource(R.string.settings_game_menu_tab),
         contentPadding = PaddingValues(vertical = 14.dp)
     ) {
-        Text(
-            text = stringResource(R.string.settings_game_menu_layout_help),
+        TitleWithHelp(
+            text = stringResource(R.string.settings_game_menu_layout),
+            helpText = stringResource(R.string.settings_game_menu_layout_help),
+            resetTip = false,
             modifier = Modifier.padding(horizontal = 14.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
         FadingLazyRow(
             modifier = Modifier.fillMaxWidth().tvFocusGroup(),

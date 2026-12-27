@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.data.store.StoreSoundPacks
 import com.sbro.emucorev.data.store.StoreKind
@@ -47,7 +48,7 @@ internal fun TrophySoundSettingsSection(
         modifier = modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(stringResource(R.string.settings_trophy_sound_title), style = MaterialTheme.typography.titleSmall)
+        TitleWithHelp(stringResource(R.string.settings_trophy_sound_title), stringResource(R.string.settings_trophy_sound_description), resetTip = false, style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.settings_trophy_sound_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Sounds from the Hub, used through the slot of the user's own sound: that chip is not selected then.
         val context = LocalContext.current

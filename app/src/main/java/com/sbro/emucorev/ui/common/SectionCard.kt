@@ -36,6 +36,8 @@ fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(CardContentPadding),
+    /** For a card that is one option by itself: its explanation, behind an info dot at the title. */
+    helpText: String? = null,
     content: @Composable () -> Unit
 ) {
     val neon = LocalNeonTheme.current
@@ -43,8 +45,11 @@ fun SectionCard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
+        TitleWithHelp(
             text = if (neon) title.uppercase() else title,
+            helpText = helpText,
+            helpTitle = title,
+            resetTip = false,
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = if (neon) 1.2.sp else MaterialTheme.typography.titleLarge.letterSpacing

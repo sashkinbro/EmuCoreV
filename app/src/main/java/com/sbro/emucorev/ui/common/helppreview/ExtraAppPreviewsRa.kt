@@ -208,7 +208,7 @@ private val raTrackers = PreviewDrawer { c, w, h, t, on, scene, d ->
 }
 
 /** Sound effects: the unlock popup appears either way; on, the speaker plays a chime with it. */
-private val raSoundEffects = PreviewDrawer { c, w, h, t, on, scene, d ->
+internal val raSoundEffects = PreviewDrawer { c, w, h, t, on, scene, d ->
     raBegin(c, w, h, t, scene, d)
     val p = raPhase(t)
     XaKit.toast(c, w, h, raToastK(p), XaKit.TOAST_ACHIEVEMENT, "+10")

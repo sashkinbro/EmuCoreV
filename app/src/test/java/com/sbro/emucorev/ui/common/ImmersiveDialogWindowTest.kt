@@ -56,6 +56,25 @@ abstract class ImmersiveDialogWindowContract {
         activityController.pause().stop().destroy()
     }
 
+    @Test fun dialogsOverAGameDrawOnTheGpuAndTheGameWindowStaysAsItWas() {
+        val flag = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        fun Dialog.onGpu() = (window!!.decorView.layoutParams as WindowManager.LayoutParams).flags and flag != 0
+        // The activity of a game: a window without hardware acceleration.
+        ReflectionHelpers.setField(activity.window, "mHardwareAccelerated", false)
+        activity.window.attributes.flags = activity.window.attributes.flags and flag.inv()
+        assertFalse("the test does not show the fault", dialog().onGpu())
+
+        val outer = DialogAcceleration(activity.window)
+        assertTrue(dialog().onGpu())
+        val inner = DialogAcceleration(activity.window)
+        assertTrue(dialog().onGpu())
+        inner.close()
+        assertTrue("a closed inner dialog must not take it from the outer one", dialog().onGpu())
+        outer.close()
+        assertEquals(0, activity.window.attributes.flags and flag)
+        assertFalse(dialog().onGpu())
+    }
+
     private fun dialog(shown: Boolean = true): Dialog = Dialog(activity).also {
         it.setContentView(EditText(activity))
         dialogs += it

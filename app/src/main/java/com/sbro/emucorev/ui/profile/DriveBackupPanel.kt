@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.profile
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.common.formatCoreDisplayName
@@ -174,10 +175,10 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
                 shape = neonButtonShape(),onClick = viewModel::backup, enabled = !state.busy && !settings.needsAuthorization, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.drive_backup_now))
             }
-            DriveToggle(R.string.drive_include_save_data, settings.includeSaveData, !state.busy) { value -> viewModel.configure { it.copy(includeSaveData = value) } }
+            DriveToggle(R.string.drive_include_save_data, R.string.drive_help_include_save_data, settings.includeSaveData, !state.busy) { value -> viewModel.configure { it.copy(includeSaveData = value) } }
             HorizontalDivider()
             DriveSection {
-                Text(stringResource(R.string.drive_schedule), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
+                TitleWithHelp(stringResource(R.string.drive_schedule), stringResource(R.string.drive_help_schedule), modifier = Modifier.padding(horizontal = 16.dp), resetTip = false, style = MaterialTheme.typography.titleMedium)
                 Row(
                     modifier = Modifier.fadingHorizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -191,12 +192,12 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
                     }
                 }
             }
-            DriveToggle(R.string.drive_after_game, settings.afterGame, !state.busy) { value -> viewModel.configure { it.copy(afterGame = value) } }
-            DriveToggle(R.string.drive_wifi, settings.wifiOnly, !state.busy) { value -> viewModel.configure { it.copy(wifiOnly = value) } }
-            DriveToggle(R.string.drive_charging, settings.chargingOnly, !state.busy) { value -> viewModel.configure { it.copy(chargingOnly = value) } }
+            DriveToggle(R.string.drive_after_game, R.string.drive_help_after_game, settings.afterGame, !state.busy) { value -> viewModel.configure { it.copy(afterGame = value) } }
+            DriveToggle(R.string.drive_wifi, R.string.drive_help_wifi, settings.wifiOnly, !state.busy) { value -> viewModel.configure { it.copy(wifiOnly = value) } }
+            DriveToggle(R.string.drive_charging, R.string.drive_help_charging, settings.chargingOnly, !state.busy) { value -> viewModel.configure { it.copy(chargingOnly = value) } }
             Text(stringResource(R.string.drive_schedule_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             DriveSection {
-                Text(stringResource(R.string.drive_retention, settings.keepCopies), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall)
+                TitleWithHelp(stringResource(R.string.drive_retention, settings.keepCopies), stringResource(R.string.drive_help_retention), modifier = Modifier.padding(horizontal = 16.dp), resetTip = false, style = MaterialTheme.typography.titleSmall)
                 Row(
                     modifier = Modifier.fadingHorizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -351,11 +352,11 @@ private fun DriveTransferProgress(operation: DriveOperation, queued: Boolean, ca
 }
 
 @Composable
-private fun DriveToggle(label: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun DriveToggle(label: Int, help: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = neonShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), border = profileCardBorder()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(label), Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium)
+            TitleWithHelp(stringResource(label), stringResource(help), Modifier.weight(1f).padding(end = 12.dp), resetTip = false, style = MaterialTheme.typography.bodyMedium)
             Switch(checked, onChange, enabled = enabled)
         }
     }

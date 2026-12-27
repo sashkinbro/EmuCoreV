@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.focusFrame
 import com.sbro.emucorev.ui.common.tvChosen
@@ -81,8 +82,10 @@ internal fun TouchControlStyleSection(
                 visible = controlSkin.loaded
             )
         }
-        Text(
+        TitleWithHelp(
             text = stringResource(R.string.settings_customization_touch_controls_style),
+            helpText = stringResource(R.string.settings_customization_touch_controls_help),
+            resetTip = false,
             modifier = Modifier.padding(horizontal = 14.dp),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
@@ -105,8 +108,10 @@ internal fun TouchControlStyleSection(
                 )
             }
         }
-        Text(
+        TitleWithHelp(
             text = stringResource(R.string.settings_customization_touch_press_effect),
+            helpText = stringResource(R.string.settings_customization_touch_press_effect_help),
+            resetTip = false,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
         )
@@ -125,18 +130,6 @@ internal fun TouchControlStyleSection(
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.settings_customization_touch_press_effect_help),
-            modifier = Modifier.padding(horizontal = 14.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = stringResource(R.string.settings_customization_touch_controls_help),
-            modifier = Modifier.padding(horizontal = 14.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -149,8 +142,10 @@ internal fun DrawerStyleSection(
         title = stringResource(R.string.settings_customization_drawer_section),
         contentPadding = PaddingValues(vertical = 14.dp)
     ) {
-        Text(
+        TitleWithHelp(
             text = stringResource(R.string.settings_customization_drawer_style),
+            helpText = stringResource(R.string.settings_customization_drawer_help),
+            resetTip = false,
             modifier = Modifier.padding(horizontal = 14.dp),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )

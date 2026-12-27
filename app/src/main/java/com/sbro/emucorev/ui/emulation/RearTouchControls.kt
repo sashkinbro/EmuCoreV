@@ -5,6 +5,7 @@
 package com.sbro.emucorev.ui.emulation
 
 import androidx.compose.runtime.CompositionLocalProvider
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.core.ownSizeDensity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -185,7 +186,7 @@ fun RearTouchSettingsDialog(
                         label = { Text(stringResource(R.string.rear_touch_game)) })
                 }
                 if (gameProfile) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.rear_touch_inherit), modifier = Modifier.weight(1f))
+                    TitleWithHelp(stringResource(R.string.rear_touch_inherit), stringResource(R.string.rear_touch_help_inherit), resetTip = false, modifier = Modifier.weight(1f))
                     Switch(checked = inherit, onCheckedChange = { enabled ->
                         inherit = enabled
                         if (enabled) repository.inherit(titleId) else repository.saveGame(titleId, profile)
@@ -198,7 +199,7 @@ fun RearTouchSettingsDialog(
                         FilterChip(shape = neonChipShape(), colors = premiumFilterChipColors(), selected = p.slot == slot, onClick = { slot = p.slot }, label = { Text(stringResource(R.string.rear_touch_point, p.slot + 1)) })
                     }
                 }
-                Text(stringResource(R.string.rear_touch_trigger), style = MaterialTheme.typography.titleSmall)
+                TitleWithHelp(stringResource(R.string.rear_touch_trigger), stringResource(R.string.rear_touch_help_trigger), resetTip = false, style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RearTriggerMode.entries.forEach { mode ->
                         val label = when (mode) {
@@ -210,7 +211,7 @@ fun RearTouchSettingsDialog(
                             onClick = { updatePoint(point.copy(trigger = mode)) }, label = { Text(stringResource(label)) })
                     }
                 }
-                Text(stringResource(R.string.rear_touch_position), style = MaterialTheme.typography.titleSmall)
+                TitleWithHelp(stringResource(R.string.rear_touch_position), stringResource(R.string.rear_touch_help_position), resetTip = false, style = MaterialTheme.typography.titleSmall)
                 val primary = MaterialTheme.colorScheme.primary
                 val outline = MaterialTheme.colorScheme.outline
                 // The pad has the rear panel's own 1919x890 aspect, so preview and tap-to-place are undistorted.
@@ -257,7 +258,7 @@ fun RearTouchSettingsDialog(
                     }
                 }
                 if (point.positionMode == RearPositionMode.ZONE) {
-                    Text(stringResource(R.string.rear_touch_zone_title), style = MaterialTheme.typography.titleSmall)
+                    TitleWithHelp(stringResource(R.string.rear_touch_zone_title), stringResource(R.string.rear_touch_zone_hint), resetTip = false, style = MaterialTheme.typography.titleSmall)
                     Text(stringResource(R.string.rear_touch_zone_hint), style = MaterialTheme.typography.bodySmall)
                     var dragStart by remember { mutableStateOf(Offset.Zero) }
                     Canvas(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(960f / 544f)
@@ -289,7 +290,7 @@ fun RearTouchSettingsDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.rear_touch_screen), modifier = Modifier.weight(1f))
+                    TitleWithHelp(stringResource(R.string.rear_touch_screen), stringResource(R.string.rear_touch_help_screen), resetTip = false, modifier = Modifier.weight(1f))
                     Switch(checked = point.screenEnabled, onCheckedChange = { updatePoint(point.copy(screenEnabled = it)) })
                 }
                 if (point.screenEnabled) {
