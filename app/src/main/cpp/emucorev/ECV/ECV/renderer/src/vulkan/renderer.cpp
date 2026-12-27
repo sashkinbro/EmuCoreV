@@ -3316,6 +3316,14 @@ BufferTrapping::BufferTrapping(VKState &state)
     : state(state) {}
 
 TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemState &mem, bool always_trap, bool cover_everything) {
+    if (const GuestCopies::Copy *const copy = always_trap ? nullptr : copies.find(addr, size)) {
+        temp_buffer.size = size;
+#if ECV_ORACLE
+        temp_buffer.mapped_location = ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_CHECK | ecv::oracle::gpu::DBG_MIRROR_VERIFY) ? const_cast<uint8_t *>(state.mirror_of(addr, size)) : nullptr;
+#endif
+        temp_buffer.extra = copy->max_index(size);
+        return &temp_buffer;
+    }
     // The declared size is an upper bound, not what the game allocated: copy the part that is
     // mapped rather than refusing the whole buffer
     auto mem_it = state.mapped_memories.lower_bound(addr);
@@ -3348,7 +3356,14 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         temp_buffer.mapped_location += addr - mem_it->first;
         temp_buffer.extra = ~0;
 
+        copies.before_copy(addr, size, [&](const Address address, GuestCopies::Page &page) {
+            add_protect(mem, address, KiB(4), MemPerm::ReadOnly, [pages = copies.keeper(), &page](Address, bool) {
+                page.closed.store(0, std::memory_order_release);
+                return true;
+            });
+        });
         memcpy(temp_buffer.mapped_location, Ptr<void>(addr).get(mem), size);
+        copies.copied(addr, size);
         return &temp_buffer;
     }
 
@@ -3371,6 +3386,9 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
 
     // nothing changed in the protected pages of this buffer
     const auto bring_edges_up_to_date = [&](TrappedBuffer &buffer) -> TrappedBuffer * {
+        if (buffer.edges_time == copies.scene_time())
+            return &buffer;
+        buffer.edges_time = copies.scene_time();
         // the protected pages are unchanged; the partial edge pages are not protected (a guest write there raises no
         // fault): bring them up to date in the mirror without reading back from uncached write-combined memory
         const Address end = addr + buffer.size;
@@ -3440,6 +3458,7 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
             buffer.size = size;
             buffer.extra = ~0u;
             buffer.edge_hash_valid = false;
+            buffer.edges_time = 0;
             if (new_protect_end > buffer.protect_end) {
                 drop_overlapping_dirty_buffers(it);
                 buffer.protect_end = new_protect_end;
@@ -3464,6 +3483,7 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
     it->second.dirty->store(false, std::memory_order_release);
     it->second.extra = ~0;
     it->second.edge_hash_valid = false;
+    it->second.edges_time = 0;
 
     if (is_new) {
         if (mem_it->first + mem_it->second.size < addr + size) {
@@ -3497,6 +3517,7 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
 }
 
 void BufferTrapping::remove_range(Address start, Address end) {
+    copies.forget_all();
     auto it = trapped_buffers.lower_bound(start);
     while (it != trapped_buffers.end() && it->first < end) {
         recent.forget(it->first);

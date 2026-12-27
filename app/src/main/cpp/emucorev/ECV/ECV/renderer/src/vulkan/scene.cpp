@@ -278,6 +278,7 @@ void mid_scene_flush(VKContext &context, const SceGxmNotification notification, 
     // so for the time being always restart the render pass
     // const bool restart_render_pass = notification.address.address() != 0;
     const bool restart_render_pass = true;
+    context.state.buffer_trapping.copies.begin_scene();
 
 #if ECV_ORACLE
     ecv::oracle::gpu::rp_reason("mid_scene_flush");
@@ -424,40 +425,31 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
         context.last_frag_texture_descriptor = texture_set(context, false, fragment_texture_count, fragment_textures_used, context.fragment_textures);
     descriptors[3] = context.last_frag_texture_descriptor;
 
-    const uint32_t dynamic_offset_count = state.features.enable_memory_mapping ? 2U : 4U;
-    const uint32_t dynamic_offsets[] = {
-        // GXMRenderVertUniformBlock
-        context.vertex_info_uniform_buffer.data_offset,
-        // GXMRenderFragUniformBlock
-        context.fragment_info_uniform_buffer.data_offset,
-        // vertex ssbo
-        context.vertex_uniform_stream_ring_buffer.data_offset,
-        // fragment ssbo
-        context.fragment_uniform_stream_ring_buffer.data_offset
-    };
-
-    if (context.bound_descriptors_valid
-        && context.bound_pipeline_layout == pipeline_layout
-        && context.bound_dynamic_count == dynamic_offset_count
-        && context.bound_descriptors == descriptors
-        && std::memcmp(context.bound_dynamic_offsets.data(), dynamic_offsets, dynamic_offset_count * sizeof(uint32_t)) == 0) {
-        return;
+    BoundSets<vk::DescriptorSet> next{ .sets = descriptors, .offset_count = state.features.enable_memory_mapping ? 2U : 4U, .vertex_textures = vertex_textures_count, .fragment_textures = fragment_texture_count };
+    // GXMRenderVertUniformBlock, GXMRenderFragUniformBlock
+    next.offsets[0] = context.vertex_info_uniform_buffer.data_offset;
+    next.offsets[1] = context.fragment_info_uniform_buffer.data_offset;
+    // vertex ssbo, fragment ssbo
+    if (next.offset_count == 4) {
+        next.offsets[2] = context.vertex_uniform_stream_ring_buffer.data_offset;
+        next.offsets[3] = context.fragment_uniform_stream_ring_buffer.data_offset;
     }
 
-    context.render_cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline_layout, 0,
-        descriptors.size(), descriptors.data(), dynamic_offset_count, dynamic_offsets);
+    const auto range = context.bound_descriptors_valid ? context.bound_descriptors.changed(next) : BoundSets<vk::DescriptorSet>::Range{ 0, 4 };
+    if (range.count == 0)
+        return;
+
+    context.render_cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline_layout, range.first,
+        range.count, next.sets.data() + range.first, range.first == 0 ? next.offset_count : 0, next.offsets.data());
     context.bound_descriptors_valid = true;
-    context.bound_pipeline_layout = pipeline_layout;
-    context.bound_descriptors = descriptors;
-    context.bound_dynamic_count = dynamic_offset_count;
-    std::memcpy(context.bound_dynamic_offsets.data(), dynamic_offsets, dynamic_offset_count * sizeof(uint32_t));
+    context.bound_descriptors = next;
 #if ECV_LAB_PROF
     if (ecv::oracle::prof::on()) {
         uint64_t prof_sets[4];
         for (size_t i = 0; i < 4; i++)
             prof_sets[i] = reinterpret_cast<uint64_t>(static_cast<VkDescriptorSet>(descriptors[i]));
         ecv::oracle::prof::bind_descriptors(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(context.render_cmd)),
-            reinterpret_cast<uint64_t>(static_cast<VkPipelineLayout>(pipeline_layout)), prof_sets, dynamic_offsets, dynamic_offset_count);
+            reinterpret_cast<uint64_t>(static_cast<VkPipelineLayout>(pipeline_layout)), prof_sets, next.offsets.data(), next.offset_count);
     }
 #endif
 }
@@ -1641,8 +1633,10 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         auto [buffer, offset] = context.state.get_matching_mapping(indices);
         if (context.state.mapping_method == MappingMethod::DoubleBuffer) {
             TrappedBuffer *trapped_buffer = context.state.buffer_trapping.access_buffer(indices.address(), count * index_size, mem);
-            if (trapped_buffer->extra == ~0)
+            if (trapped_buffer->extra == ~0) {
                 trapped_buffer->extra = scan_max_index(indices_ptr, format, count);
+                context.state.buffer_trapping.copies.remember_max_index(indices.address(), count * index_size, trapped_buffer->extra);
+            }
             max_index = trapped_buffer->extra;
 #if ECV_ORACLE
             if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_CHECK) && trapped_buffer->mapped_location && trapped_buffer->size)

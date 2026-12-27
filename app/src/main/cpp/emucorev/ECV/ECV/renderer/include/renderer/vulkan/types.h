@@ -29,6 +29,8 @@
 #include <renderer/vulkan/raster_model.h>
 #include <renderer/vulkan/scene_writes.h>
 #include <renderer/vulkan/surface_sync.h>
+#include <renderer/vulkan/bound_sets.h>
+#include <renderer/vulkan/guest_copies.h>
 #include <renderer/vulkan/guest_span_set.h>
 #include <renderer/vulkan/recent_entries.h>
 #include <renderer/vulkan/stencil_once.h>
@@ -312,6 +314,8 @@ struct TrappedBuffer {
     // compared with the mirror on every access instead
     Address protect_begin = 0;
     Address protect_end = 0;
+    // the scene (GuestCopies) in which those bytes were brought up to date
+    uint32_t edges_time = 0;
 
     TrappedBuffer() {}
 };
@@ -324,6 +328,8 @@ struct BufferTrapping {
     RecentEntries<TrappedBuffer> recent;
     // Used when no buffer trapping is applied
     TrappedBuffer temp_buffer;
+    // the small buffers, copied without buffer trapping
+    GuestCopies copies;
 
     VKState &state;
 
@@ -559,10 +565,7 @@ struct VKContext : public renderer::Context {
     uint32_t last_frag_textures_used = 0;
     vk::DescriptorSet last_frag_texture_descriptor;
     bool bound_descriptors_valid = false;
-    vk::PipelineLayout bound_pipeline_layout = nullptr;
-    std::array<vk::DescriptorSet, 4> bound_descriptors{};
-    std::array<uint32_t, 4> bound_dynamic_offsets{};
-    uint32_t bound_dynamic_count = 0;
+    BoundSets<vk::DescriptorSet> bound_descriptors;
     uint64_t last_vertex_program_key_hash = 0;
     uint64_t last_fragment_blending_hash = 0;
 

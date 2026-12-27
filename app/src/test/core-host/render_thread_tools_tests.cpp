@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <renderer/command_ring.h>
+#include <renderer/vulkan/bound_sets.h>
+#include <renderer/vulkan/guest_copies.h>
 #include <renderer/vulkan/guest_span_set.h>
 #include <renderer/vulkan/recent_entries.h>
 #include <renderer/vulkan/stencil_once.h>
@@ -149,6 +151,183 @@ TEST(GuestSpanSet, AnswersAsALookAtEverySpanWould) {
     last.add(0xFFFFF000u, 0x1000);
     EXPECT_TRUE(last.touches(0xFFFFFFFFu, 4));
     EXPECT_FALSE(last.touches(0xFFFFEFFCu, 4));
+}
+
+// A game with buffers that stay, buffers it fills now and then and buffers it fills for every scene, on pages they share: at the kick of
+// each scene the GPU has to find in every buffer that was drawn what a copy for every draw would have put there.
+TEST(GuestCopies, TheGpuFindsWhatACopyForEveryDrawGives) {
+    std::mt19937 random(23);
+    constexpr uint32_t base = 0x81000000, page_size = 4096;
+    std::vector<uint8_t> guest(2 << 20), mirror(guest.size());
+    renderer::vulkan::GuestCopies copies;
+    std::map<uint32_t, renderer::vulkan::GuestCopies::Page *> watched;
+    const auto write = [&](const uint32_t offset) {
+        guest[offset]++;
+        if (const auto it = watched.find(offset / page_size); it != watched.end()) {
+            it->second->closed = 0;
+            watched.erase(it);
+        }
+    };
+    size_t draws = 0, copied = 0, late_draws = 0, late_copied = 0, written_closed = 0;
+    for (int frame = 0; frame < 1200; frame++) {
+        copies.begin_frame();
+        if (frame % 400 == 399) { // the memory leaves the GPU and comes back: nothing there, nobody watches
+            copies.forget_all();
+            watched.clear();
+            std::fill(mirror.begin(), mirror.end(), uint8_t(0xEE));
+        }
+        size_t closed_now = 0;
+        for (int scene = 0; scene < 2; scene++) {
+            const size_t before = watched.size();
+            for (int i = 0; i < 60; i++)
+                write(random() % (32 * page_size)); // filled for every scene
+            if (random() % 16 == 0)
+                write(random() % guest.size()); // anywhere, now and then
+            written_closed += before - watched.size();
+            copies.begin_scene();
+            std::map<uint32_t, uint32_t> drawn;
+            for (int draw = 0; draw < 300; draw++) {
+                const uint32_t place = random() % 1000;
+                const uint32_t offset = place * 1900, size = 4 + place % 7 * 400 / (1 + random() % 2);
+                draws++;
+                late_draws += frame % 400 > 200;
+                drawn[offset] = std::max(drawn[offset], size);
+                if (copies.find(base + offset, size))
+                    continue;
+                copies.before_copy(base + offset, size, [&](const uint32_t address, renderer::vulkan::GuestCopies::Page &page) {
+                    watched[(address - base) / page_size] = &page;
+                    closed_now++;
+                });
+                std::copy_n(guest.begin() + offset, size, mirror.begin() + offset);
+                copies.copied(base + offset, size);
+                copied++;
+                late_copied += frame % 400 > 200;
+            }
+            for (const auto &[offset, size] : drawn)
+                ASSERT_TRUE(std::equal(guest.begin() + offset, guest.begin() + offset + size, mirror.begin() + offset)) << "frame " << frame << " at " << offset;
+        }
+        ASSERT_LE(closed_now, copies.closed_a_frame);
+    }
+    // the 32 pages that are written all the time (7 of 100 buffers) are copied, the rest is not
+    EXPECT_LT(late_copied * 100, late_draws * 15);
+    // ... and they were not closed again and again
+    EXPECT_LT(written_closed, 1200u);
+    EXPECT_LT(copied, draws);
+}
+
+TEST(GuestCopies, ACopyMadeBeforeItsPageWasClosedIsNotTrusted) {
+    renderer::vulkan::GuestCopies copies;
+    renderer::vulkan::GuestCopies::Page *page = nullptr;
+    const auto close = [&](uint32_t, renderer::vulkan::GuestCopies::Page &closed) { page = &closed; };
+    const auto draw = [&](const uint32_t address) {
+        copies.before_copy(address, 64, close);
+        copies.copied(address, 64);
+    };
+    copies.begin_frame();
+    draw(0x81000000);
+    draw(0x81000100);
+    EXPECT_EQ(page, nullptr);
+    for (int i = 0; i < 8; i++)
+        copies.begin_frame();
+    copies.begin_scene();
+    draw(0x81000000); // the page is open here ...
+    ASSERT_NE(page, nullptr); // ... and closed from here on
+    copies.begin_scene();
+    EXPECT_NE(copies.find(0x81000000, 64), nullptr);
+    EXPECT_EQ(copies.find(0x81000100, 64), nullptr); // may have changed before the page was closed
+    draw(0x81000100);
+    copies.begin_scene();
+    EXPECT_NE(copies.find(0x81000100, 64), nullptr);
+    page->closed = 0;
+    // the scene that has it goes on with it, the next one does not
+    EXPECT_NE(copies.find(0x81000100, 64), nullptr);
+    copies.begin_scene();
+    EXPECT_EQ(copies.find(0x81000100, 64), nullptr);
+    EXPECT_EQ(copies.find(0x81000000, 64), nullptr);
+}
+
+TEST(GuestCopies, NothingOutlivesItsTimeAndAnIndexBelongsToItsBytes) {
+    renderer::vulkan::GuestCopies copies;
+    EXPECT_EQ(copies.find(0, 0), nullptr);
+    EXPECT_EQ(copies.find(0x81000000, 4), nullptr);
+    copies.copied(0x81000000, 600);
+    ASSERT_NE(copies.find(0x81000000, 600), nullptr);
+    EXPECT_NE(copies.find(0x81000000, 12), nullptr);
+    EXPECT_EQ(copies.find(0x81000000, 601), nullptr);
+    EXPECT_EQ(copies.find(0x81000004, 4), nullptr);
+
+    EXPECT_EQ(copies.find(0x81000000, 600)->max_index(600), copies.unknown_index);
+    copies.remember_max_index(0x81000000, 600, 299);
+    EXPECT_EQ(copies.find(0x81000000, 600)->max_index(600), 299u);
+    // fewer indices of the same buffer may have a lower highest one
+    EXPECT_EQ(copies.find(0x81000000, 12)->max_index(12), copies.unknown_index);
+    // copied again with more: the old answer is gone
+    copies.copied(0x81000000, 800);
+    EXPECT_EQ(copies.find(0x81000000, 600)->max_index(600), copies.unknown_index);
+    copies.begin_scene();
+    EXPECT_EQ(copies.find(0x81000000, 4), nullptr);
+
+    copies.copied(0x81000000, 800);
+    copies.forget_all();
+    EXPECT_EQ(copies.find(0x81000000, 4), nullptr);
+}
+
+// What Vulkan keeps of the bound sets, taken literally: a draw needs each set bound under a layout that is the same up to that set
+TEST(BoundSets, EveryDrawFindsItsSetsBound) {
+    using Sets = renderer::vulkan::BoundSets<int>;
+    struct Slot {
+        int set = -1;
+        std::array<uint32_t, 4> layouts{}; // of the sets 0..3 of the pipeline layout it was bound with
+    };
+    const auto layouts_of = [](const Sets &sets) { return std::array<uint32_t, 4>{ 1, 2, 100u + sets.vertex_textures, 200u + sets.fragment_textures }; };
+    const auto same_up_to = [](const std::array<uint32_t, 4> &a, const std::array<uint32_t, 4> &b, const uint32_t set) { return std::equal(a.begin(), a.begin() + set + 1, b.begin()); };
+    std::mt19937 random(5);
+    std::array<Slot, 4> slots;
+    std::array<uint32_t, 4> offsets{};
+    Sets bound, next;
+    bool valid = false;
+    next.offset_count = 2;
+    size_t given = 0, draws = 200'000;
+    for (size_t draw = 0; draw < draws; draw++) {
+        if (random() % 3 == 0)
+            next.offsets[random() % 2] = random() % 50;
+        if (random() % 2 == 0)
+            next.sets[3] = random() % 40;
+        if (random() % 20 == 0)
+            next.sets[random() % 4] = random() % 40;
+        if (random() % 10 == 0)
+            next.fragment_textures = random() % 4;
+        if (random() % 30 == 0)
+            next.vertex_textures = random() % 3;
+        if (random() % 500 == 0) { // a new command buffer
+            valid = false;
+            slots = {};
+        }
+        const Sets::Range range = valid ? bound.changed(next) : Sets::Range{ 0, 4 };
+        const auto layouts = layouts_of(next);
+        for (uint32_t set = range.first; set < range.first + range.count; set++) {
+            const bool keeps_the_higher = slots[set].set >= 0 && same_up_to(slots[set].layouts, layouts, set);
+            for (uint32_t lower = 0; lower < set; lower++) {
+                if (slots[lower].set >= 0 && !same_up_to(slots[lower].layouts, layouts, lower))
+                    slots[lower] = {};
+            }
+            for (uint32_t higher = set + 1; higher < 4 && !keeps_the_higher; higher++)
+                slots[higher] = {};
+            slots[set] = { next.sets[set], layouts };
+        }
+        if (range.count != 0 && range.first == 0)
+            offsets = next.offsets;
+        given += range.count;
+        if (range.count != 0)
+            bound = next;
+        valid = true;
+        for (uint32_t set = 0; set < 4; set++) {
+            ASSERT_EQ(slots[set].set, next.sets[set]) << "draw " << draw << " set " << set;
+            ASSERT_TRUE(same_up_to(slots[set].layouts, layouts, set)) << "draw " << draw << " set " << set;
+        }
+        ASSERT_TRUE(std::equal(offsets.begin(), offsets.begin() + 2, next.offsets.begin())) << "draw " << draw;
+    }
+    EXPECT_LT(given, draws * 2);
 }
 
 TEST(RecentEntries, NeverGivesAnEntryThatIsGoneOrAnothersEntry) {

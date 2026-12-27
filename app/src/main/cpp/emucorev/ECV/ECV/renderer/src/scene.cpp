@@ -154,6 +154,9 @@ COMMAND(handle_ring_segment_end) {
     // executes: the segment is released behind its fence, in submission order (the wait thread's queue). Without mapping each draw's
     // uniforms were copied when it was recorded, which every command before this one was: released now.
     const bool gpu_reads_guest = renderer.features.enable_memory_mapping;
+    // these commands came before the end of their scene: the game may still write what the next ones read
+    if (gpu_reads_guest)
+        reinterpret_cast<vulkan::VKContext *>(render_context)->state.buffer_trapping.copies.begin_scene();
     if (flush && gpu_reads_guest) {
         auto *context = reinterpret_cast<vulkan::VKContext *>(render_context);
         // the scene's own ring bytes are about to be reused: its recorded part must reach the GPU now, not at the scene's end
@@ -182,6 +185,7 @@ COMMAND(handle_draw) {
     const std::uint32_t count = helper.pop<const std::uint32_t>();
     const std::uint32_t instance_count = helper.pop<const std::uint32_t>();
 
+    reinterpret_cast<vulkan::VKContext *>(render_context)->state.buffer_trapping.copies.prefetch(indices.address());
     vulkan::draw(*reinterpret_cast<vulkan::VKContext *>(render_context), type, format, indices.cast<void>(),
         count, instance_count, mem, config);
 }

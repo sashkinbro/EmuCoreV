@@ -362,6 +362,7 @@ COMMAND_SET_STATE(vertex_stream) {
     renderer::GXMStreamInfo &info = render_context->record.vertex_streams[stream_index];
     info.data = stream_data;
     info.size = stream_data_length;
+    reinterpret_cast<vulkan::VKContext *>(render_context)->state.buffer_trapping.copies.prefetch(stream_data.address());
 }
 
 COMMAND_SET_STATE(fragment_program_enable) {

@@ -411,6 +411,7 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
     if (!restoring)
         context.scene_timestamp++;
     context.state.texture_cache.current_scene_timestamp = context.scene_timestamp;
+    context.state.buffer_trapping.copies.begin_scene();
 #if ECV_ORACLE
     ecv::oracle::gpu::scene_begin(context.scene_timestamp);
 #endif
@@ -1932,6 +1933,7 @@ void new_frame(VKContext &context) {
         }
     }
 #endif
+    context.state.buffer_trapping.copies.begin_frame();
     context.state.frame_epoch++;
     context.state.current_frame_idx = context.frame_timestamp % MAX_FRAMES_RENDERING;
 
