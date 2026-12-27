@@ -114,8 +114,31 @@ void VKContext::wait_thread_body(const MemState &mem) {
     uint64_t timeline_target = 0;
     bool timeline_mixed = false;
     int64_t first_submitted_ns = 0; // of the fences that are waited for
+    std::optional<DisplayReleaseRequest> on_screen; // the picture the work to come may stand behind
+
+    auto let_go_of_picture = [&]() {
+        if (on_screen)
+            on_screen->slots->let_go(on_screen->index);
+        on_screen.reset();
+    };
+    // Work that stands behind a picture the display still shows is not at work yet: whichever comes first ends this wait. A fence that is
+    // signalled already says nothing about when it was, the time is then counted as before. With a timeline the submits have fences too.
+    auto wait_for_picture = [&]() {
+        const std::array<vk::Fence, 2> either{ on_screen->fence, fences.front() };
+        if (either[1] && state.device.getFenceStatus(on_screen->fence) == vk::Result::eNotReady) {
+            vk::Result result;
+            do {
+                result = state.device.waitForFences(either, VK_FALSE, 100'000'000ULL);
+            } while (result == vk::Result::eTimeout && !state.request_queue.is_aborted());
+            if (result == vk::Result::eSuccess && state.device.getFenceStatus(fences.front()) == vk::Result::eNotReady)
+                state.gpu_busy.DisplayReleased(adpf::MonotonicNs());
+        }
+        let_go_of_picture();
+    };
 
     auto wait_for_fences = [&]() {
+        if (on_screen && !fences.empty())
+            wait_for_picture();
         while (!fences.empty()) {
             // timeout so we can check for shutdown
             vk::Result result;
@@ -161,8 +184,10 @@ void VKContext::wait_thread_body(const MemState &mem) {
     while (true) {
         auto wait_request = state.request_queue.pop();
 
-        if (!wait_request)
+        if (!wait_request) {
+            let_go_of_picture();
             break;
+        }
 
         std::visit(overloaded{
                        [&](FenceWaitRequest &request) {
@@ -174,6 +199,11 @@ void VKContext::wait_thread_body(const MemState &mem) {
                                timeline_target = 0, timeline_mixed = true;
                            else if (!timeline_mixed)
                                timeline_target = std::max(timeline_target, request.timeline_value);
+                       },
+                       [&](DisplayReleaseRequest &request) {
+                           wait_for_fences(); // what was submitted before it did not stand behind it
+                           let_go_of_picture();
+                           on_screen = request;
                        },
                        [&](NotificationRequest &request) {
                            if (request.notifications[0].address || request.notifications[1].address) {

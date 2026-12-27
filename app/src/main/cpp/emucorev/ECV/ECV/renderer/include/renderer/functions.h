@@ -57,6 +57,8 @@ void destroy(SceGxmSyncObject *sync, State &state, std::function<void()> dealloc
 void finish(State &state, Context *context);
 
 bool has_pending_deferred_unmap(const State &state);
+// Around a save state, with the guest and the render thread stopped: what the game has given back must be gone, neither saved nor kept over a load
+void finish_deferred_unmap(State &state, MemState &mem);
 
 // Write a notification value into guest memory if the address is a mapped, 4 byte word.
 // The caller must hold State::notification_mutex. Returns false (and writes nothing) otherwise.

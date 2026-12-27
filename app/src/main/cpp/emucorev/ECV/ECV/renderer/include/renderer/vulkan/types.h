@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <renderer/release_slots.h>
 #include <renderer/texture_answers.h>
 #include <renderer/texture_cache.h>
 #include <renderer/vulkan/texture_sets.h>
@@ -348,11 +349,21 @@ struct VisibilityResolveRequest {
     std::shared_ptr<VisibilityResolve> resolve;
 };
 
+using DisplayReleaseSlots = ReleaseSlots<4>;
+
 struct FenceWaitRequest {
     vk::Fence fence;
     // timeline submit tracking: value the scene submit signals on VKState::submit_timeline (0 = not used, wait on the fence)
     uint64_t timeline_value = 0;
     int64_t submitted_ns = 0; // CLOCK_MONOTONIC
+};
+
+// The picture drawn into last is still on the screen until [fence] is signalled, and the work submitted after this request stands behind it.
+// Only for the time the GPU is said to work (GpuBusyTime): whoever takes the request out of the queue lets go of the slot.
+struct DisplayReleaseRequest {
+    vk::Fence fence;
+    DisplayReleaseSlots *slots;
+    size_t index;
 };
 
 // request to trigger a notification after the previous fences have been waited for
@@ -401,6 +412,7 @@ struct BufferSyncRequest {
 // only used if memory mapping is enabled
 typedef std::variant<
     FenceWaitRequest,
+    DisplayReleaseRequest,
     NotificationRequest,
     FrameDoneRequest,
     BufferSyncRequest,

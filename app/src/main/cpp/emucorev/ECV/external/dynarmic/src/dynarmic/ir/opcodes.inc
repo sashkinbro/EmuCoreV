@@ -38,6 +38,7 @@ A32OPC(CallSupervisor,                                      Void,           U32 
 A32OPC(ExceptionRaised,                                     Void,           U32,            U64                                             )
 A32OPC(DataSynchronizationBarrier,                          Void,                                                                           )
 A32OPC(DataMemoryBarrier,                                   Void,                                                                           )
+A32OPC(StoreBarrier,                                        Void,                                                                           )
 A32OPC(InstructionSynchronizationBarrier,                   Void,                                                                           )
 A32OPC(GetFpscr,                                            U32,                                                                            )
 A32OPC(SetFpscr,                                            Void,           U32,                                                            )

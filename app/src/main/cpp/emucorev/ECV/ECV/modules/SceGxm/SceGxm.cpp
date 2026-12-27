@@ -1899,6 +1899,7 @@ void destroy_runtime_objects(EmuEnvState &emuenv) {
         regions.swap(emuenv.gxm.memory_mapped_regions);
     }
     if (emuenv.renderer->features.enable_memory_mapping) {
+        renderer::finish_deferred_unmap(*emuenv.renderer, emuenv.mem);
         for (const auto &[address, region] : regions) {
             if (region.size > 0)
                 emuenv.renderer->unmap_memory(emuenv.mem, Ptr<void>(address));

@@ -85,6 +85,7 @@ add_library(dynarmic
     ir/opcodes.cpp
     ir/opcodes.h
     ir/opcodes.inc
+    ir/opt/a32_global_stores_pass.cpp
     ir/opt/constant_propagation_pass.cpp
     ir/opt/dead_code_elimination_pass.cpp
     ir/opt/identity_removal_pass.cpp

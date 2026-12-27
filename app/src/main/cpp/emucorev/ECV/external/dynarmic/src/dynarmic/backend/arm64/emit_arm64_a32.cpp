@@ -1071,6 +1071,11 @@ void EmitIR<IR::Opcode::A32DataMemoryBarrier>(oaknut::CodeGenerator& code, EmitC
 }
 
 template<>
+void EmitIR<IR::Opcode::A32StoreBarrier>(oaknut::CodeGenerator& code, EmitContext&, IR::Inst*) {
+    code.DMB(oaknut::BarrierOp::ISHST);
+}
+
+template<>
 void EmitIR<IR::Opcode::A32InstructionSynchronizationBarrier>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst*) {
     if (!ctx.conf.hook_isb) {
         return;

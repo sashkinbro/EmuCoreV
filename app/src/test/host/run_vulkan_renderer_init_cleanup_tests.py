@@ -29,6 +29,7 @@ cleanup_body = function_body(screen, "void ScreenRenderer::cleanup()")
 
 cpp = r'''
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -131,6 +132,7 @@ struct ScreenRenderer {
     vk::RenderPass stock_adreno_pass;
     std::vector<vk::ImageView> swapchain_views;
     std::vector<vk::Fence> fences;
+    std::array<vk::Fence, 4> release_fences{};
     std::vector<vk::Semaphore> image_acquired_semaphores;
     std::vector<vk::Semaphore> image_ready_semaphores;
     std::vector<vk::CommandBuffer> command_buffers;
@@ -189,10 +191,11 @@ int main() {
     ScreenRenderer partial(vk_state);
     partial.swapchain_size = 5; // setup failed before create_layout_sync completed
     partial.fences = {{11}, {0}};
+    partial.release_fences[2] = 12; // the first picture asked for one, the rest did not yet
     partial.image_acquired_semaphores = {{21}, {0}, {22}};
     partial.image_ready_semaphores = {{31}};
     partial.cleanup();
-    check(vk_state.device.destroyed == std::vector<int>({11, 21, 22, 31}),
+    check(vk_state.device.destroyed == std::vector<int>({11, 12, 21, 22, 31}),
         "cleanup destroys only vector-owned non-null partial sync handles");
     check(partial.fences.empty() && partial.image_acquired_semaphores.empty() && partial.image_ready_semaphores.empty(),
         "cleanup clears each independently sized sync vector");

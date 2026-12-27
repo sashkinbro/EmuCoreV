@@ -64,5 +64,6 @@ inline void reset_gpu_requests_after_join(Queue<WaitThreadRequest> &queue, bool 
     if (keep_stopped) queue.abort();
     for (auto &request : requests)
         if (auto *callback = std::get_if<CallbackRequest>(&request)) delete callback->callback;
+        else if (auto *release = std::get_if<DisplayReleaseRequest>(&request)) release->slots->let_go(release->index);
 }
 }

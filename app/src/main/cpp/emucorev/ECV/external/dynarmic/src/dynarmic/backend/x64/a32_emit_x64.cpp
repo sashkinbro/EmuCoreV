@@ -684,6 +684,10 @@ void A32EmitX64::EmitA32DataSynchronizationBarrier(A32EmitContext&, IR::Inst*) {
     code.lfence();
 }
 
+// The stores of this kind of processor are seen in their order anyway
+void A32EmitX64::EmitA32StoreBarrier(A32EmitContext&, IR::Inst*) {
+}
+
 void A32EmitX64::EmitA32DataMemoryBarrier(A32EmitContext&, IR::Inst*) {
     code.mfence();
 }

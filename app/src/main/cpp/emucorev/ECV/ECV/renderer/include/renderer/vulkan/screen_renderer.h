@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <renderer/vulkan/types.h>
 #include <vkutil/objects.h>
 
 #include "screen_filters.h"
@@ -64,6 +65,11 @@ public:
     std::vector<vk::Fence> fences;
     std::vector<vk::Semaphore> image_acquired_semaphores;
     std::vector<vk::Semaphore> image_ready_semaphores;
+    // when the display gave the picture back, for the time the GPU is said to work (DisplayReleaseRequest)
+    DisplayReleaseSlots release_slots;
+    std::array<vk::Fence, 4> release_fences{};
+    std::optional<size_t> release_slot; // of the picture acquired last
+    void take_release_slot();
     bool swapchain_has_storage = false;
 
     // renderpass used when no effect is done previously (clear the swapchain content)

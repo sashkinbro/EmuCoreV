@@ -86,6 +86,7 @@ add_executable(core_host_tests
     adpf_thread_scan_tests.cpp
     flip_pace_tests.cpp
     free_picture_tests.cpp
+    release_slots_tests.cpp
     translator_inputs_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp
@@ -155,12 +156,13 @@ add_library(dynarmic_frontend_host STATIC ${DYNARMIC_FRONTEND} "${DYNARMIC_ROOT}
     "${DYNARMIC_ROOT}/src/dynarmic/common/memory_pool.cpp" "${DYNARMIC_ROOT}/externals/mcl/src/assert.cpp"
     "${DYNARMIC_ROOT}/src/dynarmic/backend/arm64/guest_flag_use.cpp" "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/a32_get_set_elimination_pass.cpp"
     "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/constant_propagation_pass.cpp" "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/dead_code_elimination_pass.cpp"
-    "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/known_branch_pass.cpp")
+    "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/known_branch_pass.cpp"
+    "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/a32_global_stores_pass.cpp")
 target_include_directories(dynarmic_frontend_host PUBLIC "${DYNARMIC_ROOT}/src" "${DYNARMIC_ROOT}/externals/mcl/include" "${ECV_ROOT}/external/fmt/include" "${ECV_ROOT}/external/boost")
 target_include_directories(dynarmic_frontend_host SYSTEM PUBLIC ${BOOST_LIB_INCLUDES_EARLY})
 target_compile_definitions(dynarmic_frontend_host PUBLIC FMT_HEADER_ONLY)
 target_compile_options(dynarmic_frontend_host PRIVATE -w)
-target_sources(core_host_tests PRIVATE host_vector_tests.cpp known_branch_tests.cpp)
+target_sources(core_host_tests PRIVATE host_vector_tests.cpp known_branch_tests.cpp global_stores_tests.cpp)
 target_link_libraries(core_host_tests PRIVATE dynarmic_frontend_host)
 
 # ATRAC9: the vendored LibAtrac9 and the real decoder wrapper (codec/src/atrac9.cpp) with a stub log header,
@@ -236,7 +238,7 @@ add_executable(savestate_host_tests EXCLUDE_FROM_ALL
     "${CORE_ROOT}/io/src/device.cpp" "${CORE_ROOT}/io/src/file.cpp" "${CORE_ROOT}/io/src/filesystem.cpp"
     "${CORE_ROOT}/io/src/io.cpp" "${CORE_ROOT}/io/src/state_functions.cpp" "${CORE_ROOT}/rtc/src/rtc.cpp"
     "${CORE_ROOT}/util/src/string_utils.cpp" "${CORE_ROOT}/util/src/fs_utils.cpp")
-target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp good_moment_tests.cpp staged_install_tests.cpp game_overlay_tests.cpp)
+target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp good_moment_tests.cpp mapped_buffers_tests.cpp staged_install_tests.cpp game_overlay_tests.cpp)
 target_include_directories(savestate_host_tests PRIVATE ${SS_INCLUDES})
 target_compile_definitions(savestate_host_tests PRIVATE ${SS_DEFINES})
 set_target_properties(savestate_host_tests PROPERTIES CXX_STANDARD 23) # kernel headers use std::expected

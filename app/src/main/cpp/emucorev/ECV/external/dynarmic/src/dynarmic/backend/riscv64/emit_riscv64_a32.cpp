@@ -379,6 +379,11 @@ void EmitIR<IR::Opcode::A32DataSynchronizationBarrier>(biscuit::Assembler&, Emit
 }
 
 template<>
+void EmitIR<IR::Opcode::A32StoreBarrier>(biscuit::Assembler&, EmitContext&, IR::Inst*) {
+    UNIMPLEMENTED();
+}
+
+template<>
 void EmitIR<IR::Opcode::A32DataMemoryBarrier>(biscuit::Assembler&, EmitContext&, IR::Inst*) {
     UNIMPLEMENTED();
 }

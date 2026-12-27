@@ -2,6 +2,7 @@
 #include <emucorev/savestate/scoped_gpu_context.h>
 #include <emucorev/savestate/physical_gpu_contexts.h>
 #include <emucorev/savestate/archive.h>
+#include <emucorev/savestate/mapped_buffers.h>
 #include <emucorev/savestate/memory_image.h>
 #include <emucorev/savestate/state_io.h>
 #include <emucorev/savestate/gxm_state_io.h>
@@ -758,11 +759,16 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
     for (const auto &entry : gxm::runtime_render_targets(env)) targets.insert(entry);
     const auto contexts = physical_gpu_contexts<renderer::vulkan::VKContext>(gxm::runtime_contexts(env));
     if (targets.size() != snapshot.targets.size() || contexts.size() != snapshot.clocks.size()
-        || contexts.size() != snapshot.contexts.size()
-        || (live_mirrors && saved_mirrors && state.mapped_memories.size() != snapshot.buffers.size())) {
-        error = "GPU runtime object tables differ from save state";
+        || contexts.size() != snapshot.contexts.size()) {
+        std::ostringstream message;
+        message << "GPU runtime object tables differ from save state: render targets " << targets.size() << " of " << snapshot.targets.size()
+                << ", contexts " << contexts.size() << " of " << snapshot.contexts.size() << ", clocks " << snapshot.clocks.size();
+        error = message.str();
         return false;
     }
+    std::vector<const GpuBufferSnapshot *> saved_buffers;
+    if (live_mirrors && saved_mirrors && !buffers_of_mappings(state.mapped_memories, snapshot.buffers, saved_buffers, error))
+        return false;
     if (live_mirrors && !saved_mirrors) {
         // recorded with a zero-copy method: every mirror starts as a copy of guest RAM
         for (const auto &[address, mapping] : state.mapped_memories) {
@@ -770,8 +776,6 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
             if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(mapping.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
         }
     }
-    const std::vector<GpuBufferSnapshot> no_buffers;
-    const std::vector<GpuBufferSnapshot> &saved_buffers = live_mirrors ? snapshot.buffers : no_buffers;
     for (const auto &target : snapshot.targets) {
         if (!targets.contains(target.address)) { error = "missing saved GPU render target"; return false; }
         const auto &live = static_cast<const renderer::vulkan::VKRenderTarget &>(*targets.at(target.address));
@@ -782,9 +786,9 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
             error = "saved GPU target dimensions or format differ"; return false;
         }
     }
-    for (const auto &saved : saved_buffers) {
+    for (const GpuBufferSnapshot *const entry_saved : saved_buffers) {
+        const GpuBufferSnapshot &saved = *entry_saved;
         const auto entry = state.mapped_memories.find(saved.address);
-        if (entry == state.mapped_memories.end() || entry->second.size != saved.size) { error = "missing saved GPU mapping"; return false; }
         const auto *buffer = std::get_if<vkutil::Buffer>(&entry->second.buffer_impl);
         if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(saved.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
     }
@@ -813,9 +817,9 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
             state.allocator.flushAllocation(buffer->allocation, 0, buffer->size);
         }
     }
-    for (const auto &saved : saved_buffers) {
+    for (const GpuBufferSnapshot *const entry_saved : saved_buffers) {
+        const GpuBufferSnapshot &saved = *entry_saved;
         const auto entry = state.mapped_memories.find(saved.address);
-        if (entry == state.mapped_memories.end() || entry->second.size != saved.size) { error = "missing saved GPU mapping"; return false; }
         auto *buffer = std::get_if<vkutil::Buffer>(&entry->second.buffer_impl);
         if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(saved.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
         auto *gpu = static_cast<uint8_t *>(buffer->mapped_data);

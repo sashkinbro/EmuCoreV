@@ -49,6 +49,7 @@ bool Inst::IsBarrier() const {
     switch (op) {
     case Opcode::A32DataMemoryBarrier:
     case Opcode::A32DataSynchronizationBarrier:
+    case Opcode::A32StoreBarrier:
     case Opcode::A32InstructionSynchronizationBarrier:
     case Opcode::A64DataMemoryBarrier:
     case Opcode::A64DataSynchronizationBarrier:

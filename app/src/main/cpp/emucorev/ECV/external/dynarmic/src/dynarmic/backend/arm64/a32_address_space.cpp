@@ -643,6 +643,9 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
         LinkKnownTarget(ir_block);
         Optimization::KnownBranch(ir_block);
         Optimization::DeadCodeElimination(ir_block);
+        if (!ECV_LAB_OFF(lab_store_order)) {
+            Optimization::A32OrderGlobalStores(ir_block);
+        }
     }
     if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {
         Optimization::IdentityRemovalPass(ir_block);

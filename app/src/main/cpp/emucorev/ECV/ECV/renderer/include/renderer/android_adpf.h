@@ -235,6 +235,8 @@ public:
             busy_ns_.fetch_add(done_ns - start, std::memory_order_relaxed);
         last_done_ns_ = std::max(last_done_ns_, done_ns);
     }
+    /** Waiting thread: until [released_ns] everything not done yet stood behind a picture the display had not given back. The GPU did nothing. */
+    void DisplayReleased(int64_t released_ns) { last_done_ns_ = std::max(last_done_ns_, released_ns); }
     /** One thread: the time since the last call. */
     int64_t Take() {
         const int64_t total = Total();

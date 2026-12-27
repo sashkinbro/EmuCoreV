@@ -38,7 +38,7 @@ enum class Opcode;
 // lab: parts of the JIT left out to find a wrong one (bits 0-20 belong to the emulator)
 namespace Dynarmic {
 extern std::uint32_t lab_off;
-enum : std::uint32_t { lab_combine_vectors = 1u << 21, lab_result_hints = 1u << 22, lab_vector_hints = 1u << 23, lab_block_groups = 1u << 24, lab_guest_pointers = 1u << 25, lab_stored_values = 1u << 26, lab_only_lower = 1u << 27 };
+enum : std::uint32_t { lab_combine_vectors = 1u << 21, lab_result_hints = 1u << 22, lab_vector_hints = 1u << 23, lab_block_groups = 1u << 24, lab_guest_pointers = 1u << 25, lab_stored_values = 1u << 26, lab_only_lower = 1u << 27, lab_store_order = 1u << 28 };
 }  // namespace Dynarmic
 #define ECV_LAB_OFF(part) ((::Dynarmic::lab_off & ::Dynarmic::part) != 0)
 #else

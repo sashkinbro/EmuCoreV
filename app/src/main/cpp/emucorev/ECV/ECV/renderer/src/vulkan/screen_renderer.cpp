@@ -479,6 +479,12 @@ void ScreenRenderer::cleanup() {
     }
     fences.clear();
 
+    // the threads that looked at them are gone
+    for (vk::Fence &fence : release_fences) {
+        if (fence)
+            state.device.destroy(std::exchange(fence, vk::Fence()));
+    }
+
     for (vk::Semaphore semaphore : image_acquired_semaphores) {
         if (semaphore)
             state.device.destroy(semaphore);
@@ -507,6 +513,20 @@ void ScreenRenderer::replace_surface(const char *reason) {
     need_rebuild = true;
     need_surface_recreate = true;
     rebuild_reason = reason;
+}
+
+void ScreenRenderer::take_release_slot() {
+    release_slot.reset();
+    if (state.gpu_request_reader_count.load(std::memory_order_relaxed) == 0)
+        return;
+    const auto slot = release_slots.take([&](const size_t i) { return state.device.getFenceStatus(release_fences[i]) == vk::Result::eSuccess; });
+    if (!slot)
+        return;
+    if (!release_fences[slot->index])
+        release_fences[slot->index] = state.device.createFence({});
+    else if (slot->used)
+        state.device.resetFences(release_fences[slot->index]);
+    release_slot = slot->index;
 }
 
 bool ScreenRenderer::acquire_swapchain_image() {
@@ -540,9 +560,11 @@ bool ScreenRenderer::acquire_swapchain_image() {
 
     if (swapchain) {
         int waits = 0;
+        take_release_slot();
+        const vk::Fence released = release_slot ? release_fences[*release_slot] : vk::Fence();
         do {
             acquire_result = state.device.acquireNextImageKHR(swapchain,
-                next_image_timeout, image_acquired_semaphores[current_frame], vk::Fence(), &swapchain_image_idx);
+                next_image_timeout, image_acquired_semaphores[current_frame], released, &swapchain_image_idx);
             // a timeout leaves the semaphore unsignaled, so retrying with it is valid
         } while (acquire_result == vk::Result::eTimeout && ++waits < acquire_waits_before_new_surface && !state.render_abort.load(std::memory_order_relaxed));
         if (acquire_result == vk::Result::eTimeout && waits >= acquire_waits_before_new_surface)
@@ -550,6 +572,10 @@ bool ScreenRenderer::acquire_swapchain_image() {
     }
 
     const bool has_acquired_image = acquire_result == vk::Result::eSuccess || acquire_result == vk::Result::eSuboptimalKHR;
+    if (!has_acquired_image)
+        release_slot.reset(); // its fence was not handed over
+    else if (release_slot)
+        release_slots.arm(*release_slot);
     if (!has_acquired_image) {
         if (acquire_result == vk::Result::eTimeout || acquire_result == vk::Result::eNotReady) {
             current_cmd_buffer = nullptr;
@@ -590,6 +616,8 @@ bool ScreenRenderer::acquire_swapchain_image() {
         // The image was acquired and its semaphore is signaled but will never be waited on. Reusing that
         // semaphore (or the frame index) would signal it twice, so drop the whole swapchain: it is
         // rebuilt (images and semaphores recreated) before the next acquire.
+        if (release_slot)
+            release_slots.let_go(*std::exchange(release_slot, std::nullopt));
         need_rebuild = true;
         rebuild_reason = "acquire: fence wait failed";
         current_cmd_buffer = nullptr;
@@ -834,6 +862,8 @@ bool ScreenRenderer::swap_window() {
     submit_info.setSignalSemaphores(image_ready_semaphores[swapchain_image_idx]);
     submit_info.setCommandBuffers(current_cmd_buffer);
     state.general_queue.submit(submit_info, fences[swapchain_image_idx]);
+    if (const auto slot = std::exchange(release_slot, std::nullopt); slot && !state.request_queue.try_push(DisplayReleaseRequest{ release_fences[*slot], &release_slots, *slot }))
+        release_slots.let_go(*slot);
 
     const PresentRequest request{ swapchain, swapchain_image_idx, image_ready_semaphores[swapchain_image_idx] };
     swapchain_image_idx = ~0;

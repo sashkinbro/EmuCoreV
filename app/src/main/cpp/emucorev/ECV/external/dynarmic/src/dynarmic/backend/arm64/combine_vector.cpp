@@ -135,6 +135,7 @@ static bool IsCallOrMemory(const IR::Inst& inst, bool reads_as_well) {
     case IR::Opcode::A32ExceptionRaised:
     case IR::Opcode::A32InstructionSynchronizationBarrier:
     case IR::Opcode::A32DataMemoryBarrier:
+    case IR::Opcode::A32StoreBarrier:
     case IR::Opcode::A32DataSynchronizationBarrier:
     case IR::Opcode::A32ClearExclusive:
     case IR::Opcode::CallHostFunction:

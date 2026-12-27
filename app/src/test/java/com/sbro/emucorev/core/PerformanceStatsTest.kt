@@ -81,4 +81,12 @@ class PerformanceStatsTest {
         assertEquals("Google Tensor G5", MobileSocNameMapper.resolve("laguna"))
         assertEquals("Unknown SoC", MobileSocNameMapper.resolve("future_platform"))
     }
+
+    @Test fun gpuLoadIsTheShareOfTheFullSpeedOfTheChip() {
+        assertEquals(27.6, gpuShareOfFullSpeed(80.0, GpuClock(345, 1000))!!, 0.0001)
+        assertEquals("at the highest clock nothing changes", 80.0, gpuShareOfFullSpeed(80.0, GpuClock(1000, 1000))!!, 0.0001)
+        assertEquals("the highest clock is unknown", 80.0, gpuShareOfFullSpeed(80.0, GpuClock(345, null))!!, 0.0001)
+        assertEquals("no clock at all (Mali)", 80.0, gpuShareOfFullSpeed(80.0, null)!!, 0.0001)
+        assertNull(gpuShareOfFullSpeed(null, GpuClock(345, 1000)))
+    }
 }

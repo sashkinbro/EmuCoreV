@@ -149,3 +149,19 @@ TEST(AdpfGpuBusyTime, OverlappingWorkCountsOnce) {
     gpu.Done(9200, 9600);
     EXPECT_EQ(gpu.Take(), 100);
 }
+
+TEST(AdpfGpuBusyTime, WaitingForTheDisplayIsNotWork) {
+    renderer::adpf::GpuBusyTime gpu;
+    gpu.Done(1000, 2000); // 1000
+    gpu.DisplayReleased(16000); // the next work was handed over at 3000 and stood behind the picture on the screen
+    gpu.Done(3000, 17500);
+    EXPECT_EQ(gpu.Take(), 2500);
+}
+
+TEST(AdpfGpuBusyTime, APictureGivenBackEarlyChangesNothing) {
+    renderer::adpf::GpuBusyTime gpu;
+    gpu.Done(1000, 9000);
+    gpu.DisplayReleased(5000); // while the work before was still running
+    gpu.Done(8000, 12000);
+    EXPECT_EQ(gpu.Take(), 11000);
+}

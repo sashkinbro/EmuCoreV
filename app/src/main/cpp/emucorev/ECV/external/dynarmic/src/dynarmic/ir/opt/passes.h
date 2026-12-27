@@ -39,6 +39,8 @@ struct A32GetSetEliminationOptions {
 void PolyfillPass(IR::Block& block, const PolyfillOptions& opt);
 // on_read (optional) hears about the address and size of everything that became a constant
 void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb, const std::function<void(u32, u32)>& on_read = {});
+// After ConstantPropagation: a variable of the program is stored behind everything stored before it, as the other cores see it
+void A32OrderGlobalStores(IR::Block& block);
 void A32GetSetElimination(IR::Block& block, A32GetSetEliminationOptions opt);
 void A64CallbackConfigPass(IR::Block& block, const A64::UserConfig& conf);
 void A64GetSetElimination(IR::Block& block);

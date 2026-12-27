@@ -35,6 +35,7 @@
 
 #include <chrono>
 #include <exception>
+#include <utility>
 #include <util/log.h>
 #include <util/tracy.h>
 
@@ -159,6 +160,13 @@ static void flush_deferred_unmap(renderer::State &renderer, MemState &mem, SceUI
     renderer.pending_deferred_unmap.store(false, std::memory_order_release);
     const WorldStopScope world_stop(renderer, mem, caller_thread, flush_addr, 0);
     dynamic_cast<vulkan::VKState &>(renderer).unmap_memory(mem, Ptr<void>(flush_addr));
+}
+
+void finish_deferred_unmap(State &state, MemState &mem) {
+    const Address address = std::exchange(state.deferred_unmap_addr, 0);
+    state.pending_deferred_unmap.store(false, std::memory_order_release);
+    if (address)
+        dynamic_cast<vulkan::VKState &>(state).unmap_memory(mem, Ptr<void>(address));
 }
 
 COMMAND(handle_memory_map) {

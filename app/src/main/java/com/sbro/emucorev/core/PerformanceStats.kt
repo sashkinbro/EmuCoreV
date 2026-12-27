@@ -35,7 +35,7 @@ data class PerformanceStatsSample(
     val cpuPercent: Double? = null,
     val cpuModel: String? = null,
     val gpuPercent: Double? = null,
-    /** The clock [gpuPercent] was measured at. The driver lowers it while there is little to do, so 70 % of a low clock is far from the limit. */
+    /** The clock of the moment, already taken into account in [gpuPercent]. */
     val gpuClock: GpuClock? = null,
     val memoryMiB: Double? = null,
     val batteryCelsius: Double? = null,
@@ -85,6 +85,15 @@ internal fun parseKgslClock(current: String?, highest: String?): GpuClock? {
     return GpuClock(now, mhz(highest)?.takeIf { it >= now })
 }
 
+/**
+ * The driver lowers the clock while there is little to do, and the little then fills most of the time: 80 % of a chip that runs at a third
+ * of its speed are 27 % of what it can do. Without the clocks the busy time is all that is known.
+ */
+internal fun gpuShareOfFullSpeed(busyPercent: Double?, clock: GpuClock?): Double? {
+    val highest = clock?.highestMhz ?: return busyPercent
+    return busyPercent?.times(clock.mhz.toDouble() / highest)
+}
+
 @Keep
 object PerformanceStatsBridge {
     @Keep private external fun nativeSnapshot(): String
@@ -123,7 +132,7 @@ class PerformanceStatsSampler(context: Context) {
         val gpu = runCatching { gpuBusy.bufferedReader().use { it.readLine()?.let(::parseKgslBusyPercent) } }.getOrNull() ?: ownGpu
         val clock = if (gpu == null) null else parseKgslClock(runCatching { gpuClock.readText() }.getOrNull(), runCatching { gpuHighestClock.readText() }.getOrNull())
         PerformanceStatsSample(native, cpu.sample(SystemClock.elapsedRealtime(), android.os.Process.getElapsedCpuTime()),
-            DeviceGpuInfoProvider.cpuName(), gpu, clock, memory, battery, thermal)
+            DeviceGpuInfoProvider.cpuName(), gpuShareOfFullSpeed(gpu, clock), clock, memory, battery, thermal)
     }
 }
 

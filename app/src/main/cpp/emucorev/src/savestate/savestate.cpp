@@ -2136,6 +2136,7 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         result.error = error;
         return result;
     }
+    renderer::finish_deferred_unmap(*emuenv.renderer, emuenv.mem);
     GxmSnapshot finish_check;
     finish_check.contexts = context_check;
     finish_check.commands = command_check;
