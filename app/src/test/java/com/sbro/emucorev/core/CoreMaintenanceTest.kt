@@ -67,6 +67,25 @@ class CoreMaintenanceTest {
     }
 
     @Test
+    fun `a core update keeps what is known about the code of every game`() {
+        val root = Files.createTempDirectory("core-maintenance-code").toFile()
+        try {
+            val known = File(File(root, "cache/guest-code").apply { mkdirs() }, "PCSB00106.bin").apply { writeText("EVGC") }
+            File(root, "cache/app_compat_db.xml").writeText("db")
+
+            assertEquals(1, clearRegenerableCoreState(root))
+
+            assertEquals("EVGC", known.readText())
+            assertTrue(REGENERABLE_CORE_ENTRIES.none { isLeftOver(root, it) })
+        } finally {
+            root.deleteRecursively()
+        }
+        // the core has to write where the reset leaves it alone
+        val core = File("src/main/cpp/emucorev/ECV/ECV/interface.cpp").readText()
+        assertTrue(core.contains("emuenv.cache_path / \"${KEPT_GUEST_CODE.removePrefix("cache/")}\" /"))
+    }
+
+    @Test
     fun `reset leaves a package that waits for its installation and ignores empty folders`() {
         val root = Files.createTempDirectory("core-maintenance-staging").toFile()
         try {

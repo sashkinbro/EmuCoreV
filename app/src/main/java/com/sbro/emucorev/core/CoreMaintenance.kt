@@ -29,6 +29,13 @@ internal val REGENERABLE_CORE_ENTRIES =
 internal const val KEPT_CORE_CACHE = "cache/shaders"
 
 /**
+ * Stays too: the places in the code of every game its threads have come to in earlier runs, translated before they come there again.
+ * Nothing in it depends on the core: each place carries the word of the game that was there and is left out when that differs.
+ * Without it a fight met thousands of untranslated blocks after each update and stood still for 100 ms.
+ */
+internal const val KEPT_GUEST_CODE = "cache/guest-code"
+
+/**
  * Packages copied here wait for their installation. The first installation after an app update starts the reset itself,
  * so the reset must not delete the very file that is about to be installed. What is orphaned here is removed by
  * EmulatorStorage.prepareRuntime.
@@ -36,9 +43,9 @@ internal const val KEPT_CORE_CACHE = "cache/shaders"
 internal const val KEPT_INSTALL_STAGING = "cache/install_cache"
 
 private fun keptEntries(runtimeRoot: File): Set<File> =
-    setOf(File(runtimeRoot, KEPT_CORE_CACHE), File(runtimeRoot, KEPT_INSTALL_STAGING))
+    setOf(File(runtimeRoot, KEPT_CORE_CACHE), File(runtimeRoot, KEPT_GUEST_CODE), File(runtimeRoot, KEPT_INSTALL_STAGING))
 
-/** Deletes regenerable core entries; the shader cache, waiting packages and user files (patches, play time, saves) stay. */
+/** Deletes regenerable core entries; the shader cache, the known code of the games, waiting packages and user files (patches, play time, saves) stay. */
 internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
     val kept = keptEntries(runtimeRoot)
     var deletedFiles = 0
