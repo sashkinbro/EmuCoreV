@@ -241,6 +241,14 @@ void VKTextureCache::collect_retired(size_t max_objects) {
 void VKTextureCache::make_room(uint64_t incoming) {
     if (static_budget_bytes == 0) {
         static_budget_bytes = texmem::static_budget(state.gpu_caps.device_local_heap_bytes);
+#if ECV_ORACLE || ECV_LAB_PROF
+        // lab: a fixed budget, whatever memory this machine has left: small as on a device short of memory (the picture has to stay the
+        // same), or large (a captured scene does not hold all memory of the game, so it must not load its textures twice)
+        if (const char *text = std::getenv("ECV_TEXTURE_BUDGET_KIB")) {
+            static_budget_bytes = std::max<uint64_t>(std::strtoull(text, nullptr, 10), 1) * 1024;
+            state.support_memory_budget = false;
+        }
+#endif
         LOG_WARN("Texture cache budget: {} MiB (device-local heap {} MiB, live heap budget {}, retirement {})", static_budget_bytes / texmem::MiB,
             state.gpu_caps.device_local_heap_bytes / texmem::MiB, state.support_memory_budget ? "on" : "off",
             state.submit_timeline ? "timeline" : "frame queue");

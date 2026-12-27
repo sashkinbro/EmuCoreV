@@ -18,6 +18,7 @@
 #include "SceIofilemgr.h"
 
 #include <cpu/functions.h>
+#include <display/state.h>
 #include <io/functions.h>
 #include <io/io.h>
 #include <io/storage_pace.h>
@@ -25,11 +26,12 @@
 #include <kernel/thread/thread_state.h>
 #include <kernel/types.h>
 
-#include <string_view>
-
+#include <array>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
+#include <string_view>
 #include <thread>
 
 #include <util/tracy.h>
@@ -169,20 +171,22 @@ EXPORT(int, _sceIoOpenAsync) {
     return UNIMPLEMENTED();
 }
 
-// How many bytes a microsecond brings
-static int64_t storage_rate() {
+static storage_pace::Pace pace_now(const EmuEnvState &emuenv) {
+    storage_pace::Pace pace = storage_pace::pace_of(emuenv.io.title_id, emuenv.display.vblank_count.load(std::memory_order_relaxed));
 #if ECV_ORACLE && defined(__ANDROID__)
-    // lab: `setprop debug.ecv.iorate N` before the start of a game
-    static const int64_t rate = [] {
-        char text[PROP_VALUE_MAX] = {};
-        const int64_t named = __system_property_get("debug.ecv.iorate", text) > 0 ? atoll(text) : 0;
-        LOG_INFO("Storage pace: {} bytes a microsecond", named > 0 ? named : storage_pace::bytes_per_us);
-        return named > 0 ? named : storage_pace::bytes_per_us;
+    // lab: `setprop debug.ecv.iorate BYTES_A_MICROSECOND` and `debug.ecv.iobudget MILLISECONDS` before the start of a game
+    static const std::array<int64_t, 2> named = [] {
+        char rate[PROP_VALUE_MAX] = {}, budget[PROP_VALUE_MAX] = {};
+        __system_property_get("debug.ecv.iorate", rate);
+        __system_property_get("debug.ecv.iobudget", budget);
+        return std::array<int64_t, 2>{ atoll(rate), atoll(budget) };
     }();
-    return rate;
-#else
-    return storage_pace::bytes_per_us;
+    if (named[0] > 0)
+        pace.bytes_per_us = named[0];
+    if (named[1] > 0)
+        pace.burst_budget = std::chrono::milliseconds(named[1]);
 #endif
+    return pace;
 }
 
 int guest_read(EmuEnvState &emuenv, const SceSize size, const bool caller_waits, const std::function<int()> &read) {
@@ -203,7 +207,8 @@ int guest_read(EmuEnvState &emuenv, const SceSize size, const bool caller_waits,
     }
     if (!caller_waits)
         return result;
-    const auto hold = pace.after_read(begin, steady_clock::now(), result, storage_rate());
+    const storage_pace::Pace now = pace_now(emuenv);
+    const auto hold = pace.after_read(begin, steady_clock::now(), result, now.bytes_per_us, now.burst_budget);
     if (hold.count() > 0) {
         guest_sched_release_for_block();
         std::this_thread::sleep_for(hold);

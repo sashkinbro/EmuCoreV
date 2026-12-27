@@ -19,6 +19,9 @@
 #include <cpu/import_code.h>
 #if ECV_ORACLE
 #include <ecv_oracle.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #endif
 #include <kernel/thread/thread_state.h>
 
@@ -419,13 +422,34 @@ void ThreadState::run_loop() {
                     dispatch_abort(*cpu);
 
                 // Cue Probe
-#ifndef NDEBUG
+#if !defined(NDEBUG) || ECV_ORACLE
                 bool probe_thumb = false;
                 if (!do_step && hit_breakpoint(*cpu) && kernel.debugger.is_probe(read_pc(*cpu) & ~1u, probe_thumb)) {
                     const uint32_t probe_pc = read_pc(*cpu) & ~1u;
                     bool probe_hooked = false;
 #if ECV_ORACLE
+#ifndef NDEBUG
                     probe_hooked = ecv::oracle::on_probe(kernel, mem, *cpu, probe_pc);
+#endif
+#ifdef __ANDROID__
+                    // lab: `lab-probe` (display.cpp): the registers, and the texts they point to
+                    std::string seen = fmt::format("{:08x} {} lr={:08x} sp={:08x}", probe_pc, name, read_lr(*cpu), read_sp(*cpu));
+                    for (int ri = 0; ri <= 12; ri++) {
+                        const uint32_t value = read_reg(*cpu, ri);
+                        seen += fmt::format(" r{}={:x}", ri, value);
+                        char text[161] = {};
+                        if (value >= 0x10000 && debug_safe_copy_guest(mem, value, text, sizeof(text) - 1)) {
+                            size_t letters = 0;
+                            while (letters < sizeof(text) - 1 && text[letters] >= 0x20 && text[letters] < 0x7f)
+                                ++letters;
+                            text[letters] = 0;
+                            if (letters >= 4)
+                                seen += fmt::format("'{}'", text);
+                        }
+                    }
+                    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "probe: %s", seen.c_str());
+                    probe_hooked = true;
+#endif
 #endif
                     if (!probe_hooked && spdlog::default_logger_raw()->should_log(spdlog::level::err)) {
                         std::string ctx = fmt::format("[CUEPROBE] pc=0x{:08X} thread='{}' ({})", probe_pc, name, id);

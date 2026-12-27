@@ -182,6 +182,19 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             if (fs::remove(emuenv.log_path / "lab-threads", error))
                 emuenv.kernel.log_thread_hang_dump();
         }
+        // lab: `lab-probe` with addresses of the game's code (hex, bit 0 = Thumb): every time a thread comes to one of them its
+        // registers are written to the log (thread.cpp)
+        if (emuenv.display.vblank_count.load() % 60 == 30) {
+            const fs::path probes = emuenv.log_path / "lab-probe";
+            if (fs::ifstream file(probes); file) {
+                uint32_t address = 0;
+                while (file >> std::hex >> address)
+                    emuenv.kernel.debugger.add_probe(emuenv.mem, address);
+                file.close();
+                boost::system::error_code error;
+                fs::remove(probes, error);
+            }
+        }
 #endif
 #ifndef NDEBUG
         // Periodic thread dump for diagnosing partial hangs

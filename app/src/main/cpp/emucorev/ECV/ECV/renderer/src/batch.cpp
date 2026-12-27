@@ -38,6 +38,9 @@
 #include <util/frame_pacing.h>
 #include <renderer/android_adpf.h>
 #include <util/log.h>
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
 
 #if ECV_ORACLE
 #include <ecv_frame_capture.h> // oracle: GXM frame capture (debug builds only)
@@ -88,6 +91,25 @@ bool is_cmd_ready(MemState &mem, CommandList &command_list) {
     const uint32_t timestamp = *reinterpret_cast<uint32_t *>(&command_list.first->data[sizeof(uint32_t)]);
 
     return sync->timestamp_current >= timestamp;
+}
+
+/// The scene behind the wait at the start of the list draws into a picture nobody looks at any more (free_picture.h).
+static bool waits_for_free_picture(const renderer::State &state, const CommandList &command_list) {
+    if (!state.picture_is_free || !command_list.first || command_list.first == command_list.last)
+        return false;
+    Command *scene = command_list.first->next;
+    if (scene && scene->opcode == CommandOpcode::SceneDepthStencilLoad && scene != command_list.last)
+        scene = scene->next;
+    if (!scene || scene->opcode != CommandOpcode::SetContext)
+        return false; // a transfer writes the memory itself
+    CommandHelper helper(scene);
+    helper.pop<RenderTarget *>();
+    const auto *color_surface = helper.pop<SceGxmColorSurface *>();
+    return color_surface && !color_surface->disabled && state.picture_is_free(color_surface->data.address());
+}
+
+static bool can_go_on(const renderer::State &state, MemState &mem, CommandList &command_list) {
+    return is_cmd_ready(mem, command_list) || waits_for_free_picture(state, command_list);
 }
 
 static renderer::SyncWaitResult wait_cmd(MemState &mem, CommandList &command_list) {
@@ -153,9 +175,14 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
         // A display callback may fulfill this sync after the renderer is
         // frozen. Keep the exact remaining chain instead of blocking the host
         // stack inside wishlist; already executed commands stay consumed.
+        bool nothing_to_wait_for = false;
         if (cmd->opcode == CommandOpcode::WaitSyncObject) {
             CommandList remaining{cmd, command_list.last, command_list.context};
-            if (!is_cmd_ready(mem, remaining)) return false;
+            if (!is_cmd_ready(mem, remaining)) {
+                if (!waits_for_free_picture(state, remaining))
+                    return false;
+                nothing_to_wait_for = true;
+            }
         }
         const size_t op_index = static_cast<size_t>(cmd->opcode);
         CommandHandlerFunc *handler_fn = op_index < handler_table.size() ? handler_table[op_index] : nullptr;
@@ -203,7 +230,8 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
                     vk_ctx->scene_ahead_last = command_list.last;
                 }
             }
-            handler_fn(state, mem, config, helper, features, command_list.context);
+            if (!nothing_to_wait_for)
+                handler_fn(state, mem, config, helper, features, command_list.context);
             if (begins_scene) {
                 if (auto *vk_ctx = dynamic_cast<vulkan::VKContext *>(command_list.context))
                     vulkan::precompile_scene_pipelines(*vk_ctx, cmd->next, command_list.last, mem);
@@ -263,13 +291,13 @@ bool process_batches(renderer::State &state, const FeatureState &features, MemSt
 
 #if ECV_LAB_PROF
         static thread_local bool st_waiting = false;
-        if (cmd_list && !st_waiting && !is_cmd_ready(mem, *cmd_list)) {
+        if (cmd_list && !st_waiting && !can_go_on(state, mem, *cmd_list)) {
             st_waiting = true;
             ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_WAITSYNC_BEGIN, reinterpret_cast<Ptr<SceGxmSyncObject> *>(&cmd_list->first->data[0])->address(),
                 *reinterpret_cast<uint32_t *>(&cmd_list->first->data[sizeof(uint32_t)]));
         }
 #endif
-        if (!cmd_list || !is_cmd_ready(mem, *cmd_list)) {
+        if (!cmd_list || !can_go_on(state, mem, *cmd_list)) {
             // beginning of the game or homebrew not using gxm
             if (state.context == nullptr)
                 return true;
@@ -626,7 +654,26 @@ void start_render_thread(State &state, DisplayState &display, GxmState &gxm, Mem
         gxm.display_queue.abort();
         gxm::invalidate_sync_objects(gxm);
     };
-    gxm.unread_frames.clear();
+    state.free_picture = {};
+    state.picture_is_free = [&state, &display](const Address target) {
+#if ECV_ORACLE && defined(__ANDROID__)
+        // lab: `setprop debug.ecv.ahead 0` always waits for the display queue, `2` never, otherwise only a game that is late does not wait
+        static int calls = 0, lab_way = 1;
+        if (calls++ % 64 == 0) {
+            char text[PROP_VALUE_MAX] = {};
+            lab_way = __system_property_get("debug.ecv.ahead", text) > 0 ? text[0] - '0' : 1;
+        }
+        if (lab_way == 0)
+            return false;
+        const bool late = lab_way == 2 || display.late_flips.late();
+#else
+        const bool late = display.late_flips.late();
+#endif
+        if (!late)
+            return false;
+        const std::lock_guard<std::mutex> guard(display.display_info_mutex);
+        return state.free_picture.is_free(target, display.next_rendered_frame.base.address());
+    };
     state.frame_read_hook = [&gxm]() {
         gxm.unread_frames.done();
         gxm.display_queue.notify_changes();
@@ -668,6 +715,7 @@ void stop_render_thread(State &state) {
     state.render_thread.reset();
     state.fatal_abort_hook = nullptr;
     state.frame_read_hook = nullptr;
+    state.picture_is_free = nullptr;
     discard_pending_batches(state);
 }
 

@@ -226,6 +226,7 @@ COMMAND(new_frame) {
         renderer.frame_read_hook();
     DisplayFrameInfo *next_frame = helper.pop<DisplayFrameInfo *>();
     DisplayState *display = helper.pop<DisplayState *>();
+    renderer.free_picture.queued(next_frame ? next_frame->base.address() : 0);
 
     if (next_frame) {
         // set the predicted frame as the next one to render

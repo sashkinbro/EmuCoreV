@@ -23,6 +23,7 @@
 #include <renderer/frame_host.h>
 #include <renderer/performance_stats.h>
 #include <renderer/repeat_pace.h>
+#include <renderer/free_picture.h>
 #include <renderer/snapshot_gate.h>
 #include <renderer/finish.h>
 #include <renderer/first_present.h>
@@ -159,6 +160,9 @@ struct State {
     adpf::GpuBusyTime gpu_busy; // for the hints to the system
     // the picture once more, for what lies on top of it; from any thread
     RepeatPace repeat_pace;
+    FreePicture free_picture;
+    // render thread: may a scene draw into this picture although the display queue still holds it? Set while the render thread runs.
+    std::function<bool(Address)> picture_is_free;
     void request_repeat() {
         repeat_pace.request();
         command_buffer_queue.wake();

@@ -88,6 +88,7 @@ add_library(dynarmic
     ir/opt/constant_propagation_pass.cpp
     ir/opt/dead_code_elimination_pass.cpp
     ir/opt/identity_removal_pass.cpp
+    ir/opt/known_branch_pass.cpp
     ir/opt/ir_matcher.h
     ir/opt/naming_pass.cpp
     ir/opt/passes.h

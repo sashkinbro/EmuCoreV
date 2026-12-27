@@ -641,6 +641,7 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
         });
         Optimization::ConstantPropagation(ir_block);
         LinkKnownTarget(ir_block);
+        Optimization::KnownBranch(ir_block);
         Optimization::DeadCodeElimination(ir_block);
     }
     if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {

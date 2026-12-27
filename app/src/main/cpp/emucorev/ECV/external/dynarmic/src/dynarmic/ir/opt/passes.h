@@ -46,6 +46,8 @@ void A64MergeInterpretBlocksPass(IR::Block& block, A64::UserCallbacks* cb);
 void ConstantPropagation(IR::Block& block);
 void DeadCodeElimination(IR::Block& block);
 void IdentityRemovalPass(IR::Block& block);
+// After ConstantPropagation: a branch on a bit that is known by now becomes a plain link
+void KnownBranch(IR::Block& block);
 void VerificationPass(const IR::Block& block);
 void NamingPass(IR::Block& block);
 

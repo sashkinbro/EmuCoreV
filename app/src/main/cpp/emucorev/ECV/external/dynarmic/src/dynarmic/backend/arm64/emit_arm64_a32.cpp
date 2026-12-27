@@ -321,9 +321,10 @@ static void EmitTwoWays(oaknut::CodeGenerator& code, EmitContext& ctx, u32 branc
 
     if (GoesBack(ctx, then_link->next) || GoesBack(ctx, else_link->next)) {
         // Look for a halt ahead of the branch: one branch is left for the usual way of a loop
+        // (not in Wscratch0: the branch may be on it, see CheckBit)
         SharedLabel exit = GenSharedLabel();
-        code.LDR(Wscratch0, Xhalt);
-        code.CBNZ(Wscratch0, *exit);
+        code.LDR(Wscratch1, Xhalt);
+        code.CBNZ(Wscratch1, *exit);
         ctx.deferred_emits.emplace_back([&code, &ctx, exit, branch, then_next = then_link->next, else_next = else_link->next] {
             code.l(*exit);
             const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;

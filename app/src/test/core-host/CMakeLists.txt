@@ -85,6 +85,7 @@ add_executable(core_host_tests
     texture_rules_tests.cpp
     adpf_thread_scan_tests.cpp
     flip_pace_tests.cpp
+    free_picture_tests.cpp
     translator_inputs_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp
@@ -151,12 +152,15 @@ file(GLOB DYNARMIC_FRONTEND "${DYNARMIC_ROOT}/src/dynarmic/frontend/A32/*.cpp" "
     "${DYNARMIC_ROOT}/src/dynarmic/frontend/A32/translate/impl/*.cpp" "${DYNARMIC_ROOT}/src/dynarmic/ir/*.cpp")
 file(GLOB BOOST_LIB_INCLUDES_EARLY "${ECV_ROOT}/external/boost/libs/*/include")
 add_library(dynarmic_frontend_host STATIC ${DYNARMIC_FRONTEND} "${DYNARMIC_ROOT}/src/dynarmic/frontend/A64/a64_types.cpp" "${DYNARMIC_ROOT}/src/dynarmic/frontend/imm.cpp"
-    "${DYNARMIC_ROOT}/src/dynarmic/common/memory_pool.cpp" "${DYNARMIC_ROOT}/externals/mcl/src/assert.cpp")
+    "${DYNARMIC_ROOT}/src/dynarmic/common/memory_pool.cpp" "${DYNARMIC_ROOT}/externals/mcl/src/assert.cpp"
+    "${DYNARMIC_ROOT}/src/dynarmic/backend/arm64/guest_flag_use.cpp" "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/a32_get_set_elimination_pass.cpp"
+    "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/constant_propagation_pass.cpp" "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/dead_code_elimination_pass.cpp"
+    "${DYNARMIC_ROOT}/src/dynarmic/ir/opt/known_branch_pass.cpp")
 target_include_directories(dynarmic_frontend_host PUBLIC "${DYNARMIC_ROOT}/src" "${DYNARMIC_ROOT}/externals/mcl/include" "${ECV_ROOT}/external/fmt/include" "${ECV_ROOT}/external/boost")
 target_include_directories(dynarmic_frontend_host SYSTEM PUBLIC ${BOOST_LIB_INCLUDES_EARLY})
 target_compile_definitions(dynarmic_frontend_host PUBLIC FMT_HEADER_ONLY)
 target_compile_options(dynarmic_frontend_host PRIVATE -w)
-target_sources(core_host_tests PRIVATE host_vector_tests.cpp)
+target_sources(core_host_tests PRIVATE host_vector_tests.cpp known_branch_tests.cpp)
 target_link_libraries(core_host_tests PRIVATE dynarmic_frontend_host)
 
 # ATRAC9: the vendored LibAtrac9 and the real decoder wrapper (codec/src/atrac9.cpp) with a stub log header,

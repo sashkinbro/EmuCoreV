@@ -58,3 +58,27 @@ TEST(StoragePace, SlowHostStorageAndFailedReadsAddNothing) {
     EXPECT_EQ(pace.after_read(now, now + microseconds(5), -1), microseconds{});
     EXPECT_EQ(pace.after_read(now, now + microseconds(5), 0), microseconds{});
 }
+
+// The licence screen of FIFA 13 runs for 315 pictures; what loads behind it must take longer, on however fast a phone
+TEST(StoragePace, TheStartOfFifa13TakesLongerThanItsLicenceScreen) {
+    for (const std::string_view title : { "PCSB00170", "PCSE00093" }) {
+        const Pace pace = pace_of(title, 600);
+        ReadPace reads;
+        auto now = start;
+        for (int i = 0; i < 26 * 16; i++) {
+            const auto took = microseconds(5);
+            now += took + reads.after_read(now, now + took, 0x10000, pace.bytes_per_us, pace.burst_budget);
+        }
+        EXPECT_GT(now - start, milliseconds(315 * 1000 / 60 + 500)) << title;
+        EXPECT_LT(now - start, milliseconds(8000)) << title;
+    }
+}
+
+TEST(StoragePace, OnlyTheStartOfThatGameIsSlow) {
+    EXPECT_EQ(pace_of("PCSB00170", start_vblanks).bytes_per_us, bytes_per_us);
+    EXPECT_EQ(pace_of("PCSB00170", start_vblanks).burst_budget, burst_budget);
+    for (const std::string_view title : { "PCSB00603", "PCSE00011", "", "PCSB0017" }) {
+        EXPECT_EQ(pace_of(title, 0).bytes_per_us, bytes_per_us) << title;
+        EXPECT_EQ(pace_of(title, 0).burst_budget, burst_budget) << title;
+    }
+}

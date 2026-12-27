@@ -15,7 +15,6 @@
 
 #include <boost/icl/interval_set.hpp>
 #include <mcl/stdint.hpp>
-#include <tsl/robin_map.h>
 
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/location_descriptor.h"
