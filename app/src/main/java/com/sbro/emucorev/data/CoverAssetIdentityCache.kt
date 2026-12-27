@@ -13,13 +13,13 @@ internal class CoverAssetIdentityCache(
         val serial = VitaCoverIndex.normalizeTitleId(titleId) ?: return null
         val fields = read(key(serial, style))?.split('|') ?: return null
         if (fields.size != 5 || fields[0] != fingerprint || fields[1] != serial) return null
-        val id = fields[3].toLongOrNull() ?: return null
-        VitaCoverAsset(id, style, fields[2], "covers/${if (style == VitaCoverStyle.THREE_D) "3d/" else ""}$id.webp", fields[4])
+        if (fields[3].toLongOrNull() == null && fields[3] != serial) return null
+        VitaCoverAsset(fields[3].toLongOrNull(), style, fields[2], VitaCoverAsset.pathOf(fields[3], style), fields[4])
     }.getOrNull()
 
     fun remember(titleId: String, asset: VitaCoverAsset) {
         val serial = VitaCoverIndex.normalizeTitleId(titleId) ?: return
-        val value = listOf(fingerprint, serial, asset.revision, asset.igdbId, asset.sha256).joinToString("|")
+        val value = listOf(fingerprint, serial, asset.revision, asset.name, asset.sha256).joinToString("|")
         val key = key(serial, asset.style)
         if (read(key) != value) write(key, value)
     }

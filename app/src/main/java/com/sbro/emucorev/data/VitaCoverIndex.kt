@@ -10,28 +10,39 @@ import org.json.JSONObject
 enum class VitaCoverStyle { FLAT, THREE_D }
 
 data class VitaCoverAsset(
-    val igdbId: Long,
+    /** Null for an application without an entry there, whose cover was drawn for us: it goes by its title id. */
+    val igdbId: Long?,
     val style: VitaCoverStyle,
     val revision: String,
     val relativePath: String,
     val sha256: String
 ) {
     init {
-        require(igdbId > 0 && revision.matches(Regex("[a-f0-9]{40}")))
+        require((igdbId == null || igdbId > 0) && revision.matches(Regex("[a-f0-9]{40}")))
         require(sha256.matches(Regex("[a-f0-9]{64}")))
-        require(relativePath == "covers/${if (style == VitaCoverStyle.THREE_D) "3d/" else ""}$igdbId.webp")
+        require(if (igdbId != null) name == igdbId.toString() else VitaCoverIndex.normalizeTitleId(name) == name)
+        require(relativePath == pathOf(name, style))
     }
+    val name: String get() = relativePath.substringAfterLast('/').removeSuffix(".webp")
     val url: String get() = "https://raw.githubusercontent.com/sashkinbro/EmuCoreV-Covers/$revision/$relativePath"
-    val cacheKey: String get() = "$revision/${style.name}/$igdbId-$sha256.webp"
+    val cacheKey: String get() = "$revision/${style.name}/$name-$sha256.webp"
+
+    companion object {
+        fun pathOf(name: String, style: VitaCoverStyle) =
+            "covers/${if (style == VitaCoverStyle.THREE_D) "3d/" else ""}$name.webp"
+    }
 }
 
 /** Immutable, reviewed identity snapshot. No name matching or IGDB API access. */
 class VitaCoverIndex private constructor(
     private val games: Map<Long, Game> = emptyMap(),
     private val serials: Map<String, Long> = emptyMap(),
-    private val imageIds: Map<String, List<Long>> = emptyMap()
+    private val imageIds: Map<String, List<Long>> = emptyMap(),
+    private val own: Map<String, Game> = emptyMap()
 ) {
-    private data class Game(val flat: VitaCoverAsset, val threeD: VitaCoverAsset, val imageId: String)
+    private data class Game(val flat: VitaCoverAsset, val threeD: VitaCoverAsset, val imageId: String = "") {
+        fun of(style: VitaCoverStyle) = if (style == VitaCoverStyle.THREE_D) threeD else flat
+    }
     private val serialsByIgdbId = serials.entries.groupBy({ it.value }, { it.key })
         .mapValues { (_, values) -> values.sorted() }
 
@@ -47,6 +58,7 @@ class VitaCoverIndex private constructor(
 
     fun find(titleId: String? = null, igdbId: Long? = null, candidateUrl: String? = null,
              style: VitaCoverStyle = VitaCoverStyle.THREE_D): VitaCoverAsset? {
+        findOwn(titleId, igdbId, candidateUrl)?.let { return it.of(style) }
         val serialId = if (titleId != null) {
             val serial = normalizeTitleId(titleId) ?: return null
             serials[serial] ?: return null
@@ -62,7 +74,15 @@ class VitaCoverIndex private constructor(
         } else null
         val identities = listOfNotNull(serialId, igdbId, candidateId).distinct()
         val id = identities.singleOrNull() ?: return null
-        return games[id]?.let { if (style == VitaCoverStyle.THREE_D) it.threeD else it.flat }
+        return games[id]?.of(style)
+    }
+
+    private fun findOwn(titleId: String?, igdbId: Long?, candidateUrl: String?): Game? {
+        if (own.isEmpty() || igdbId != null) return null
+        val managed = candidateUrl?.takeIf { it.isNotBlank() && isManagedRemoteUrl(it) }
+        val named = managed?.let { repoName(it) ?: return null }
+        val serial = if (titleId != null) normalizeTitleId(titleId) else named
+        return serial?.takeIf { named == null || named == it }?.let(own::get)
     }
 
     companion object {
@@ -91,12 +111,18 @@ class VitaCoverIndex private constructor(
                 .matchEntire(uri.path)?.groupValues?.get(1)
         }
 
-        private fun repoGameId(value: String): Long? {
+        private fun repoGameId(value: String): Long? = repoName(value)?.toLongOrNull()
+
+        private fun repoName(value: String): String? {
             val uri = uri(value) ?: return null
             if (!uri.host.equals("raw.githubusercontent.com", true)) return null
-            return Regex("${REPO_PATH}[a-f0-9]{40}/covers/(?:3d/)?([1-9][0-9]*)\\.webp")
-                .matchEntire(uri.path)?.groupValues?.get(1)?.toLongOrNull()
+            return Regex("${REPO_PATH}[a-f0-9]{40}/covers/(?:3d/)?([1-9][0-9]*|[A-Z]{4}[0-9]{5})\\.webp")
+                .matchEntire(uri.path)?.groupValues?.get(1)
         }
+
+        private fun assets(json: JSONObject, id: Long?, revision: String): Pair<VitaCoverAsset, VitaCoverAsset> =
+            VitaCoverAsset(id, VitaCoverStyle.FLAT, revision, json.getString("path"), json.getString("sha256").lowercase(Locale.ROOT)) to
+                VitaCoverAsset(id, VitaCoverStyle.THREE_D, revision, json.getString("path_3d"), json.getString("sha256_3d").lowercase(Locale.ROOT))
 
         /** Malformed snapshots fail closed; malformed records cannot authorize a download. */
         fun fromJson(json: String): VitaCoverIndex = runCatching {
@@ -116,10 +142,7 @@ class VitaCoverIndex private constructor(
                     val image = game.getString("source_image_id")
                     require(image.matches(Regex("[A-Za-z0-9_-]{1,128}")))
                     require(sourceImageId(game.getString("source_url")) == image)
-                    val flat = VitaCoverAsset(id, VitaCoverStyle.FLAT, revision,
-                        game.getString("path"), game.getString("sha256").lowercase(Locale.ROOT))
-                    val threeD = VitaCoverAsset(id, VitaCoverStyle.THREE_D, revision,
-                        game.getString("path_3d"), game.getString("sha256_3d").lowercase(Locale.ROOT))
+                    val (flat, threeD) = assets(game, id, revision)
                     Game(flat, threeD, image)
                 }.getOrNull()?.let { games[id] = it }
             }
@@ -133,7 +156,19 @@ class VitaCoverIndex private constructor(
                 else serials[serial] = id
             }
             conflicts.forEach(serials::remove)
-            VitaCoverIndex(games.toMap(), serials.toMap(), games.entries.groupBy({ it.value.imageId }, { it.key }))
+            // each with the revision it came with: a new one for all would load every cover of the library again
+            val own = mutableMapOf<String, Game>()
+            root.optJSONObject("own")?.let { ownJson ->
+                ownJson.keys().forEach { key ->
+                    val cover = ownJson.optJSONObject(key)?.takeIf { normalizeTitleId(key) == key && key !in serials } ?: return@forEach
+                    runCatching {
+                        val (flat, threeD) = assets(cover, null, cover.getString("revision").lowercase(Locale.ROOT))
+                        require(flat.name == key && threeD.name == key)
+                        Game(flat, threeD)
+                    }.getOrNull()?.let { own[key] = it }
+                }
+            }
+            VitaCoverIndex(games.toMap(), serials.toMap(), games.entries.groupBy({ it.value.imageId }, { it.key }), own.toMap())
         }.getOrElse { VitaCoverIndex() }
     }
 }

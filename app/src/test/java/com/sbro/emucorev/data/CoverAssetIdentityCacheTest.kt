@@ -24,6 +24,16 @@ class CoverAssetIdentityCacheTest {
         assertNull(restarted.find("PCSA00001", VitaCoverStyle.FLAT))
     }
 
+    @Test fun anOwnCoverIsRememberedForItsApplicationOnly() {
+        val storage = mutableMapOf<String, String>()
+        val cache = CoverAssetIdentityCache("bundle", storage::get, storage::put)
+        val own = VitaCoverAsset(null, VitaCoverStyle.THREE_D, "a".repeat(40), "covers/3d/PKGJ00000.webp", "b".repeat(64))
+        cache.remember("PKGJ00000", own)
+        assertEquals(own, cache.find("PKGJ00000", own.style))
+        cache.remember("PCSA00001", own)
+        assertNull(cache.find("PCSA00001", own.style))
+    }
+
     @Test fun changedCatalogBytesInvalidateOldMappingsEvenWhenRevisionLooksTheSame() {
         val storage = mutableMapOf<String, String>()
         CoverAssetIdentityCache("old-bundle", storage::get, storage::put).remember("PCSA00001", asset)

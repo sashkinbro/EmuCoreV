@@ -36,6 +36,34 @@ class VitaCoverIndexTest {
         assertFalse(index(json).serialsForIgdbId(42).contains("PCSB00001"))
     }
 
+    private fun withOwn() = fixture().put("own", JSONObject("""{
+        "PKGJ00000":{"revision":"${"b".repeat(40)}","path":"covers/PKGJ00000.webp","path_3d":"covers/3d/PKGJ00000.webp","sha256":"${"5".repeat(64)}","sha256_3d":"${"6".repeat(64)}"},
+        "PCSA00001":{"revision":"${"b".repeat(40)}","path":"covers/PCSA00001.webp","path_3d":"covers/3d/PCSA00001.webp","sha256":"${"5".repeat(64)}","sha256_3d":"${"6".repeat(64)}"},
+        "ABCD12345":{"revision":"${"b".repeat(40)}","path":"covers/42.webp","path_3d":"covers/3d/42.webp","sha256":"${"5".repeat(64)}","sha256_3d":"${"6".repeat(64)}"}
+    }"""))
+    @Test fun anApplicationWithoutAnIgdbEntryHasItsOwnCover() {
+        val cover = index(withOwn()).find("PKGJ00000")!!
+        assertNull(cover.igdbId)
+        // its own revision: the covers that are on the device already stay where they are
+        assertEquals("https://raw.githubusercontent.com/sashkinbro/EmuCoreV-Covers/${"b".repeat(40)}/covers/3d/PKGJ00000.webp", cover.url)
+        assertEquals("covers/PKGJ00000.webp", index(withOwn()).find("PKGJ00000", style = VitaCoverStyle.FLAT)!!.relativePath)
+        assertEquals(cover, index(withOwn()).find(candidateUrl = cover.url))
+        assertEquals(cover, index(withOwn()).find("PKGJ00000", candidateUrl = cover.url))
+        assertNull(index(withOwn()).find("PKGJ00000", 42))
+        assertNull(index(withOwn()).find("PCSA00001", candidateUrl = cover.url))
+        assertNull(index().find("PKGJ00000"))
+    }
+    @Test fun anOwnCoverTakesNoGameOver() {
+        assertEquals(42L, index(withOwn()).find("PCSA00001")!!.igdbId)
+        assertNull(index(withOwn()).find("ABCD12345"))
+    }
+    /** The list that is in the app: what was missing once does not get lost again. */
+    @Test fun theCoversOfTheAppAreAllThere() {
+        val shipped = VitaCoverIndex.fromJson(java.io.File("src/main/assets/catalog/vita_covers.json").readText())
+        listOf("PCSA00098", "PCSF00271", "PCSD00069").forEach { assertEquals(it, 222127L, shipped.find(it)?.igdbId) }
+        VitaCoverStyle.entries.forEach { assertEquals("PKGJ00000", shipped.find("PKGJ00000", style = it)?.name) }
+        assertTrue(shipped.serialsForIgdbId(222127).containsAll(listOf("PCSA00098", "PCSF00271", "PCSD00069")))
+    }
     @Test fun exactIdentityAndStyles() {
         val cover = index().find("pcsa-00001")
         assertNotNull(cover)
