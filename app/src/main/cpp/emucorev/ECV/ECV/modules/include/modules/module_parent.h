@@ -45,6 +45,14 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path);
 int unload_module(EmuEnvState &emuenv, SceUID module_id);
 // Makes a module known to the `$B2` cheat codes, which count the modules in the order they come.
 void register_cheat_module(EmuEnvState &emuenv, const SceKernelModuleInfo &info);
+// `main` first, the others in the order they were loaded
+void register_cheat_modules(EmuEnvState &emuenv, const SceKernelModuleInfo &main);
+// the modules are those of a save now
+void register_cheat_modules_again(EmuEnvState &emuenv);
+
+// A system module that is only C++ here still takes the memory it takes on the console, or all that comes later lies elsewhere.
+void take_room_of_module(EmuEnvState &emuenv, SceSysmoduleModuleId module_id);
+void give_back_room_of_module(EmuEnvState &emuenv, SceSysmoduleModuleId module_id);
 
 uint32_t start_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, SceSize args = 0, Ptr<const void> argp = Ptr<const void>{});
 uint32_t stop_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, SceSize args = 0, Ptr<const void> argp = Ptr<const void>{});

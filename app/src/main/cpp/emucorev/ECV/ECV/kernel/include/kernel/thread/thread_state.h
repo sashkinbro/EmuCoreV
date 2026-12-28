@@ -88,6 +88,7 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
     CPUContext last_import_context;
     Address entry_point = 0;
 
+    Block stack_guard; // the page below the stack, nobody else may have it
     Block stack;
     int stack_size = 0;
     Block tls;
@@ -120,11 +121,18 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
     std::vector<RecentObject> recent_objects = std::vector<RecentObject>(recent_objects_first);
     uint32_t recent_objects_pushed_out = 0; // living ones by others, since the places grew
 
+    static constexpr uint32_t KERNEL_TLS_SIZE = 0x800;
+
     ThreadState() = delete;
     explicit ThreadState(SceUID id, KernelState &kernel, MemState &mem);
     ~ThreadState();
 
-    int init(const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option);
+    // apart: a thread only the emulator has, its stack takes nothing of the program's memory
+    int init(const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option, bool apart = false);
+    // Memory for a stack and the page below it, as the console takes it. False: there is none left.
+    static bool take_stack(MemState &mem, int stack_size, const char *name, Block &guard, Block &stack);
+    // After a save is loaded: the page below a stack belongs to it again (saves of older versions have none).
+    static Block find_stack_guard(MemState &mem, Address stack);
     int start(SceSize arglen, const Ptr<void> argp, bool run_entry_callback = false);
     void exit(SceInt32 status);
     void exit_delete(bool exit = true);

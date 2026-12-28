@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -42,8 +43,16 @@ void apply_state(EmuEnvState &emuenv, std::shared_ptr<PreparedState> prepared);
 
 } // namespace videocodec
 
-// Implemented by SceAvPlayer.cpp: a load of either kind ends the movies that are playing.
+// Implemented by SceAvPlayer.cpp: a load of either kind ends the movies that are playing; those of the state go on where they
+// were (format: SceAvPlayer/player_snapshot.h). A state recorded before that section existed has none, its movies are over.
 void drop_av_players(EmuEnvState &emuenv);
+namespace avplayer {
+struct PreparedState;
+bool capture_state(EmuEnvState &emuenv, std::vector<uint8_t> &blob, std::string &error);
+bool prepare_state(const std::vector<uint8_t> &blob, const std::function<bool(uint32_t, size_t)> &mapped, std::shared_ptr<PreparedState> &prepared, std::string &error);
+std::vector<int32_t> handles(const PreparedState &prepared);
+void apply_state(EmuEnvState &emuenv, const PreparedState &prepared);
+} // namespace avplayer
 
 // Implemented by SceJpegUser.cpp: MJpeg keeps no state besides "initialised" (the decoder is
 // re-configured on every call), so it is carried in the same section.

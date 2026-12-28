@@ -20,6 +20,7 @@
 
 #include <kernel/state.h>
 #include <mem/functions.h>
+#include <mem/guest_layout.h>
 #include <renderer/commands.h>
 #include <renderer/functions.h>
 #include <util/align.h>
@@ -112,7 +113,8 @@ EXPORT(SceUID, ksceKernelAllocMemBlock, const char *name, SceKernelMemBlockType 
         }
     }
 
-    alignment = std::max(alignment, size & -size);
+    if (type != SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW)
+        alignment = std::max(alignment, guest_layout::alignment_of(size));
 
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     const auto guard = std::lock_guard<std::mutex>(state->mutex);
@@ -136,7 +138,7 @@ EXPORT(SceUID, ksceKernelAllocMemBlock, const char *name, SceKernelMemBlockType 
             start_address = 0x60000000U;
             break;
         default:
-            start_address = 0x80000000U;
+            start_address = guest_layout::program_start;
             break;
         }
         address = Ptr<void>(alloc_aligned(mem, size, name, alignment, start_address));

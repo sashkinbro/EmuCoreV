@@ -22,7 +22,7 @@
 //
 // Layout (little endian):
 //   u8[4]  magic "VCOD"
-//   u32    version (2; version 1 is still accepted)
+//   u32    version (3; versions 1 and 2 are still accepted)
 //   u8     videodec_initialized   (sceVideodecInitLibrary* was called and not terminated)
 //   u8     mjpeg_initialized      (sceJpegInitMJpeg was called and not finished)
 //   u16    reserved (0)
@@ -33,11 +33,16 @@
 //       u32 pixel_type (last SceAvcdecPixelFormat), u32 decode_mode,
 //       u32 recovery_point_sei_mode, u32 interlaced_stream_mode,
 //       u8 codec (0 = AVC, 1 = MPEG-4 Part 2), u8 reserved[3] (0)
+//       version >= 3 only (codec/stream_history.h):
+//       u32 header_count, header_count x { u32 size, bytes }
+//       u32 unit_count, unit_count x { u64 pts, u64 dts, u32 size, bytes }
 //   }
 // Version 1 records (no extra fields) get pixel_type derived from output_yuvp3, zero modes, AVC.
-// Only creation parameters are stored. FFmpeg reference frames and parser state cannot be
-// serialised: restored decoders start with fresh contexts and the game resynchronises at the
-// next IDR frame.
+// FFmpeg reference frames and parser state cannot be serialised: restored decoders start with fresh contexts and are given
+// again what the old ones were given since the last picture that needs no other. Records of the versions before have nothing to
+// give; their game resynchronises at the next IDR frame, if the headers of the stream come again at all.
+
+#include <codec/stream_history.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -46,7 +51,7 @@
 
 namespace video_snapshot {
 
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 constexpr uint32_t kMinVersion = 1;
 constexpr uint32_t kMaxDecoders = 1024;
 // Same limits as sceAvcdecCreateDecoder.
@@ -71,7 +76,15 @@ struct AvcDecoderRecord {
     uint32_t interlaced_stream_mode = 0;
     uint8_t codec = 0; // 0 = AVC, 1 = MPEG-4 Part 2
 
-    bool operator==(const AvcDecoderRecord &) const = default;
+    // Added in version 3.
+    StreamHistory history;
+
+    bool operator==(const AvcDecoderRecord &other) const {
+        return handle == other.handle && width == other.width && height == other.height && output_yuvp3 == other.output_yuvp3
+            && stopped == other.stopped && pixel_type == other.pixel_type && decode_mode == other.decode_mode
+            && recovery_point_sei_mode == other.recovery_point_sei_mode && interlaced_stream_mode == other.interlaced_stream_mode
+            && codec == other.codec && history.headers == other.history.headers && history.units == other.history.units;
+    }
 };
 
 struct Snapshot {
@@ -85,6 +98,16 @@ struct Snapshot {
 inline void put_u32(std::vector<uint8_t> &out, uint32_t v) {
     for (int i = 0; i < 4; ++i)
         out.push_back(static_cast<uint8_t>(v >> (i * 8)));
+}
+
+inline void put_u64(std::vector<uint8_t> &out, uint64_t v) {
+    put_u32(out, static_cast<uint32_t>(v));
+    put_u32(out, static_cast<uint32_t>(v >> 32));
+}
+
+inline void put_bytes(std::vector<uint8_t> &out, const std::vector<uint8_t> &bytes) {
+    put_u32(out, static_cast<uint32_t>(bytes.size()));
+    out.insert(out.end(), bytes.begin(), bytes.end());
 }
 
 inline bool serialize(const Snapshot &snapshot, std::vector<uint8_t> &out, std::string &error) {
@@ -117,6 +140,15 @@ inline bool serialize(const Snapshot &snapshot, std::vector<uint8_t> &out, std::
         out.push_back(0);
         out.push_back(0);
         out.push_back(0);
+        put_u32(out, static_cast<uint32_t>(d.history.headers.size()));
+        for (const auto &header : d.history.headers)
+            put_bytes(out, header);
+        put_u32(out, static_cast<uint32_t>(d.history.units.size()));
+        for (const auto &unit : d.history.units) {
+            put_u64(out, unit.pts);
+            put_u64(out, unit.dts);
+            put_bytes(out, unit.data);
+        }
     }
     return true;
 }
@@ -138,6 +170,21 @@ struct Cursor {
         for (int i = 0; i < 4; ++i)
             v |= static_cast<uint32_t>(data[pos + i]) << (i * 8);
         pos += 4;
+        return true;
+    }
+    bool u64(uint64_t &v) {
+        uint32_t low = 0, high = 0;
+        if (!u32(low) || !u32(high))
+            return false;
+        v = static_cast<uint64_t>(high) << 32 | low;
+        return true;
+    }
+    bool bytes(std::vector<uint8_t> &v) {
+        uint32_t size = 0;
+        if (!u32(size) || !size || data.size() - pos < size)
+            return false;
+        v.assign(data.begin() + pos, data.begin() + pos + size);
+        pos += size;
         return true;
     }
 };
@@ -195,6 +242,21 @@ inline bool parse(const std::vector<uint8_t> &blob, Snapshot &out, std::string &
             d.codec = codec;
         } else {
             d.pixel_type = yuvp3 ? 0x10 : 0x20;
+        }
+        if (version >= 3) {
+            uint32_t headers = 0, units = 0;
+            if (!c.u32(headers) || headers > StreamHistory::max_headers)
+                return fail("bad headers of a video stream");
+            for (uint32_t k = 0; k < headers; k++)
+                if (!c.bytes(d.history.headers.emplace_back()))
+                    return fail("bad headers of a video stream");
+            if (!c.u32(units) || units > StreamHistory::max_units)
+                return fail("bad data of a video stream");
+            for (uint32_t k = 0; k < units; k++) {
+                auto &unit = d.history.units.emplace_back();
+                if (!c.u64(unit.pts) || !c.u64(unit.dts) || !c.bytes(unit.data))
+                    return fail("bad data of a video stream");
+            }
         }
         if (d.width > kMaxWidth || d.height > kMaxHeight || d.width * d.height > kMaxPixels)
             return fail("invalid video decoder dimensions");

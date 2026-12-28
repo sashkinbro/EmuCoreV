@@ -39,6 +39,7 @@ cpp=r'''
 #include <thread>
 constexpr uint32_t KiB(uint32_t n){return n*1024;}
 struct MemState {std::array<uint8_t,65536> bytes{};bool use_page_table=false;std::array<uint8_t*,16> page_table{};};
+bool is_constant(const MemState&,uint32_t){return false;}
 bool is_valid_addr_range(const MemState&,uint32_t a,uint32_t b){return a<b&&b<=65536;}
 template<class T> struct Ptr {uint32_t addr;explicit Ptr(uint32_t v):addr(v){} T* get(const MemState& m)const{return (T*)&m.bytes[addr];}};
 #define LOG_WARN_ONCE(...) ((void)0)

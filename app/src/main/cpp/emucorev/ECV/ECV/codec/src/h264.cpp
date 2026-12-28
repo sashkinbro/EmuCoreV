@@ -144,8 +144,13 @@ bool H264DecoderState::send(const uint8_t *data, uint32_t size) {
 
     int error = 0;
 
-    std::vector<uint8_t> au_frame(size + AV_INPUT_BUFFER_PADDING_SIZE);
-    memcpy(au_frame.data(), data, size);
+    history.add(kind == VideoCodecKind::MPEG4, data, size, pts, dts);
+
+    std::vector<uint8_t> au_frame = std::move(headers_first);
+    headers_first.clear();
+    au_frame.insert(au_frame.end(), data, data + size);
+    size = static_cast<uint32_t>(au_frame.size());
+    au_frame.resize(size + AV_INPUT_BUFFER_PADDING_SIZE);
 
     AVPacket *packet = av_packet_alloc();
     if (!packet) {
@@ -180,6 +185,32 @@ bool H264DecoderState::send(const uint8_t *data, uint32_t size) {
     }
 
     return true;
+}
+
+void H264DecoderState::flush() {
+    history.forget_pictures();
+    DecoderState::flush();
+}
+
+void H264DecoderState::replay(const StreamHistory &from) {
+    history = {};
+    history.headers = from.headers;
+    headers_first.clear();
+    for (const auto &header : from.headers)
+        headers_first.insert(headers_first.end(), header.begin(), header.end());
+
+    AVFrame *frame = av_frame_alloc();
+    for (const auto &unit : from.units) {
+        pts = unit.pts;
+        dts = unit.dts;
+        // one picture is taken for one given, as a game does
+        if (send(unit.data.data(), static_cast<uint32_t>(unit.data.size())) && avcodec_receive_frame(context, frame) >= 0) {
+            width_out = frame->width;
+            height_out = frame->height;
+            pts_out = frame->pts;
+        }
+    }
+    av_frame_free(&frame);
 }
 
 bool H264DecoderState::drain() {

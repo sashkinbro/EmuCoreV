@@ -58,6 +58,8 @@ enum class SectionId : uint32_t {
     ThreadTls = 19,
     // Optional (absent in states recorded before it existed): dialogs, keyboard, microphone, network, trophies (services_state_io.h).
     Services = 20,
+    // Optional (absent in states recorded before it existed): the movies that play (SceAvPlayer/player_snapshot.h).
+    Movies = 21,
 };
 
 enum SectionFlags : uint32_t {

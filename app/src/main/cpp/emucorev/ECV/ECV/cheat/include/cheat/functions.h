@@ -45,6 +45,14 @@ bool reload(CheatState &state, const fs::path &cheats_dir, const std::string &ti
 void add_module(CheatState &state, const CheatModule &module);
 bool has_modules(const CheatState &state);
 
+// Before the memory of the game is saved: the ARM writes are taken back, so that a save never holds the patch of a cheat that may be
+// off when it is loaded. The cheats that are on write again at the next vblank.
+void take_back_patches(CheatState &state, MemState &mem, const JitInvalidate &invalidate_jit);
+
+// The memory of the game has been replaced by that of a save: nothing of the old one is to be put back any more, and the modules may
+// lie somewhere else. Returns the name of the module with index 0, which has to be added first again.
+std::string start_over(CheatState &state);
+
 void set_buttons(CheatState &state, uint32_t buttons);
 
 void apply(CheatState &state, MemState &mem, const JitInvalidate &invalidate_jit);

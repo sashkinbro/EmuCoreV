@@ -52,6 +52,7 @@ struct MemState {
     bool use_page_table = false;
     std::array<uint8_t*, 16> page_table{};
 };
+bool is_constant(const MemState&, uint32_t) { return false; } // the game may write everywhere here
 bool is_valid_addr_range(const MemState&, uint32_t a, uint32_t b) {
     return a < b && b <= 65536;
 }

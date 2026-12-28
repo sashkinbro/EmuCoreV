@@ -866,7 +866,8 @@ bool capture_state(EmuEnvState &emuenv, std::vector<uint8_t> &blob, std::string 
             record.recovery_point_sei_mode = decoder->recovery_point_sei_mode;
             record.interlaced_stream_mode = decoder->interlaced_stream_mode;
             record.codec = decoder->kind == VideoCodecKind::MPEG4 ? 1 : 0;
-            snapshot.decoders.push_back(record);
+            record.history = decoder->history;
+            snapshot.decoders.push_back(std::move(record));
         }
     }
     snapshot.mjpeg_initialized = mjpegstate::is_initialized(emuenv);
@@ -878,7 +879,7 @@ bool prepare_state(const std::vector<uint8_t> &blob, std::shared_ptr<PreparedSta
     auto candidate = std::make_shared<PreparedState>();
     if (!video_snapshot::parse(blob, candidate->snapshot, error))
         return false;
-    // Fresh FFmpeg contexts: reference frames cannot be serialised, the game resyncs at the next IDR.
+    // Fresh FFmpeg contexts; apply_state gives them what those of the state had been given.
     for (const auto &record : candidate->snapshot.decoders) {
         auto decoder = std::make_shared<H264DecoderState>(record.width, record.height,
             record.codec == 1 ? VideoCodecKind::MPEG4 : VideoCodecKind::H264);
@@ -919,8 +920,14 @@ void apply_state(EmuEnvState &emuenv, std::shared_ptr<PreparedState> prepared) {
     const std::lock_guard<std::mutex> lock(state->mutex);
     state->decoders = std::move(prepared->decoders);
     state->sizes.clear();
-    for (const auto &record : prepared->snapshot.decoders)
+    for (const auto &record : prepared->snapshot.decoders) {
         state->sizes[record.handle] = { record.width, record.height };
+        const auto &decoder = state->decoders.at(record.handle);
+        const bool stopped = decoder->is_stopped;
+        decoder->replay(record.history);
+        decoder->is_stopped = stopped;
+        LOG_INFO("Video decoder {}: {} pictures given again after the load", record.handle, record.history.units.size());
+    }
 }
 
 } // namespace videocodec

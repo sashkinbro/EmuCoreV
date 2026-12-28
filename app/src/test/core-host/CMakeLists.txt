@@ -21,6 +21,8 @@ target_link_libraries(gtest_host PUBLIC Threads::Threads)
 add_executable(core_host_tests
     object_store_tests.cpp
     video_snapshot_tests.cpp
+    player_snapshot_tests.cpp
+    stream_history_tests.cpp
     avc_picture_tests.cpp
     guest_atomics_tests.cpp
     evf_setter_history_tests.cpp
@@ -138,6 +140,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/modules/SceKernelModulemgr"
     "${CORE_ROOT}/modules/ScePower"
     "${CORE_ROOT}/modules/SceVideodec"
+    "${CORE_ROOT}/modules/SceAvPlayer"
     "${CORE_ROOT}/codec/include"
     "${CORE_ROOT}/modules/SceLibKernel")
 target_compile_definitions(core_host_tests PRIVATE ECV_CORE_ROOT="${CORE_ROOT}")
@@ -273,7 +276,7 @@ target_link_options(render_sync_host_tests PRIVATE -static -Wl,/force:unresolved
 # Buildout host tests: P7 colour format model, P8 visibility, P12 transfers, P15 rasteriser odds (header-only models).
 # Build and run with run-core-host-tests.ps1 -Target buildout_host_tests.
 add_executable(buildout_host_tests EXCLUDE_FROM_ALL
-    colour_format_tests.cpp visibility_model_tests.cpp raster_model_tests.cpp transfer_model_tests.cpp mip_downscales_tests.cpp buffer_store_model_tests.cpp pipeline_fast_key_tests.cpp mem_protect_tests.cpp guest_forward_tests.cpp gxm_memory_callback_tests.cpp np_requests_tests.cpp np_store_tests.cpp
+    colour_format_tests.cpp visibility_model_tests.cpp raster_model_tests.cpp transfer_model_tests.cpp mip_downscales_tests.cpp buffer_store_model_tests.cpp pipeline_fast_key_tests.cpp mem_protect_tests.cpp guest_layout_tests.cpp guest_forward_tests.cpp gxm_memory_callback_tests.cpp np_requests_tests.cpp np_store_tests.cpp
     ngs_saved_converter_tests.cpp "${CORE_ROOT}/ngs/src/rate_converter.cpp"
     "${CORE_ROOT}/vkutil/src/vkutil.cpp" "${CORE_ROOT}/mem/src/mem.cpp" "${CORE_ROOT}/mem/src/allocator.cpp")
 target_include_directories(buildout_host_tests PRIVATE ${SS_INCLUDES})

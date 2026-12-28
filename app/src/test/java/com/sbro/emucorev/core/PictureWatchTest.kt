@@ -31,6 +31,17 @@ class PictureWatchTest {
         assertEquals(2, PictureWatch(0, false).blackFor(300).count { it != Action.NOTHING })
     }
 
+    /** Soul Sacrifice: a quick save of its dark "Now Loading" was loaded, 45 s later the game was started from the beginning. */
+    @Test fun aLoadedQuickSaveIsNeverThrownAwayByARestart() {
+        val watch = PictureWatch(0, true)
+        watch.blackFor(30)
+        watch.stateLoaded()
+        assertFalse(Action.RESTART in watch.blackFor(600))
+        val emulator = java.io.File("src/main/java/com/sbro/emucorev/core/vita/Emulator.kt").readText()
+        assertTrue(emulator.substringAfter("fun onStateFrameReady").substringBefore("fun clearLoadMarkerIfSettled").contains("pictureWatch?.stateLoaded()"))
+        assertTrue(emulator.contains("mayRestart = !pictureSeen && !pictureStateLoaded"))
+    }
+
     @Test fun aGameKnownToStartBlackGetsMoreTime() {
         assertEquals(25_000, PictureWatch.budget(2_000))
         assertEquals(130_000, PictureWatch.budget(40_000))

@@ -50,6 +50,21 @@ class LaunchAndTouchRegressionContractTest {
             .contains("runBlocking { TrophyCloudRepository"))
     }
 
+    // A game started before the app start had created the core (a shortcut, the welcome pages not finished) closed without a word.
+    @Test fun gameWaitsForTheCoreBeforeItsSessionStarts() {
+        val emulator = kotlin("core/vita/Emulator.kt")
+        val prepare = emulator.substringAfter("private fun prepareLaunch()").substringBefore("private fun abortLaunch")
+        val firmware = prepare.indexOf("Outcome.MissingFirmware ")
+        val wait = prepare.indexOf("NativeLibraryLoader.ensureLoaded(this)")
+        val check = prepare.indexOf("!com.sbro.emucorev.core.NativeLibraryLoader.isNativeSessionInitialized()")
+        assertTrue(firmware in 0 until wait)
+        assertTrue(wait < check)
+        assertTrue(prepare.substring(check).substringBefore("}").contains("return abortLaunch(R.string.game_launch_failed)"))
+        assertTrue(check < prepare.lastIndexOf("return true"))
+        val main = emulator.substringAfter("runBlocking { TrophySyncSessionGate.shared.gameStarting() }").substringBefore("} finally {")
+        assertTrue(main.indexOf("if (!prepareLaunch()) return") in 0 until main.indexOf("super.main()"))
+    }
+
     @Test fun missingNativeAppStillRefreshesTheListOnDemand() {
         val setup = native("ECV/app/src/app.cpp").substringAfter("bool setup_game_launch").substringBefore("void prepare_game_launch_overlay")
         assertTrue(setup.indexOf("if (!set_app_info") < setup.indexOf("scan_apps"))

@@ -17,8 +17,10 @@
 
 #pragma once
 
+#include <codec/stream_history.h>
 #include <cstdint>
 #include <mutex>
+#include <deque>
 #include <queue>
 #include <string>
 
@@ -127,6 +129,10 @@ struct H264DecoderState : public DecoderState {
 
     // Last requested output pixel type (SceAvcdecPixelFormat), kept for save states.
     uint32_t pixel_type = 0x20;
+    // For save states: what a new decoder has to be given to know the same pictures.
+    StreamHistory history;
+    std::vector<uint8_t> headers_first; // a new decoder: put before the first data it gets
+
     // Mode settings stored by sceAvcdecSet*Mode (not interpreted by the host decoder).
     uint32_t decode_mode = 0;
     uint32_t recovery_point_sei_mode = 0;
@@ -136,7 +142,10 @@ struct H264DecoderState : public DecoderState {
 
     uint32_t get(DecoderQuery query) override;
 
+    void flush() override;
     bool send(const uint8_t *data, uint32_t size) override;
+    // Makes a new decoder know what the one with this history knew.
+    void replay(const StreamHistory &from);
     bool receive(uint8_t *data, DecoderSize *size = nullptr) override;
     // No more data comes: the pictures still inside can be received; flush() makes it ready for a new stream.
     bool drain();
@@ -325,8 +334,10 @@ struct AacDecoderState : public DecoderState {
 };
 
 struct PlayerState {
+    static constexpr int64_t no_position = INT64_MIN; // as AV_NOPTS_VALUE
+
     std::string video_playing;
-    std::queue<std::string> videos_queue;
+    std::deque<std::string> videos_queue;
 
     AVFormatContext *format{};
     AVCodecContext *video_context{};
@@ -345,6 +356,13 @@ struct PlayerState {
     uint32_t last_sample_rate = 0;
     uint32_t last_sample_count = 0;
 
+    // of the last picture and sound given out, in the units of their streams
+    int64_t video_position = no_position;
+    int64_t audio_position = no_position;
+    // after resume(): what lies before is decoded but not given out
+    int64_t skip_video_to = no_position;
+    int64_t skip_audio_to = no_position;
+
     // at the end of the last video begin it again
     bool loop = false;
 
@@ -354,6 +372,8 @@ struct PlayerState {
     void pop_video();
     void free_video();
     bool switch_video(const std::string &path);
+    // Opens a video that was playing when a state was saved: the next picture and sound are those after the given ones.
+    bool resume(const std::string &path, int64_t video, int64_t audio);
     // The next video of the queue, or the same one when it loops; false when it is over.
     bool next_video();
 

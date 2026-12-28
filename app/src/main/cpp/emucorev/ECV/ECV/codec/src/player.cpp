@@ -43,7 +43,7 @@ DecoderSize PlayerState::get_size() {
 
 void PlayerState::pop_video() {
     switch_video(videos_queue.front());
-    videos_queue.pop();
+    videos_queue.pop_front();
 }
 
 void PlayerState::free_video() {
@@ -74,7 +74,7 @@ void PlayerState::free_video() {
 bool PlayerState::next_video() {
     if (!videos_queue.empty()) {
         const std::string path = std::move(videos_queue.front());
-        videos_queue.pop();
+        videos_queue.pop_front();
         return switch_video(path);
     }
     if (loop && !video_playing.empty())
@@ -87,6 +87,7 @@ bool PlayerState::switch_video(const std::string &path) {
     free_video();
     video_stream_id = -1;
     audio_stream_id = -1;
+    video_position = audio_position = skip_video_to = skip_audio_to = no_position;
 
     if (avformat_open_input(&format, path.c_str(), nullptr, nullptr) != 0 || avformat_find_stream_info(format, nullptr) < 0) {
         LOG_ERROR("Cannot open video: {}", path);
@@ -114,6 +115,34 @@ bool PlayerState::switch_video(const std::string &path) {
         avcodec_open2(audio_context, audio_codec, nullptr);
     }
     return true;
+}
+
+bool PlayerState::resume(const std::string &path, int64_t video, int64_t audio) {
+    if (!switch_video(path))
+        return false;
+    const int32_t stream = video_stream_id >= 0 && video != no_position ? video_stream_id : audio_stream_id;
+    const int64_t position = stream == video_stream_id ? video : audio;
+    if (stream < 0 || position == no_position)
+        return true; // nothing of it was shown yet
+
+    // A second earlier: the index knows the order of decoding, the position is one of showing. Without an index it is read from the
+    // beginning, which only takes longer.
+    const int64_t second = av_rescale_q(1, AVRational{ 1, 1 }, format->streams[stream]->time_base);
+    if (av_seek_frame(format, stream, position - second, AVSEEK_FLAG_BACKWARD) < 0)
+        LOG_WARN("No index in the video {}, it is read from its beginning", path);
+    video_position = skip_video_to = video;
+    audio_position = skip_audio_to = audio;
+    return true;
+}
+
+// True for what was given out before the state was saved.
+static bool already_given(int64_t position, int64_t &skip_to) {
+    if (skip_to == PlayerState::no_position)
+        return false;
+    if (position != PlayerState::no_position && position <= skip_to)
+        return true;
+    skip_to = PlayerState::no_position;
+    return false;
 }
 
 bool PlayerState::next_packet(int32_t stream_id) {
@@ -180,6 +209,10 @@ std::vector<int16_t> PlayerState::receive_audio() {
             continue;
         }
 
+        if (already_given(frame->best_effort_timestamp, skip_audio_to))
+            continue;
+        audio_position = frame->best_effort_timestamp;
+
         LOG_WARN_IF(frame->format != AV_SAMPLE_FMT_FLTP, "Unknown audio format {}.", frame->format);
 
         last_channels = frame->ch_layout.nb_channels;
@@ -231,6 +264,9 @@ std::vector<uint8_t> PlayerState::receive_video() {
             continue;
         }
 
+        if (already_given(frame->best_effort_timestamp, skip_video_to))
+            continue;
+        video_position = frame->best_effort_timestamp;
         last_timestamp = frame->best_effort_timestamp;
 
         data.resize(H264DecoderState::buffer_size(
@@ -250,7 +286,7 @@ void PlayerState::queue(const std::string &path) {
         if (video_playing.empty())
             switch_video(path);
         else
-            videos_queue.push(path);
+            videos_queue.push_back(path);
     } else {
         LOG_INFO("Cannot find video: {}", path);
     }

@@ -166,7 +166,23 @@ private:
     }
 
     bool write(uint32_t address, CodeWidth width, uint32_t value) {
-        return !m_address_overflow && write_value(m_mem, address, width, value);
+        if (m_address_overflow)
+            return false;
+        // The code of a game (and the constants beside it) is translated once: a change of it counts only when the translation is
+        // made again. The codes run sixty times a second, so that is done for a real change alone.
+        const uint32_t size = width_size(width);
+        if (!is_constant(m_mem, address) && !is_constant(m_mem, address + size - 1))
+            return write_value(m_mem, address, width, value);
+        uint32_t current = 0;
+        if (!read_value(m_mem, address, width, current))
+            return false;
+        if (current == (value & width_mask(width)))
+            return true;
+        if (!write_value(m_mem, address, width, value))
+            return false;
+        if (m_invalidate_jit)
+            m_invalidate_jit(address, size);
+        return true;
     }
     // An access that failed because the target is not mapped or readable yet is not a defect of the code.
     static Step unless_unavailable(bool ok) {
@@ -413,8 +429,8 @@ private:
 
         if (!write(address, width, value))
             return unless_unavailable(false);
-        if (m_invalidate_jit)
-            m_invalidate_jit(address, size);
+        if (m_invalidate_jit && !is_constant(m_mem, address) && !is_constant(m_mem, address + size - 1))
+            m_invalidate_jit(address, size); // code in memory the game may write
 
         return Step::done;
     }
@@ -612,6 +628,21 @@ bool has_modules(const CheatState &state) {
     const std::lock_guard<std::mutex> lock(state.mutex);
 
     return !state.modules.empty();
+}
+
+void take_back_patches(CheatState &state, MemState &mem, const JitInvalidate &invalidate_jit) {
+    const std::lock_guard<std::mutex> lock(state.mutex);
+    for (auto &cheat : state.file.cheats)
+        restore_cheat(cheat, mem, invalidate_jit);
+}
+
+std::string start_over(CheatState &state) {
+    const std::lock_guard<std::mutex> lock(state.mutex);
+    for (auto &cheat : state.file.cheats)
+        cheat.saved_memory.clear();
+    std::string first = state.modules.empty() ? std::string{} : state.modules.front().name;
+    state.modules.clear();
+    return first;
 }
 
 void set_buttons(CheatState &state, uint32_t buttons) {

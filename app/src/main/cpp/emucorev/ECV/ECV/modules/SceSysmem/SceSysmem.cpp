@@ -159,7 +159,7 @@ EXPORT(int, sceKernelAllocMemBlockForVM, const char *pName, SceSize size) {
         return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
     }
 
-    const Ptr<void> address(alloc(mem, size, pName));
+    const Ptr<void> address(alloc_program(mem, size, pName));
     if (!address) {
         return RET_ERROR(SCE_KERNEL_ERROR_NO_MEMORY);
     }

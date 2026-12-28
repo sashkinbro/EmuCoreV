@@ -21,6 +21,8 @@
 #include <mem/ptr.h>
 #include <mem/state.h>
 
+#include <fmt/format.h>
+
 #include <gtest/gtest.h>
 
 #include <cstring>
@@ -573,6 +575,68 @@ TEST_F(CheatTest, button_pad_code_needs_every_button_of_the_mask) {
     cheat::set_buttons(state, 0x300);
     cheat::apply(state, mem, {});
     EXPECT_EQ(read32(0), 7u);
+}
+
+// Packs change the code of a game with ordinary writes too. The translation of it has to go, once for every real change.
+TEST_F(CheatTest, ordinary_writes_into_the_code_of_the_game_are_translated_again) {
+    add_constant_range(mem, at(0x100), 0x100);
+    const auto line = [&](const char *control, uint32_t offset, const char *value) { return fmt::format("${} {:08X} {}\n", control, at(offset), value); };
+    write_file(title_id, "_V1 code\n" + line("0200", 0x100, "E3A00063") + line("0100", 0x1FE, "00002063") + line("0200", 0x40, "00000007")
+            + line("4200", 0x120, "BF00BF00") + "$0002 00000004 00000000\n" + line("5200", 0x130, fmt::format("{:08X}", at(0x40)).c_str()));
+    ASSERT_TRUE(cheat::load(state, directory, title_id));
+    std::vector<std::pair<uint32_t, size_t>> again;
+    const auto invalidate = [&](uint32_t address, size_t size) { again.emplace_back(address - scratch, size); };
+    cheat::set_enabled(state, true, mem, invalidate);
+    cheat::apply(state, mem, invalidate);
+    EXPECT_EQ(read32(0x100), 0xE3A00063u);
+    EXPECT_EQ(read16(0x1FE), 0x2063u);
+    EXPECT_EQ(read32(0x40), 7u);
+    EXPECT_EQ(again, (std::vector<std::pair<uint32_t, size_t>>{ { 0x100, 4 }, { 0x1FE, 2 }, { 0x120, 4 }, { 0x124, 4 }, { 0x130, 4 } }));
+    // nothing changes any more: nothing is translated again
+    cheat::apply(state, mem, invalidate);
+    EXPECT_EQ(again.size(), 5u);
+    // the game took its own instruction back
+    *Ptr<uint32_t>(at(0x100)).get(mem) = 0;
+    cheat::apply(state, mem, invalidate);
+    EXPECT_EQ(again.size(), 6u);
+}
+
+// A quick save made with a cheat on must not hold its patch: loaded with the cheat off, it would stay for good.
+TEST_F(CheatTest, a_save_never_holds_the_patch_of_a_cheat) {
+    *Ptr<uint32_t>(at(0x40)).get(mem) = 0x11111111;
+    write_file(title_id, fmt::format("_V1 patch\n$A200 {:08X} 22222222\n", at(0x40)));
+    ASSERT_TRUE(cheat::load(state, directory, title_id));
+    cheat::set_enabled(state, true, mem, {});
+    cheat::apply(state, mem, {});
+    ASSERT_EQ(read32(0x40), 0x22222222u);
+    cheat::take_back_patches(state, mem, {});
+    EXPECT_EQ(read32(0x40), 0x11111111u); // this is what is saved
+    cheat::apply(state, mem, {});
+    EXPECT_EQ(read32(0x40), 0x22222222u); // and the game plays on with the cheat
+}
+
+// After a load the memory is another one: the old original is not put back into it, and the modules are asked for again.
+TEST_F(CheatTest, a_loaded_save_starts_the_cheats_over) {
+    *Ptr<uint32_t>(at(0x40)).get(mem) = 0x11111111;
+    write_file(title_id, "_V1 patch\n$B200 00000000 00000000\n$A200 00000040 22222222\n");
+    ASSERT_TRUE(cheat::load(state, directory, title_id));
+    const auto module = [&](const char *name, uint32_t address) { CheatModule m; m.name = name; m.segments[0] = { address, 0x100 }; return m; };
+    cheat::add_module(state, module("game", at(0)));
+    cheat::add_module(state, module("library", at(0x300)));
+    cheat::set_enabled(state, true, mem, {});
+    cheat::apply(state, mem, {});
+    ASSERT_EQ(read32(0x40), 0x22222222u);
+    *Ptr<uint32_t>(at(0x40)).get(mem) = 0x33333333; // the memory of the save, the game lies 0x200 further in it
+    *Ptr<uint32_t>(at(0x240)).get(mem) = 0x11111111;
+    EXPECT_EQ(cheat::start_over(state), "game");
+    cheat::apply(state, mem, {}); // no module yet: nothing is written anywhere
+    EXPECT_EQ(read32(0x40), 0x33333333u);
+    cheat::add_module(state, module("game", at(0x200)));
+    cheat::apply(state, mem, {});
+    EXPECT_EQ(read32(0x240), 0x22222222u);
+    cheat::set_all_cheats_enabled(state, false, mem, {});
+    EXPECT_EQ(read32(0x240), 0x11111111u);
+    EXPECT_EQ(read32(0x40), 0x33333333u);
 }
 
 TEST_F(CheatTest, arm_write_is_undone_when_the_cheat_is_turned_off) {

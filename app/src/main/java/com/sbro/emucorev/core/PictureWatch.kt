@@ -8,7 +8,7 @@ package com.sbro.emucorev.core
  * a damaged pipeline cache. This counts how long the game hands over pictures that are all black and says what to do about it.
  * Once a picture was seen there is nothing left to watch, so a game that works pays nothing after its first seconds.
  */
-internal class PictureWatch(private val learnedMs: Long, private val mayRestart: Boolean) {
+internal class PictureWatch(private val learnedMs: Long, private var mayRestart: Boolean) {
     enum class Action { NOTHING, SEEN, NEW_SURFACE, RESTART }
 
     private var pictures = UNKNOWN
@@ -26,6 +26,11 @@ internal class PictureWatch(private val learnedMs: Long, private val mayRestart:
         val before = pictures
         pictures = now
         return before >= 0 && now - before >= MIN_PICTURES
+    }
+
+    /** A quick save was loaded: it may stand at a dark loading screen for long, and starting the game again would throw it away. */
+    fun stateLoaded() {
+        mayRestart = false
     }
 
     /** One look at the screen, [elapsedMs] after the last one, of a game that drew. [black] is null when the screen could not be read. */

@@ -33,6 +33,7 @@
 #include <io/vfs.h>
 #include <cpu/translate_ahead.h>
 #include <kernel/state.h>
+#include <mem/guest_layout.h>
 #include <lang/state.h>
 #include <packages/staged_install.h>
 #include <packages/pkg.h>
@@ -925,20 +926,20 @@ static void load_cheats(EmuEnvState &emuenv, const SceKernelModuleInfo &module_i
 
     // A `$B2` code with module index 0 refers to the main executable, the next ones to the modules in the order they were
     // loaded; those that come later follow from load_module.
-    register_cheat_module(emuenv, module_info);
-    std::map<SceUID, SceKernelModulePtr> others;
-    {
-        const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
-        for (const auto &[uid, module] : emuenv.kernel.loaded_modules)
-            if (module && module->info.modid != module_info.modid)
-                others.emplace(uid, module);
-    }
-    for (const auto &[_, module] : others)
-        register_cheat_module(emuenv, module->info);
+    register_cheat_modules(emuenv, module_info);
 
     if (cheat::load(emuenv.cheat, emuenv.cheat_path, emuenv.io.title_id)) {
         LOG_INFO("{} cheats are turned on for {}", cheat::enabled_cheat_count(emuenv.cheat), emuenv.io.title_id);
     }
+}
+
+static SceInt32 first_thread_stack_size(EmuEnvState &emuenv) {
+    SceInt32 size = SCE_KERNEL_STACK_SIZE_USER_MAIN;
+    if (const auto *const process_param = emuenv.kernel.process_param.get(emuenv.mem)) {
+        if (const auto wanted = Ptr<SceInt32>(process_param->main_thread_stacksize))
+            size = *wanted.get(emuenv.mem);
+    }
+    return align(size, KiB(4));
 }
 
 static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const AppLaunchRequest &launch_request) {
@@ -1050,6 +1051,16 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
         load_cheats(emuenv, module->info);
     } else
         return FileNotFound;
+    // The console makes the first thread before it loads the libraries. Ours is made in run_app: its place is kept for it until then.
+    {
+        KernelState &kernel = emuenv.kernel;
+        Block guard, stack;
+        ThreadState::take_stack(emuenv.mem, first_thread_stack_size(emuenv), "Place of the first thread", guard, stack);
+        kernel.first_thread_room.clear();
+        kernel.first_thread_room.push_back(std::move(guard));
+        kernel.first_thread_room.push_back(std::move(stack));
+        kernel.first_thread_room.emplace_back(alloc_program(emuenv.mem, ThreadState::KERNEL_TLS_SIZE + kernel.tls_msize, "Place of the first thread"), [&mem = emuenv.mem](Address address) { if (address) free(mem, address); });
+    }
     // Set self name from self path, can contain folder, get file name only
     emuenv.self_name = fs_utils::path_to_utf8(fs::path(emuenv.self_path).filename());
 
@@ -1097,6 +1108,17 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
     for (const auto &module_path : lib_load_list) {
         auto res = load_module(emuenv, module_path);
         LOG_ERROR_IF(res < 0, "Failed to load preloaded module: {}. Ignoring this error.", module_path);
+    }
+
+    if ((process_preload_disabled & 0x00400000) == 0 && !is_lle_module("apputil", emuenv))
+        take_room_of_module(emuenv, SCE_SYSMODULE_APPUTIL);
+    // What the system takes in every program before the libraries start (measured, programs twin48 and twin49)
+    {
+        const Address scratch = alloc_program(emuenv.mem, guest_layout::start_scratch, "system");
+        alloc_program(emuenv.mem, guest_layout::start_block, "system");
+        if (scratch)
+            free(emuenv.mem, scratch);
+        alloc_program(emuenv.mem, guest_layout::start_last_block, "system", 0, true);
     }
 
     // Load taiHEN plugins configured for this title
@@ -1233,17 +1255,12 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
     auto process_param = emuenv.kernel.process_param.get(emuenv.mem);
 
     SceInt32 priority = SCE_KERNEL_DEFAULT_PRIORITY_USER;
-    SceInt32 stack_size = SCE_KERNEL_STACK_SIZE_USER_MAIN;
+    const SceInt32 stack_size = first_thread_stack_size(emuenv);
     SceInt32 affinity = SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT;
     if (process_param) {
         auto priority_ptr = Ptr<int32_t>(process_param->main_thread_priority);
         if (priority_ptr) {
             priority = *priority_ptr.get(emuenv.mem);
-        }
-
-        auto stack_size_ptr = Ptr<int32_t>(process_param->main_thread_stacksize);
-        if (stack_size_ptr) {
-            stack_size = *stack_size_ptr.get(emuenv.mem);
         }
 
         auto affinity_ptr = Ptr<SceInt32>(process_param->main_thread_cpu_affinity_mask);
@@ -1253,6 +1270,7 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
     }
     if (affinity == SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT)
         affinity = static_cast<SceInt32>(emuenv.kernel.process_cpu_affinity_mask()); // the first thread is told all its cores by name (measured, program twin31)
+    emuenv.kernel.first_thread_room.clear(); // the thread takes it now
     const ThreadStatePtr main_thread = emuenv.kernel.create_thread(emuenv.mem, emuenv.io.title_id.c_str(), entry_point, priority, affinity, stack_size, nullptr);
     if (!main_thread) {
         LOG_ERROR("Failed to init main thread.");

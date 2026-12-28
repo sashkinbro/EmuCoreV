@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <mem/guest_layout.h>
 #include <util/fs.h>
 #include <util/types.h>
 
@@ -27,7 +28,7 @@ struct MemState;
 struct KernelModule;
 struct SceKernelModuleInfo;
 
-SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std::string &self_path, const fs::path &dump_path);
+SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std::string &self_path, const fs::path &dump_path, guest_layout::ModulePlace place = guest_layout::ModulePlace::Program);
 // The segments of a module that nobody writes (the JIT may take their words as known)
 void add_constant_segments(MemState &mem, const SceKernelModuleInfo &info);
 int unload_self(KernelState &kernel, MemState &mem, KernelModule &module);

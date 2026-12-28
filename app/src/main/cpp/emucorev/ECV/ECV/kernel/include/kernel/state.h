@@ -222,6 +222,10 @@ struct KernelState {
     SceKernelModuleInfoPtrs loaded_modules;
     LoadedSysmodules loaded_sysmodules;
     std::map<SceSysmoduleModuleId, uint32_t> sysmodule_extra_loads; // loads beyond the first one
+    // The place of the first thread: the console makes it before the libraries are loaded, here it is made after them.
+    std::vector<Block> first_thread_room;
+    // What the modules that are only C++ here take of the program's memory on the console.
+    std::map<SceSysmoduleModuleId, std::vector<Address>> sysmodule_rooms;
     LoadedInternalSysmodules loaded_internal_sysmodules;
 
     // the variables in this block must be accessed by first locking export_nids_mutex
@@ -287,7 +291,7 @@ struct KernelState {
     void deinit(MemState &mem);
     void load_process_param(MemState &mem, Ptr<uint32_t> ptr);
     ThreadStatePtr create_thread(MemState &mem, const char *name, Ptr<const void> entry_point = Ptr<const void>(0));
-    ThreadStatePtr create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option);
+    ThreadStatePtr create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option, bool apart = false);
     // Save-state support: recreate a thread from a snapshot without allocating its stack/TLS again.
     // With defer_start the thread is parked dormant until apply_private_snapshot() is called.
     ThreadStatePtr create_thread_from_snapshot(MemState &mem, const struct ThreadState::Snapshot &snapshot, bool defer_start = false);

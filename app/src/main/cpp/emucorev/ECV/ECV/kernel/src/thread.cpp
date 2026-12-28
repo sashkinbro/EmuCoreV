@@ -28,6 +28,7 @@
 #include <kernel/guest_scheduler.h>
 #include <kernel/state.h>
 #include <mem/functions.h>
+#include <mem/guest_layout.h>
 #include <mem/ptr.h>
 #include <util/align.h>
 
@@ -46,9 +47,30 @@
 #include <sstream>
 #include <utility>
 
-int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option = nullptr) {
-    constexpr size_t KERNEL_TLS_SIZE = 0x800;
+static constexpr char stack_guard_mark[] = "EmuCoreV: page below a stack";
 
+bool ThreadState::take_stack(MemState &mem, const int stack_size, const char *name, Block &guard, Block &stack) {
+    const Address room = alloc_program(mem, stack_size + guest_layout::stack_guard_size, name);
+    if (!room)
+        return false;
+    const auto release = [&mem](Address address) { free(mem, address); };
+    stack = Block(split_first_page(mem, room), release);
+    guard = Block(room, release);
+    memcpy(guard.get_ptr<char>().get(mem), stack_guard_mark, sizeof(stack_guard_mark));
+    return true;
+}
+
+Block ThreadState::find_stack_guard(MemState &mem, const Address stack) {
+    if (stack < guest_layout::program_start + guest_layout::stack_guard_size)
+        return nullptr;
+    const Address address = stack - guest_layout::stack_guard_size;
+    const AllocMemPage &page = mem.alloc_table[address / guest_layout::page];
+    if (!page.allocated || page.size != 1 || memcmp(Ptr<char>(address).get(mem), stack_guard_mark, sizeof(stack_guard_mark)) != 0)
+        return nullptr;
+    return Block(address, [&mem](Address addr) { free(mem, addr); });
+}
+
+int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option, const bool apart) {
     // the stack size should be page-aligned
     stack_size = align(stack_size, KiB(4));
 
@@ -88,14 +110,24 @@ int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_pr
     }
 
     std::string alloc_name = fmt::format("Stack for thread {} (#{})", name, id);
-    stack = alloc_block(mem, stack_size, alloc_name.c_str());
+    if (apart)
+        stack = alloc_block(mem, stack_size, alloc_name.c_str());
+    else
+        take_stack(mem, stack_size, alloc_name.c_str(), stack_guard, stack);
+    if (!stack)
+        return SCE_KERNEL_ERROR_NO_MEMORY;
     memset(stack.get_ptr<void>().get(mem), 0xcc, stack_size);
 
     LOG_INFO("[THREAD] created \"{}\" (#{}) entry=0x{:X} prio={} affinity=0x{:X} stack=0x{:X}..0x{:X}", name, id, entry_point.address(), priority, affinity_mask, stack.get(), stack.get() + stack_size);
 
     alloc_name = fmt::format("TLS for thread {} (#{})", name, id);
     const size_t tls_size = KERNEL_TLS_SIZE + kernel.tls_msize;
-    tls = alloc_block(mem, tls_size, alloc_name.c_str());
+    if (apart)
+        tls = alloc_block(mem, tls_size, alloc_name.c_str());
+    else
+        tls = Block(alloc_program(mem, static_cast<uint32_t>(tls_size), alloc_name.c_str()), [&mem = mem](Address address) { if (address) free(mem, address); });
+    if (!tls)
+        return SCE_KERNEL_ERROR_NO_MEMORY;
     const Ptr<uint8_t> base_tls_ptr = tls.get_ptr<uint8_t>();
     memset(base_tls_ptr.get(mem), 0, tls_size);
 

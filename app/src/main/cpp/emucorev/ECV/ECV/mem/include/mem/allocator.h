@@ -34,6 +34,9 @@ public:
     void set_maximum(const std::size_t total_bits);
 
     int allocate_from(const std::uint32_t start_offset, std::uint32_t &size, const bool best_fit = false);
+    // The lowest free place from start_offset on that begins at a multiple of `unit` and ends before `end_offset`, -1 when there is none.
+    // at_end: the last such place inside the lowest hole with room for it.
+    int allocate_aligned(std::uint32_t start_offset, std::uint32_t end_offset, std::uint32_t size, std::uint32_t unit, bool at_end = false);
     int allocate_at(const std::uint32_t start_offset, std::uint32_t size);
     void free(const std::uint32_t offset, const std::uint32_t size);
     void reset();

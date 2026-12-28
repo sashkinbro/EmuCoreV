@@ -17,6 +17,9 @@
 
 #include <mem/allocator.h>
 
+#include <algorithm>
+#include <bit>
+
 BitmapAllocator::BitmapAllocator(const std::size_t total_bits)
     : words((total_bits >> 5) + ((total_bits % 32 != 0) ? 1 : 0), 0xFFFFFFFF)
     , max_offset(total_bits) {
@@ -174,6 +177,34 @@ int BitmapAllocator::allocate_from(const std::uint32_t start_offset, std::uint32
         }
     }
 
+    return -1;
+}
+
+int BitmapAllocator::allocate_aligned(const std::uint32_t start_offset, std::uint32_t end_offset, const std::uint32_t size, const std::uint32_t unit, const bool at_end) {
+    end_offset = static_cast<std::uint32_t>(std::min<std::size_t>(end_offset, std::min(max_offset, words.size() * 32)));
+    if (size == 0 || unit == 0)
+        return -1;
+    // the first offset from `at` on whose state is `is_free`
+    const auto next = [&](std::uint64_t at, const bool is_free) {
+        while (at < end_offset) {
+            const std::uint32_t bits = (is_free ? words[at >> 5] : ~words[at >> 5]) << (at & 31);
+            if (bits != 0)
+                return std::min<std::uint64_t>(at + std::countl_zero(bits), end_offset);
+            at = (at | 31) + 1;
+        }
+        return std::uint64_t{ end_offset };
+    };
+    for (std::uint64_t hole = next(start_offset, true); hole < end_offset;) {
+        const std::uint64_t hole_end = next(hole, false);
+        std::uint64_t place = (hole + unit - 1) / unit * unit;
+        if (place + size <= hole_end) {
+            if (at_end)
+                place = (hole_end - size) / unit * unit;
+            force_fill(static_cast<std::uint32_t>(place), size, false);
+            return static_cast<int>(place);
+        }
+        hole = next(hole_end, true);
+    }
     return -1;
 }
 

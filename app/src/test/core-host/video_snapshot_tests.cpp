@@ -20,6 +20,9 @@ Snapshot sample() {
     s.decoders[0].recovery_point_sei_mode = 2;
     s.decoders[0].interlaced_stream_mode = 3;
     s.decoders[1].codec = 1; // MPEG-4
+    // version 3 fields
+    s.decoders[0].history.headers = { { 0, 0, 1, 0x67, 1, 2, 3 }, { 0, 0, 1, 0x68, 4 } };
+    s.decoders[0].history.units = { { 0x123456789Aull, ~0ull, { 0, 0, 1, 0x65 } }, { 5, 6, { 7, 8 } } };
     s.decoders[1].pixel_type = 0x10;
     return s;
 }
@@ -34,7 +37,7 @@ std::vector<uint8_t> encode(const Snapshot &s) {
 TEST(VideoSnapshot, RoundTrip) {
     const Snapshot in = sample();
     const auto blob = encode(in);
-    EXPECT_EQ(blob.size(), 16u + 3u * 36u);
+    EXPECT_EQ(blob.size(), 16u + 3u * 44u + (4 + 7) + (4 + 5) + (20 + 4) + (20 + 2));
     Snapshot out;
     std::string error;
     ASSERT_TRUE(parse(blob, out, error)) << error;
@@ -184,7 +187,7 @@ TEST(VideoSnapshot, Version1StillParses) {
     // Re-serialising upgrades it to the current version.
     std::vector<uint8_t> upgraded;
     ASSERT_TRUE(serialize(out, upgraded, error));
-    EXPECT_EQ(upgraded[4], 2);
+    EXPECT_EQ(upgraded[4], 3);
     Snapshot again;
     ASSERT_TRUE(parse(upgraded, again, error)) << error;
     EXPECT_EQ(out, again);
@@ -207,7 +210,7 @@ TEST(VideoSnapshot, FutureAndZeroVersionsRejected) {
     Snapshot out;
     std::string error;
     auto blob = encode(sample());
-    blob[4] = 3;
+    blob[4] = 4;
     EXPECT_FALSE(parse(blob, out, error));
     blob[4] = 0;
     EXPECT_FALSE(parse(blob, out, error));
@@ -225,4 +228,19 @@ TEST(VideoSnapshot, Version2FieldValidation) {
     auto blob = encode(sample());
     blob[16 + 16 + 17] = 1; // reserved byte after codec of the first record
     EXPECT_FALSE(parse(blob, out, error));
+}
+
+TEST(VideoSnapshot, Version2WithoutTheStreamStillParses) {
+    Snapshot in = sample(), out;
+    std::string error;
+    for (auto &d : in.decoders)
+        d.history = {};
+    const auto now = encode(in);
+    // a record of version 2 is one of today without the two counts at its end
+    std::vector<uint8_t> blob(now.begin(), now.begin() + 16);
+    blob[4] = 2;
+    for (size_t i = 0; i < in.decoders.size(); i++)
+        blob.insert(blob.end(), now.begin() + 16 + i * 44, now.begin() + 16 + i * 44 + 36);
+    ASSERT_TRUE(parse(blob, out, error)) << error;
+    EXPECT_EQ(in, out);
 }

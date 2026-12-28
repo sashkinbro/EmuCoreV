@@ -66,6 +66,8 @@ inline Rmw<U> rmw(U *p, F f) {
     do {
         updated = f(old);
     } while (!__atomic_compare_exchange_n(p, &old, updated, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
+    // The next plain load of the guest may not pass this store, as behind its own STREX. An exclusive pair (no LSE) does not keep it back.
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
     return { old, updated };
 }
 

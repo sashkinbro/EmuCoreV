@@ -1254,6 +1254,7 @@ void EmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR:
         code.MOV(Xscratch1, Rvalue.toX());
         EmitRelocation(code, ctx, ExclusiveWriteMemoryLinkTarget(bitsize));
         code.MOV(Xresult, Xscratch0);
+        code.DMB(oaknut::BarrierOp::ISH); // as below
     };
 
     if (ordered) {
@@ -1298,10 +1299,13 @@ void EmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR:
         EmitStoreExclusive<bitsize>(code, Wresult, Rvalue->toX(), Xscratch1);
         code.CBNZ(Wresult, store);
 
+        // Everything behind an exclusive store sees it done, without a barrier of the program: "one more waits" (STREX), then "is it ready" (LDR).
+        // The console never showed the old value there (204,800 tries); here both sides read it, nobody woke the other and Soul Sacrifice loaded for ever.
+        code.DMB(oaknut::BarrierOp::ISH);
         // the next number, the granule is free, the reservation is used up; the result is 0 already
         code.LDR(Xnumber, Xstate, reservation + reservation_number);
         code.ADD(Xnumber, Xnumber, 2);
-        code.STLR(Xnumber, Xscratch0);
+        code.STR(Xnumber, Xscratch0);
         code.STR(XZR, Xstate, reservation + reservation_number);
 
         ctx.deferred_emits.emplace_back([&code, &ctx, marker = *marker, load_access, store_access, reservation, failed, unchanged, end, Xnumber, Xresult = *Xresult, emit_call] {

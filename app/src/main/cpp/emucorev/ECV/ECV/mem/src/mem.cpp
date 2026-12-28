@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <mem/functions.h>
+#include <mem/guest_layout.h>
 #include <mem/state.h>
 
 #include <util/align.h>
@@ -412,31 +413,33 @@ static Address alloc_inner(MemState &state, uint32_t start_page, uint32_t page_c
 }
 
 Address alloc_aligned(MemState &state, uint32_t size, const char *name, unsigned int alignment, Address start_addr) {
-    if (alignment <= STANDARD_PAGE_SIZE)
-        return alloc(state, size, name, start_addr);
     const std::lock_guard<std::mutex> lock(state.generation_mutex);
-    const uint32_t start_page = start_addr / STANDARD_PAGE_SIZE;
-    uint32_t page_count = pages_of(size);
-    const uint32_t unit = alignment / STANDARD_PAGE_SIZE;
-    int page_num = state.allocator.allocate_from(start_page, page_count, false);
-    if (page_num < 0)
-        return 0;
-    if (page_num % unit != 0) {
-        // look for a place that has the aligned one inside, and give back what is before and behind it
-        state.allocator.free(page_num, page_count);
-        uint32_t with_spare = page_count + unit - 1;
-        const int found = state.allocator.allocate_from(start_page, with_spare, false);
-        if (found < 0)
-            return 0;
-        page_num = align(static_cast<uint32_t>(found), unit);
-        const uint32_t before = page_num - found;
-        const uint32_t behind = unit - 1 - before;
-        if (before)
-            state.allocator.free(found, before);
-        if (behind)
-            state.allocator.free(page_num + page_count, behind);
-    }
-    return commit_pages(state, page_num, page_count, name);
+    const uint32_t page_count = pages_of(size);
+    const int page_num = state.allocator.allocate_aligned(start_addr / STANDARD_PAGE_SIZE, UINT32_MAX, page_count, std::max<uint32_t>(alignment / STANDARD_PAGE_SIZE, 1));
+    return page_num < 0 ? 0 : commit_pages(state, page_num, page_count, name);
+}
+
+Address alloc_program(MemState &state, uint32_t size, const char *name, uint32_t alignment, bool at_end) {
+    const std::lock_guard<std::mutex> lock(state.generation_mutex);
+    const uint32_t page_count = pages_of(size);
+    alignment = std::max(alignment, guest_layout::alignment_of(page_count * STANDARD_PAGE_SIZE));
+    const int page_num = state.allocator.allocate_aligned(guest_layout::program_start / STANDARD_PAGE_SIZE, UINT32_MAX, page_count, alignment / STANDARD_PAGE_SIZE, at_end);
+    return page_num < 0 ? 0 : commit_pages(state, page_num, page_count, name);
+}
+
+Address split_first_page(MemState &state, Address address) {
+    const std::lock_guard<std::mutex> lock(state.generation_mutex);
+    const uint32_t first = address / STANDARD_PAGE_SIZE;
+    AllocMemPage &whole = state.alloc_table[first];
+    assert(whole.allocated && whole.size > 1);
+    AllocMemPage &rest = state.alloc_table[first + 1];
+    assert(!rest.allocated);
+    rest.allocated = 1;
+    rest.size = whole.size - 1;
+    whole.size = 1;
+    if (PAGE_NAME_TRACKING)
+        state.page_name_map.emplace(first + 1, state.page_name_map.find(first)->second);
+    return address + STANDARD_PAGE_SIZE;
 }
 
 static void align_to_page(MemState &state, Address &addr, Address &size) {
@@ -1131,6 +1134,14 @@ void remove_external_mapping(MemState &mem, uint8_t *addr_ptr, uint32_t size) {
 
 Address alloc(MemState &state, uint32_t size, const char *name, Address start_addr) {
     const std::lock_guard<std::mutex> lock(state.generation_mutex);
+    if (start_addr == user_main_memory_start) {
+        // what the emulator itself needs in guest memory never lies where the console has memory of the program
+        const uint32_t page_count = pages_of(size);
+        int page_num = state.allocator.allocate_aligned(start_addr / STANDARD_PAGE_SIZE, guest_layout::program_start / STANDARD_PAGE_SIZE, page_count, 1);
+        if (page_num < 0)
+            page_num = state.allocator.allocate_aligned(guest_layout::spare_start / STANDARD_PAGE_SIZE, UINT32_MAX, page_count, 1);
+        return page_num < 0 ? 0 : commit_pages(state, page_num, page_count, name);
+    }
     return alloc_inner(state, start_addr / STANDARD_PAGE_SIZE, pages_of(size), name, false);
 }
 

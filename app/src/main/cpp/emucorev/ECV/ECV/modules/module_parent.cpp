@@ -592,6 +592,32 @@ void register_cheat_module(EmuEnvState &emuenv, const SceKernelModuleInfo &info)
     cheat::add_module(emuenv.cheat, module);
 }
 
+void register_cheat_modules(EmuEnvState &emuenv, const SceKernelModuleInfo &main) {
+    register_cheat_module(emuenv, main);
+    std::map<SceUID, SceKernelModulePtr> others;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+        for (const auto &[uid, module] : emuenv.kernel.loaded_modules)
+            if (module && module->info.modid != main.modid)
+                others.emplace(uid, module);
+    }
+    for (const auto &[_, module] : others)
+        register_cheat_module(emuenv, module->info);
+}
+
+void register_cheat_modules_again(EmuEnvState &emuenv) {
+    const std::string first = cheat::start_over(emuenv.cheat);
+    SceKernelModulePtr main;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+        for (const auto &[_, module] : emuenv.kernel.loaded_modules)
+            if (module && first == std::string_view(module->info.module_name, strnlen(module->info.module_name, sizeof(module->info.module_name))) && (!main || module->info.modid < main->info.modid))
+                main = module;
+    }
+    if (main)
+        register_cheat_modules(emuenv, main->info);
+}
+
 SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
     // Check if module is already loaded
     {
@@ -638,7 +664,13 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
         if (!emuenv.kernel.debugger.dump_elfs && fs::exists(emuenv.log_path / "dbg-dump-elfs"))
             emuenv.kernel.debugger.dump_elfs = true;
 #endif
-        SceUID module_id = load_self(emuenv.kernel, emuenv.mem, module_data, module_path, emuenv.log_path / "elfdumps" / emuenv.io.title_id);
+        bool is_program;
+        {
+            const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+            is_program = emuenv.kernel.loaded_modules.empty();
+        }
+        SceUID module_id = load_self(emuenv.kernel, emuenv.mem, module_data, module_path, emuenv.log_path / "elfdumps" / emuenv.io.title_id,
+            is_program ? guest_layout::ModulePlace::Program : guest_layout::place_of_library(module_path));
 
         if (module_id >= 0) {
             const auto module = lock_and_find(module_id, emuenv.kernel.loaded_modules, emuenv.kernel.mutex);
@@ -738,6 +770,33 @@ int unload_module(EmuEnvState &emuenv, SceUID module_id) {
     return unload_self(emuenv.kernel, emuenv.mem, *module);
 }
 
+void take_room_of_module(EmuEnvState &emuenv, const SceSysmoduleModuleId module_id) {
+    std::vector<Address> taken;
+    for (const char *const file : sysmodule_paths[module_id]) {
+        if (const guest_layout::SystemModule *const module = guest_layout::find_system_module(file)) {
+            for (const uint32_t size : { module->code, module->data })
+                if (size)
+                    taken.push_back(alloc_program(emuenv.mem, size, file));
+        }
+    }
+    const std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+    emuenv.kernel.sysmodule_rooms[module_id] = std::move(taken);
+}
+
+void give_back_room_of_module(EmuEnvState &emuenv, const SceSysmoduleModuleId module_id) {
+    std::vector<Address> taken;
+    {
+        const std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+        if (const auto room = emuenv.kernel.sysmodule_rooms.find(module_id); room != emuenv.kernel.sysmodule_rooms.end()) {
+            taken = std::move(room->second);
+            emuenv.kernel.sysmodule_rooms.erase(room);
+        }
+    }
+    for (const Address address : taken)
+        if (address)
+            free(emuenv.mem, address);
+}
+
 uint32_t start_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, SceSize args, Ptr<const void> argp) {
     const auto module_start = module.start_entry;
     if (module_start) {
@@ -748,7 +807,7 @@ uint32_t start_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, Sc
         SceInt32 stack_size = SCE_KERNEL_STACK_SIZE_USER_MAIN;
         SceInt32 affinity = SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT;
         // module_start is always called from new thread
-        const ThreadStatePtr module_thread = emuenv.kernel.create_thread(emuenv.mem, module_name, module_start, priority, affinity, stack_size, nullptr);
+        const ThreadStatePtr module_thread = emuenv.kernel.create_thread(emuenv.mem, module_name, module_start, priority, affinity, stack_size, nullptr, true);
 
         const uint32_t ret = module_thread->run_guest_function(module_start.address(), args, argp.cast<void>());
         module_thread->exit_delete(false);
@@ -772,7 +831,7 @@ uint32_t stop_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, Sce
         SceInt32 stack_size = SCE_KERNEL_STACK_SIZE_USER_MAIN;
         SceInt32 affinity = SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT;
         // module_stop is always called from new thread
-        const ThreadStatePtr module_thread = emuenv.kernel.create_thread(emuenv.mem, module_name, module_stop, priority, affinity, stack_size, nullptr);
+        const ThreadStatePtr module_thread = emuenv.kernel.create_thread(emuenv.mem, module_name, module_stop, priority, affinity, stack_size, nullptr, true);
 
         const uint32_t ret = module_thread->run_guest_function(module_stop.address(), args, argp.cast<void>());
         module_thread->exit_delete(false);

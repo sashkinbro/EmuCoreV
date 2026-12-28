@@ -31,6 +31,7 @@
 #include <config/state.h>
 #include <audio/state.h>
 #include <audio/continuation.h>
+#include <cheat/functions.h>
 #include <ctrl/state.h>
 #include <display/state.h>
 #include <display/functions.h>
@@ -48,6 +49,7 @@
 #include <kernel/thread/thread_state.h>
 #include <mem/functions.h>
 #include <mem/state.h>
+#include <modules/module_parent.h>
 #include <modules/sysmem_state.h>
 #include <modules/SceAudiodec/state_snapshot.h>
 #include <modules/SceVideodec/state_snapshot.h>
@@ -603,6 +605,7 @@ bool read_kernel_base(EmuEnvState &emuenv, const KernelBaseSnapshot &snapshot, s
             add_constant_segments(emuenv.mem, module->info);
     kernel.loaded_sysmodules = snapshot.loaded_sysmodules;
     kernel.sysmodule_extra_loads.clear(); // restore_kernel_starts
+    kernel.sysmodule_rooms.clear(); // the memory is the one of the save
     kernel.loaded_internal_sysmodules = snapshot.loaded_internal_sysmodules;
     kernel.export_nids = snapshot.export_nids;
     kernel.export_nids_by_lib = snapshot.export_nids_by_lib;
@@ -1948,6 +1951,7 @@ using SavedSections = std::map<SectionId, std::vector<uint8_t>>;
 struct CheckedState {
     std::shared_ptr<audiodec::PreparedState> audio_decoders;
     std::shared_ptr<videocodec::PreparedState> video_decoders;
+    std::shared_ptr<avplayer::PreparedState> movies;
     SysmemSnapshot sysmem;
     KernelBaseSnapshot kernel;
     NgsSnapshot ngs;
@@ -1983,6 +1987,8 @@ bool check_state(EmuEnvState &emuenv, uint32_t engine_version, const SavedSectio
         return false;
 
     const auto valid_range = [&](Address address, size_t size) { return memory.contains(address, size); };
+    if (sections.contains(SectionId::Movies) && !avplayer::prepare_state(bytes(SectionId::Movies), valid_range, out.movies, error))
+        return false;
     const auto external_tag = [&](uint32_t tag) { return emuenv.kernel.callback_resume_handlers.contains(tag); };
     if ((sections.contains(SectionId::Np)
             && (!parse_np(bytes(SectionId::Np), out.np, error) || !validate_np_callbacks(out.np, valid_range, error)))
@@ -2039,6 +2045,8 @@ bool check_state(EmuEnvState &emuenv, uint32_t engine_version, const SavedSectio
         for (const auto uid : audiodec::decoder_handles(*out.audio_decoders)) valid_ids &= unique_uid(uid);
     if (out.video_decoders)
         for (const auto uid : videocodec::decoder_handles(*out.video_decoders)) valid_ids &= unique_uid(uid);
+    if (out.movies)
+        for (const auto uid : avplayer::handles(*out.movies)) valid_ids &= unique_uid(uid);
     for (const auto uid : out.display.callbacks) valid_ids &= callback_ids.contains(uid);
     if (!valid_ids || !main_thread_found)
         return fail("inconsistent kernel UID references");
@@ -2190,6 +2198,7 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         return fail(Status::IoError, error);
 
     report(progress, 0.05f, "memory");
+    cheat::take_back_patches(emuenv.cheat, emuenv.mem, [&emuenv](uint32_t address, size_t size) { emuenv.kernel.invalidate_jit_cache(address, size); });
     if (!write_memory(emuenv, writer, progress, error))
         return fail(Status::IoError, error);
 
@@ -2232,6 +2241,11 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
     std::vector<uint8_t> videocodec_data;
     if (!videocodec::capture_state(emuenv, videocodec_data, error)
         || !writer.write_section(SectionId::VideoCodecs, videocodec_data.data(), videocodec_data.size(), true, error))
+        return fail(Status::IoError, error);
+
+    std::vector<uint8_t> movies_data;
+    if (!avplayer::capture_state(emuenv, movies_data, error)
+        || !writer.write_section(SectionId::Movies, movies_data.data(), movies_data.size(), true, error))
         return fail(Status::IoError, error);
 
     if (!write_input(emuenv, writer, error))
@@ -2348,7 +2362,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
             return result;
         }
     }
-    for (const SectionId id : { SectionId::Audiodec, SectionId::VideoCodecs, SectionId::Np, SectionId::ThreadTls, SectionId::Services }) {
+    for (const SectionId id : { SectionId::Audiodec, SectionId::VideoCodecs, SectionId::Np, SectionId::ThreadTls, SectionId::Services, SectionId::Movies }) {
         if (reader.has_section(id) && !reader.read_section(id, sections[id], error)) {
             result.status = Status::InvalidFile;
             result.error = error;
@@ -2394,7 +2408,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         result.error = error;
         return result;
     }
-    auto &[prepared_audiodec, prepared_videocodec, sysmem_snapshot, kernel_snapshot, ngs_snapshot, display_snapshot, sync_snapshot,
+    auto &[prepared_audiodec, prepared_videocodec, prepared_movies, sysmem_snapshot, kernel_snapshot, ngs_snapshot, display_snapshot, sync_snapshot,
         thread_snapshots, thread_tls, np_snapshot, gxm_snapshot, services_snapshot, saved_process_elapsed_us] = checked;
 
     // The internal resolution can be changed live from the pause menu, so a save made at another
@@ -2605,6 +2619,8 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     LOG_DEBUG("[savestate] load: guest audio decoders restored");
 
     drop_av_players(emuenv);
+    if (prepared_movies)
+        avplayer::apply_state(emuenv, *prepared_movies);
     if (reader.has_section(SectionId::VideoCodecs)) {
         videocodec::apply_state(emuenv, std::move(prepared_videocodec));
     } else {
@@ -2630,6 +2646,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     LOG_DEBUG("[savestate] load: io restored");
     restore_services(emuenv, services_snapshot);
     LOG_DEBUG("[savestate] load: services restored");
+    register_cheat_modules_again(emuenv);
 
     // Create the guest threads parked, restore the kernel objects they depend
     // on, and only then let them run.

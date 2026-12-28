@@ -278,6 +278,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
             Log.i(TAG, "state frame ready generation=$generation pending=$stateFramePendingGeneration")
             if (generation < stateFramePendingGeneration) return@runOnUiThread
             stateFrameReadyGeneration = maxOf(stateFrameReadyGeneration, generation)
+            pictureStateLoaded = true
+            pictureWatch?.stateLoaded()
             launchStateLoading = launchStateLoading.onNativeProgress(1f, false)
             logAutomaticStateLoadOnce(true)
             clearLoadMarkerIfSettled()
@@ -490,6 +492,14 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
                     AppAnalytics.logEmulationStartFailed("game", "unknown")
                     return abortLaunch(R.string.settings_clear_cache_failed)
                 }
+            }
+            // The app start may still be creating the core, or skip it (welcome pages not finished): the game waits for
+            // it here. Without this the session found no core and the game closed at once without a word.
+            com.sbro.emucorev.core.NativeLibraryLoader.ensureLoaded(this)
+            if (!com.sbro.emucorev.core.NativeLibraryLoader.isNativeSessionInitialized()) {
+                Log.e(TAG, "The core could not be created for $gameId")
+                AppAnalytics.logEmulationStartFailed("game", "core_not_created")
+                return abortLaunch(R.string.game_launch_failed)
             }
             val explicitState = loadStatePath(args)
             if (explicitState != null) {
@@ -1451,6 +1461,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
     private var pictureWatch: PictureWatch? = null
     private var pictureWatchJob: Job? = null
     private var pictureSeen = false
+    private var pictureStateLoaded = false
 
     /**
      * Looks at the screen once a second until the game has shown its first picture. After a return to the game it looks again,
@@ -1466,7 +1477,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
                 if (exitRequested || rebirthRequested || isFinishing) return@launch
                 if (menuPaused || launchStateLoading.active) continue
                 val launched = pictureLaunch
-                val watch = pictureWatch ?: PictureWatch(rescue.learnedMs(title), mayRestart = !pictureSeen && launched.level != PictureRescue.GAVE_UP &&
+                val watch = pictureWatch ?: PictureWatch(rescue.learnedMs(title), mayRestart = !pictureSeen && !pictureStateLoaded && launched.level != PictureRescue.GAVE_UP &&
                     launched.settings.isNotEmpty()).also { pictureWatch = it }
                 if (!watch.drew(HostBridge.gamePictures())) continue
                 when (watch.look(surfaceView.showsBlack(), PICTURE_LOOK_MS)) {

@@ -249,7 +249,7 @@ ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<c
     return create_thread(mem, name, entry_point, SCE_KERNEL_DEFAULT_PRIORITY, SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT, SCE_KERNEL_STACK_SIZE_USER_MAIN, nullptr);
 }
 
-ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option) {
+ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, const SceKernelThreadOptParam *option, const bool apart) {
     if (!begin_thread_creation())
         return nullptr;
     struct CreationGuard {
@@ -259,7 +259,7 @@ ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<c
     // Reap completed workers during ordinary operation, not just shutdown.
     host_threads.join_finished();
     ThreadStatePtr thread = std::make_shared<ThreadState>(get_next_uid(), *this, mem);
-    if (thread->init(name, entry_point, init_priority, affinity_mask, stack_size, option) < 0)
+    if (thread->init(name, entry_point, init_priority, affinity_mask, stack_size, option, apart) < 0)
         return nullptr;
 
     ThreadParams params;
@@ -308,8 +308,10 @@ ThreadStatePtr KernelState::create_thread_from_snapshot(MemState &mem, const Thr
     thread->name = snapshot.name;
     thread->entry_point = snapshot.entry_point;
     thread->stack_size = snapshot.stack_size;
-    if (snapshot.stack_addr)
+    if (snapshot.stack_addr) {
+        thread->stack_guard = ThreadState::find_stack_guard(mem, snapshot.stack_addr);
         thread->stack = Block(snapshot.stack_addr, [&mem](Address addr) { free(mem, addr); });
+    }
     if (snapshot.tls_addr)
         thread->tls = Block(snapshot.tls_addr, [&mem](Address addr) { free(mem, addr); });
     thread->priority = snapshot.priority;
@@ -377,6 +379,7 @@ ThreadStatePtr KernelState::create_retained_thread_from_snapshot(MemState &mem, 
     thread->name = snapshot.name;
     thread->entry_point = snapshot.entry_point;
     thread->stack_size = snapshot.stack_size;
+    thread->stack_guard = ThreadState::find_stack_guard(mem, snapshot.stack_addr);
     thread->stack = Block(snapshot.stack_addr, [&mem](Address addr) { free(mem, addr); });
     thread->tls = Block(snapshot.tls_addr, [&mem](Address addr) { free(mem, addr); });
     thread->priority = snapshot.priority;
@@ -671,6 +674,8 @@ void KernelState::deinit(MemState &mem) {
     loaded_modules.clear();
     loaded_sysmodules.clear();
     sysmodule_extra_loads.clear();
+    first_thread_room.clear();
+    sysmodule_rooms.clear();
     loaded_internal_sysmodules.clear();
 
     {

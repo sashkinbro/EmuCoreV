@@ -212,6 +212,7 @@ EXPORT(int, sceSysmoduleLoadModule, SceSysmoduleModuleId module_id) {
         else
             return RET_ERROR(SCE_SYSMODULE_ERROR_FATAL);
     } else {
+        take_room_of_module(emuenv, module_id);
         std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
         emuenv.kernel.loaded_sysmodules[module_id] = {};
         return SCE_SYSMODULE_LOADED;
@@ -256,6 +257,7 @@ EXPORT(int, sceSysmoduleUnloadModule, SceSysmoduleModuleId module_id) {
 
     if (is_module_enabled(emuenv, module_id))
         return unload_sys_module(emuenv, module_id);
+    give_back_room_of_module(emuenv, module_id);
     std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
     return emuenv.kernel.loaded_sysmodules.erase(module_id) ? 0 : RET_ERROR(SCE_SYSMODULE_ERROR_UNLOADED);
 }

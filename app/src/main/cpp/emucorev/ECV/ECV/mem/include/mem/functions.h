@@ -106,6 +106,10 @@ void notify_external_write(MemState &state, Address addr, uint32_t size);
 void set_fault_context_provider(std::string (*provider)());
 void memcpy_to_guest(MemState &mem, Address dst, const void *src, uint32_t size);
 void memcpy_from_guest(MemState &mem, void *dst, Address src, uint32_t size);
+// Memory of the program, placed as the console places it (mem/guest_layout.h). at_end: at the end of the lowest hole that fits.
+Address alloc_program(MemState &state, uint32_t size, const char *name, uint32_t alignment = 0, bool at_end = false);
+// Makes two blocks of one, the first is one page. Returns the second.
+Address split_first_page(MemState &state, Address address);
 Block alloc_block(MemState &mem, uint32_t size, const char *name, Address start_addr = user_main_memory_start);
 Address alloc_at(MemState &state, Address address, uint32_t size, const char *name);
 Address try_alloc_at(MemState &state, Address address, uint32_t size, const char *name);
