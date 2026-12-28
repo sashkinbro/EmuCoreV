@@ -551,6 +551,11 @@
     <string name="settings_gpu_driver_install">Install driver</string>
     <string name="settings_gpu_driver_manage">Manage drivers</string>
     <string name="settings_gpu_driver_manager_title">GPU drivers</string>
+    <string name="settings_gpu_driver_notice_title">Before you change the driver</string>
+    <string name="settings_gpu_driver_notice_first">Start your game with the system driver first. Turn on a custom driver only if you see graphics glitches or the game runs too slowly.</string>
+    <string name="settings_gpu_driver_notice_why">On some devices a custom driver may not work properly: games may crash, the picture may break or the speed may drop. This is normal: driver developers cannot test them on every device, and yours may turn out to be incompatible.</string>
+    <string name="settings_gpu_driver_notice_back">If things get worse, switch back to the system driver on this same screen.</string>
+    <string name="settings_gpu_driver_notice_button">Got it</string>
     <string name="settings_gpu_driver_game_title">Game GPU driver</string>
     <string name="settings_gpu_driver_manager_subtitle">Install, download, apply, or remove GPU drivers.</string>
     <string name="settings_gpu_driver_active_title">Selected driver</string>

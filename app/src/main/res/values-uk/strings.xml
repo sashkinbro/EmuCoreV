@@ -425,6 +425,11 @@
     <string name="settings_app_language_italian">Італійська</string>
     <string name="settings_gpu_driver_manage">Керування драйверами</string>
     <string name="settings_gpu_driver_manager_title">Драйвери GPU</string>
+    <string name="settings_gpu_driver_notice_title">Перш ніж змінювати драйвер</string>
+    <string name="settings_gpu_driver_notice_first">Спочатку запустіть гру із системним драйвером. Вмикайте сторонній драйвер, лише якщо бачите графічні помилки або грі бракує швидкості.</string>
+    <string name="settings_gpu_driver_notice_why">На деяких пристроях сторонній драйвер може працювати некоректно: гра вилітає, зображення псується або швидкість падає. Це нормально: розробники драйверів не перевіряють їх на всіх пристроях, і ваш може виявитися несумісним.</string>
+    <string name="settings_gpu_driver_notice_back">Якщо стало гірше, поверніться до системного драйвера на цьому ж екрані.</string>
+    <string name="settings_gpu_driver_notice_button">Зрозуміло</string>
     <string name="settings_gpu_driver_manager_subtitle">Встановлення, завантаження, застосування або видалення драйверів GPU.</string>
     <string name="settings_gpu_driver_active_title">Вибраний драйвер</string>
     <string name="settings_gpu_driver_install_from_file">Встановити з файлу</string>

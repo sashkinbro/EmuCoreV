@@ -551,6 +551,11 @@
     <string name="settings_gpu_driver_install">نصب درایور</string>
     <string name="settings_gpu_driver_manage">مدیریت درایورها</string>
     <string name="settings_gpu_driver_manager_title">درایورهای GPU</string>
+    <string name="settings_gpu_driver_notice_title">پیش از تغییر درایور</string>
+    <string name="settings_gpu_driver_notice_first">ابتدا بازی را با درایور سیستم اجرا کنید. درایور سفارشی را فقط وقتی فعال کنید که ایراد گرافیکی می‌بینید یا بازی خیلی کند است.</string>
+    <string name="settings_gpu_driver_notice_why">درایور سفارشی ممکن است روی بعضی دستگاه‌ها درست کار نکند: بازی بسته شود، تصویر خراب شود یا سرعت افت کند. این طبیعی است: سازندگان درایورها آن‌ها را روی همهٔ دستگاه‌ها آزمایش نمی‌کنند و شاید دستگاه شما سازگار نباشد.</string>
+    <string name="settings_gpu_driver_notice_back">اگر وضع بدتر شد، در همین صفحه به درایور سیستم برگردید.</string>
+    <string name="settings_gpu_driver_notice_button">متوجه شدم</string>
     <string name="settings_gpu_driver_game_title">درایور GPU بازی</string>
     <string name="settings_gpu_driver_manager_subtitle">نصب، دانلود، اعمال یا حذف درایورهای GPU.</string>
     <string name="settings_gpu_driver_active_title">درایور انتخاب‌شده</string>

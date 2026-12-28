@@ -439,6 +439,11 @@
     <string name="settings_app_language_italian">Italienisch</string>
     <string name="settings_gpu_driver_manage">Treiber verwalten</string>
     <string name="settings_gpu_driver_manager_title">GPU-Treiber</string>
+    <string name="settings_gpu_driver_notice_title">Bevor du den Treiber wechselst</string>
+    <string name="settings_gpu_driver_notice_first">Starte das Spiel zuerst mit dem Systemtreiber. Aktiviere einen anderen Treiber nur, wenn du Grafikfehler siehst oder das Spiel zu langsam läuft.</string>
+    <string name="settings_gpu_driver_notice_why">Auf manchen Geräten funktioniert ein fremder Treiber nicht richtig: Das Spiel stürzt ab, das Bild ist fehlerhaft oder es läuft langsamer. Das ist normal: Die Entwickler testen ihre Treiber nicht auf allen Geräten, und deines ist vielleicht nicht kompatibel.</string>
+    <string name="settings_gpu_driver_notice_back">Wird es schlechter, wechsle auf diesem Bildschirm zurück zum Systemtreiber.</string>
+    <string name="settings_gpu_driver_notice_button">Verstanden</string>
     <string name="settings_gpu_driver_manager_subtitle">GPU-Treiber installieren, herunterladen, anwenden oder entfernen.</string>
     <string name="settings_gpu_driver_active_title">Ausgewählter Treiber</string>
     <string name="settings_gpu_driver_install_from_file">Aus Datei installieren</string>

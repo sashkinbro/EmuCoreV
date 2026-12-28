@@ -551,6 +551,11 @@
     <string name="settings_gpu_driver_install">Zainstaluj sterownik</string>
     <string name="settings_gpu_driver_manage">Zarządzaj sterownikami</string>
     <string name="settings_gpu_driver_manager_title">Sterowniki GPU</string>
+    <string name="settings_gpu_driver_notice_title">Zanim zmienisz sterownik</string>
+    <string name="settings_gpu_driver_notice_first">Najpierw uruchom grę na sterowniku systemowym. Własny sterownik włącz tylko wtedy, gdy widzisz błędy grafiki albo gra działa za wolno.</string>
+    <string name="settings_gpu_driver_notice_why">Na niektórych urządzeniach własny sterownik może działać nieprawidłowo: gra się zamyka, obraz się psuje albo spada szybkość. To normalne: twórcy sterowników nie sprawdzają ich na wszystkich urządzeniach, a Twoje może być niezgodne.</string>
+    <string name="settings_gpu_driver_notice_back">Jeśli będzie gorzej, wróć na tym samym ekranie do sterownika systemowego.</string>
+    <string name="settings_gpu_driver_notice_button">Rozumiem</string>
     <string name="settings_gpu_driver_game_title">Sterownik GPU gry</string>
     <string name="settings_gpu_driver_manager_subtitle">Instaluj, pobieraj, stosuj lub usuwaj sterowniki GPU.</string>
     <string name="settings_gpu_driver_active_title">Wybrany sterownik</string>

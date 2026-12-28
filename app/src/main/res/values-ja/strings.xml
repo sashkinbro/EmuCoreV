@@ -551,6 +551,11 @@
     <string name="settings_gpu_driver_install">ドライバーをインストール</string>
     <string name="settings_gpu_driver_manage">ドライバーを管理</string>
     <string name="settings_gpu_driver_manager_title">GPUドライバー</string>
+    <string name="settings_gpu_driver_notice_title">ドライバーを変更する前に</string>
+    <string name="settings_gpu_driver_notice_first">まずシステムドライバーでゲームを起動してください。カスタムドライバーは、画面の乱れがある場合や動作が遅い場合にだけ有効にしてください。</string>
+    <string name="settings_gpu_driver_notice_why">端末によっては、カスタムドライバーが正しく動作せず、ゲームが落ちる、画面が乱れる、速度が下がることがあります。これは異常ではありません。開発者はすべての端末で動作を確認しているわけではなく、お使いの端末が対応していない場合があります。</string>
+    <string name="settings_gpu_driver_notice_back">状態が悪くなったら、この画面でシステムドライバーに戻してください。</string>
+    <string name="settings_gpu_driver_notice_button">了解</string>
     <string name="settings_gpu_driver_game_title">ゲームのGPUドライバー</string>
     <string name="settings_gpu_driver_manager_subtitle">GPUドライバーのインストール、ダウンロード、適用、削除を行います。</string>
     <string name="settings_gpu_driver_active_title">選択したドライバー</string>

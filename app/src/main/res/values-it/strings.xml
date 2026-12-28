@@ -439,6 +439,11 @@
     <string name="settings_app_language_italian">Italiano</string>
     <string name="settings_gpu_driver_manage">Gestisci driver</string>
     <string name="settings_gpu_driver_manager_title">Driver GPU</string>
+    <string name="settings_gpu_driver_notice_title">Prima di cambiare driver</string>
+    <string name="settings_gpu_driver_notice_first">Avvia prima il gioco con il driver di sistema. Attiva un driver personalizzato solo se noti errori grafici o se il gioco è troppo lento.</string>
+    <string name="settings_gpu_driver_notice_why">Su alcuni dispositivi un driver personalizzato può non funzionare bene: il gioco si chiude, l’immagine si rovina o la velocità cala. È normale: gli sviluppatori non provano i driver su tutti i dispositivi e il tuo potrebbe non essere compatibile.</string>
+    <string name="settings_gpu_driver_notice_back">Se la situazione peggiora, torna al driver di sistema in questa stessa schermata.</string>
+    <string name="settings_gpu_driver_notice_button">Ho capito</string>
     <string name="settings_gpu_driver_manager_subtitle">Installa, scarica, applica o rimuovi i driver GPU.</string>
     <string name="settings_gpu_driver_active_title">Driver selezionato</string>
     <string name="settings_gpu_driver_install_from_file">Installa da file</string>

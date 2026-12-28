@@ -439,6 +439,11 @@
     <string name="settings_app_language_italian">इतालवी</string>
     <string name="settings_gpu_driver_manage">ड्राइवर प्रबंधित करें</string>
     <string name="settings_gpu_driver_manager_title">GPU ड्राइवर</string>
+    <string name="settings_gpu_driver_notice_title">ड्राइवर बदलने से पहले</string>
+    <string name="settings_gpu_driver_notice_first">पहले गेम को सिस्टम ड्राइवर के साथ चलाएँ। कस्टम ड्राइवर तभी चालू करें जब ग्राफ़िक्स में गड़बड़ी दिखे या गेम बहुत धीमा चले।</string>
+    <string name="settings_gpu_driver_notice_why">कुछ डिवाइस पर कस्टम ड्राइवर ठीक से काम नहीं करता: गेम बंद हो सकता है, तस्वीर बिगड़ सकती है या रफ़्तार घट सकती है। यह सामान्य है: ड्राइवर बनाने वाले उन्हें हर डिवाइस पर नहीं जाँचते, और हो सकता है कि आपका डिवाइस संगत न हो।</string>
+    <string name="settings_gpu_driver_notice_back">अगर हालत और बिगड़े, तो इसी स्क्रीन पर सिस्टम ड्राइवर पर वापस जाएँ।</string>
+    <string name="settings_gpu_driver_notice_button">ठीक है</string>
     <string name="settings_gpu_driver_manager_subtitle">GPU ड्राइवर इंस्टॉल, डाउनलोड, लागू या हटाएँ।</string>
     <string name="settings_gpu_driver_active_title">चुना गया ड्राइवर</string>
     <string name="settings_gpu_driver_install_from_file">फ़ाइल से इंस्टॉल करें</string>

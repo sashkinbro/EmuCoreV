@@ -436,6 +436,11 @@
     <string name="settings_gpu_driver_install">تثبيت التعريف</string>
     <string name="settings_gpu_driver_manage">إدارة التعريفات</string>
     <string name="settings_gpu_driver_manager_title">تعريفات وحدة معالجة الرسومات (GPU)</string>
+    <string name="settings_gpu_driver_notice_title">قبل تغيير برنامج التشغيل</string>
+    <string name="settings_gpu_driver_notice_first">شغّل اللعبة أولًا ببرنامج تشغيل النظام. فعّل برنامج تشغيل مخصصًا فقط إذا ظهرت أخطاء في الرسوم أو كانت اللعبة بطيئة جدًا.</string>
+    <string name="settings_gpu_driver_notice_why">قد لا يعمل برنامج التشغيل المخصص جيدًا على بعض الأجهزة: قد تتوقف اللعبة أو تتشوه الصورة أو تنخفض السرعة. هذا طبيعي: المطورون لا يختبرون برامج التشغيل على كل الأجهزة، وقد يكون جهازك غير متوافق.</string>
+    <string name="settings_gpu_driver_notice_back">إذا ساء الأمر، فارجع إلى برنامج تشغيل النظام من هذه الشاشة نفسها.</string>
+    <string name="settings_gpu_driver_notice_button">فهمت</string>
     <string name="settings_gpu_driver_manager_subtitle">تثبيت برامج تشغيل GPU أو تنزيلها أو تطبيقها أو إزالتها.</string>
     <string name="settings_gpu_driver_active_title">برنامج التشغيل المحدد</string>
     <string name="settings_gpu_driver_install_from_file">تثبيت من ملف</string>

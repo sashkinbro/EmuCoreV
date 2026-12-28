@@ -551,6 +551,11 @@
     <string name="settings_gpu_driver_install">Nainstalovat ovladač</string>
     <string name="settings_gpu_driver_manage">Spravovat ovladače</string>
     <string name="settings_gpu_driver_manager_title">Ovladače GPU</string>
+    <string name="settings_gpu_driver_notice_title">Než změníte ovladač</string>
+    <string name="settings_gpu_driver_notice_first">Nejprve spusťte hru se systémovým ovladačem. Vlastní ovladač zapněte, jen když vidíte chyby grafiky nebo hra běží příliš pomalu.</string>
+    <string name="settings_gpu_driver_notice_why">Na některých zařízeních nemusí vlastní ovladač fungovat správně: hra spadne, obraz se poškodí nebo klesne rychlost. Je to normální: vývojáři netestují ovladače na všech zařízeních a to vaše nemusí být kompatibilní.</string>
+    <string name="settings_gpu_driver_notice_back">Pokud se to zhorší, vraťte se na této obrazovce k systémovému ovladači.</string>
+    <string name="settings_gpu_driver_notice_button">Rozumím</string>
     <string name="settings_gpu_driver_game_title">Ovladač GPU pro hru</string>
     <string name="settings_gpu_driver_manager_subtitle">Instalace, stažení, použití nebo odebrání ovladačů GPU.</string>
     <string name="settings_gpu_driver_active_title">Vybraný ovladač</string>

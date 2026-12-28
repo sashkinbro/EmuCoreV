@@ -439,6 +439,11 @@
     <string name="settings_app_language_italian">Italien</string>
     <string name="settings_gpu_driver_manage">Gérer les pilotes</string>
     <string name="settings_gpu_driver_manager_title">Pilotes GPU</string>
+    <string name="settings_gpu_driver_notice_title">Avant de changer de pilote</string>
+    <string name="settings_gpu_driver_notice_first">Lancez d’abord le jeu avec le pilote système. N’activez un pilote personnalisé que si vous voyez des défauts graphiques ou si le jeu est trop lent.</string>
+    <string name="settings_gpu_driver_notice_why">Sur certains appareils, un pilote personnalisé peut mal fonctionner : le jeu plante, l’image est abîmée ou la vitesse baisse. C’est normal : les développeurs ne testent pas leurs pilotes sur tous les appareils, et le vôtre peut être incompatible.</string>
+    <string name="settings_gpu_driver_notice_back">Si c’est pire, revenez au pilote système sur ce même écran.</string>
+    <string name="settings_gpu_driver_notice_button">Compris</string>
     <string name="settings_gpu_driver_manager_subtitle">Installez, téléchargez, appliquez ou supprimez des pilotes GPU.</string>
     <string name="settings_gpu_driver_active_title">Pilote sélectionné</string>
     <string name="settings_gpu_driver_install_from_file">Installer à partir d\'un fichier</string>

@@ -272,6 +272,11 @@
     <string name="settings_gpu_driver_install">Sürücü yükle</string>
     <string name="settings_gpu_driver_manage">Sürücüleri yönet</string>
     <string name="settings_gpu_driver_manager_title">GPU sürücüleri</string>
+    <string name="settings_gpu_driver_notice_title">Sürücüyü değiştirmeden önce</string>
+    <string name="settings_gpu_driver_notice_first">Önce oyunu sistem sürücüsüyle başlatın. Özel sürücüyü yalnızca grafik hataları görürseniz veya oyun çok yavaşsa açın.</string>
+    <string name="settings_gpu_driver_notice_why">Bazı cihazlarda özel sürücü düzgün çalışmayabilir: oyun kapanabilir, görüntü bozulabilir veya hız düşebilir. Bu normaldir: geliştiriciler sürücüleri her cihazda test etmez ve sizinki uyumlu olmayabilir.</string>
+    <string name="settings_gpu_driver_notice_back">Durum kötüleşirse aynı ekrandan sistem sürücüsüne dönün.</string>
+    <string name="settings_gpu_driver_notice_button">Anladım</string>
     <string name="settings_gpu_driver_manager_subtitle">GPU sürücülerini yükleyin, indirin, uygulayın veya kaldırın.</string>
     <string name="settings_gpu_driver_active_title">Seçilen sürücü</string>
     <string name="settings_gpu_driver_install_from_file">Dosyadan yükle</string>

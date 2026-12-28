@@ -551,6 +551,11 @@
     <string name="settings_gpu_driver_install">Pasang driver</string>
     <string name="settings_gpu_driver_manage">Kelola driver</string>
     <string name="settings_gpu_driver_manager_title">Driver GPU</string>
+    <string name="settings_gpu_driver_notice_title">Sebelum mengganti driver</string>
+    <string name="settings_gpu_driver_notice_first">Jalankan game dengan driver sistem terlebih dahulu. Aktifkan driver kustom hanya jika grafis bermasalah atau game berjalan terlalu lambat.</string>
+    <string name="settings_gpu_driver_notice_why">Di beberapa perangkat, driver kustom mungkin tidak bekerja dengan benar: game tertutup sendiri, gambar rusak, atau kecepatan turun. Ini wajar: pengembang driver tidak mengujinya di semua perangkat, dan perangkat Anda mungkin tidak kompatibel.</string>
+    <string name="settings_gpu_driver_notice_back">Jika hasilnya lebih buruk, kembalilah ke driver sistem di layar ini juga.</string>
+    <string name="settings_gpu_driver_notice_button">Mengerti</string>
     <string name="settings_gpu_driver_game_title">Driver GPU game</string>
     <string name="settings_gpu_driver_manager_subtitle">Pasang, unduh, terapkan, atau hapus driver GPU.</string>
     <string name="settings_gpu_driver_active_title">Driver terpilih</string>
