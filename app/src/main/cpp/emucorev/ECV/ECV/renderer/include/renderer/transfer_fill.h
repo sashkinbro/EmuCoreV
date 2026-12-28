@@ -20,8 +20,10 @@
 // Pure helpers of sceGxmTransferFill (no emulator dependencies, unit tested on the host).
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 
 namespace renderer {
 
@@ -84,6 +86,37 @@ inline bool tile_transfer_fill(const uint8_t *pixel, uint32_t bytes_per_pixel, u
         return false;
     fill_transfer_row(surface_pixel, surface_bytes_per_pixel / bytes_per_pixel, pixel, bytes_per_pixel);
     return true;
+}
+
+// What the channels of a filled surface are: their kind and how many.
+enum class FillChannel { unorm8,
+    half,
+    full };
+
+// The value to clear an image to so that it holds the bytes of the pixel. Nothing where a clear need not keep the bits (NaN, infinity, denormal).
+inline std::optional<std::array<float, 4>> fill_clear_value(const FillChannel channel, const uint32_t count, const uint8_t *pixel) {
+    std::array<float, 4> value{};
+    for (uint32_t i = 0; i < count && i < value.size(); i++) {
+        if (channel == FillChannel::unorm8) {
+            value[i] = static_cast<float>(pixel[i]) / 255.0f;
+        } else if (channel == FillChannel::half) {
+            uint16_t half;
+            std::memcpy(&half, pixel + 2 * i, sizeof(half));
+            if ((half & 0x7C00) == 0x7C00 || ((half & 0x7C00) == 0 && (half & 0x3FF) != 0))
+                return std::nullopt;
+            // only zero and normal numbers come here
+            const uint32_t magnitude = half & 0x7FFF;
+            const uint32_t bits = (static_cast<uint32_t>(half & 0x8000) << 16) | (magnitude == 0 ? 0 : (magnitude << 13) + (112u << 23));
+            std::memcpy(&value[i], &bits, sizeof(bits));
+        } else {
+            uint32_t bits;
+            std::memcpy(&bits, pixel + 4 * i, sizeof(bits));
+            if ((bits & 0x7F800000) == 0x7F800000 || ((bits & 0x7F800000) == 0 && (bits & 0x7FFFFF) != 0))
+                return std::nullopt;
+            std::memcpy(&value[i], &bits, sizeof(bits));
+        }
+    }
+    return value;
 }
 
 } // namespace renderer

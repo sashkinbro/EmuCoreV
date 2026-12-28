@@ -848,21 +848,24 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
 
 // What an image of the surface holds where its guest pixels are these bytes. Only formats whose images have the guest's bytes.
 static std::optional<std::array<float, 4>> texel_of(const SceGxmColorBaseFormat format, const vk::Format host_format, const uint8_t *bytes) {
-    std::array<float, 4> texel{};
-    if (format == SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8 && host_format == vk::Format::eR8G8B8A8Unorm) {
-        for (size_t i = 0; i < 4; i++)
-            texel[i] = static_cast<float>(bytes[i]) / 255.0f;
-        return texel;
-    }
-    if (format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && host_format == vk::Format::eR16G16B16A16Sfloat) {
-        for (size_t i = 0; i < 4; i++) {
-            uint16_t half;
-            std::memcpy(&half, bytes + 2 * i, sizeof(half));
-            if ((half & 0x7C00) == 0x7C00 || ((half & 0x7C00) == 0 && (half & 0x3FF) != 0))
-                return std::nullopt; // a clear need not keep the bits of these
-            texel[i] = colourmodel::half_to_float(half);
-        }
-        return texel;
+    struct Kind {
+        SceGxmColorBaseFormat format;
+        vk::Format host;
+        FillChannel channel;
+        uint32_t count;
+    };
+    // F32F32: Assassin's Creed III Liberation clears its geometry pass with fills
+    static constexpr Kind kinds[] = {
+        { SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8, vk::Format::eR8G8B8A8Unorm, FillChannel::unorm8, 4 },
+        { SCE_GXM_COLOR_BASE_FORMAT_F16, vk::Format::eR16Sfloat, FillChannel::half, 1 },
+        { SCE_GXM_COLOR_BASE_FORMAT_F16F16, vk::Format::eR16G16Sfloat, FillChannel::half, 2 },
+        { SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16, vk::Format::eR16G16B16A16Sfloat, FillChannel::half, 4 },
+        { SCE_GXM_COLOR_BASE_FORMAT_F32, vk::Format::eR32Sfloat, FillChannel::full, 1 },
+        { SCE_GXM_COLOR_BASE_FORMAT_F32F32, vk::Format::eR32G32Sfloat, FillChannel::full, 2 },
+    };
+    for (const Kind &kind : kinds) {
+        if (kind.format == format && kind.host == host_format)
+            return fill_clear_value(kind.channel, kind.count, bytes);
     }
     return std::nullopt;
 }
