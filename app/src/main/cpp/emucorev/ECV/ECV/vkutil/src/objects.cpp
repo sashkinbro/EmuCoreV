@@ -358,6 +358,10 @@ void RingBuffer::wait_for_reuse(const uint32_t end_offset) {
 }
 
 void RingBuffer::allocate(const uint32_t data_size) {
+    // some rings are needed by few games only and are made by the first draw that writes into them
+    if (cursor == ~0u)
+        create();
+
     if (cursor + data_size > capacity) {
         cursor = 0;
         wraps++;

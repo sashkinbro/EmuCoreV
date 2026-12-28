@@ -83,10 +83,8 @@ VKContext::VKContext(VKState &state, MemState &mem)
     if (state.features.enable_memory_mapping) {
         // use the default buffer
         std::fill_n(vertex_stream_buffers, SCE_GXM_MAX_VERTEX_STREAMS, state.default_buffer.buffer);
-#if ECV_ORACLE
-        vertex_stream_ring_buffer.create(); // debug A/B: per-draw vertex copies (dbg-vb-copy)
-        index_stream_ring_buffer.create(); // debug A/B: per-draw index copies (dbg-ib-copy)
-#endif
+        // the vertex and index rings are made by the first draw whose data is outside the mappings, in every build: a lab build that made
+        // them here hid for months that a release build had no index ring at all
 
         // also initialize the gpu wait thread
         gpu_request_wait_thread = std::thread(&VKContext::wait_thread_function, this, std::ref(mem));

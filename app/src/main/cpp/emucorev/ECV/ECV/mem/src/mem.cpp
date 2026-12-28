@@ -17,6 +17,7 @@
 
 #include <mem/functions.h>
 #include <mem/guest_layout.h>
+#include <mem/own_memory_file.h>
 #include <mem/state.h>
 
 #include <util/align.h>
@@ -51,6 +52,7 @@
 #include <unistd.h>
 #include <unwind.h>
 #ifdef __linux__
+#include <sys/prctl.h>
 #include <sys/uio.h>
 #endif
 #endif
@@ -887,9 +889,23 @@ bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPe
 
 #ifdef __linux__
 // The kernel writes through this file into private pages of any protection, as a debugger does. -1: it does not here.
+struct OwnMemorySystem {
+    static int open() { return ::open("/proc/self/mem", O_RDWR | O_CLOEXEC); }
+    static int dumpable() { return prctl(PR_GET_DUMPABLE, 0, 0, 0, 0); }
+    static bool set_dumpable(const int value) { return prctl(PR_SET_DUMPABLE, value, 0, 0, 0) == 0; }
+};
+
 static int own_memory_file() {
     static const int file = [] {
-        const int fd = open("/proc/self/mem", O_RDWR | O_CLOEXEC);
+#if ECV_ORACLE
+        // the lab build may be profiled and owns the file anyway: take the way of a release build, or nobody sees when that one fails
+        const int lab_dumpable = OwnMemorySystem::dumpable();
+        OwnMemorySystem::set_dumpable(0);
+        const int fd = open_own_memory(OwnMemorySystem{});
+        OwnMemorySystem::set_dumpable(lab_dumpable);
+#else
+        const int fd = open_own_memory(OwnMemorySystem{});
+#endif
         const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
         void *const page = mmap(nullptr, page_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         constexpr uint32_t value = 0x45435601;
@@ -900,7 +916,7 @@ static int own_memory_file() {
             munmap(page, page_size);
         if (works)
             return fd;
-        LOG_INFO("Closed guest pages cannot be written here");
+        LOG_ERROR("Closed guest pages cannot be written here: every picture is copied to the guest at once, which is slow");
         if (fd >= 0)
             close(fd);
         return -1;

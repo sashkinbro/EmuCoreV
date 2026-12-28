@@ -43,6 +43,7 @@ add_executable(core_host_tests
     priority_lend_tests.cpp fast_cores_tests.cpp copy_pace_tests.cpp
     transfer_copy_tests.cpp repeated_copy_tests.cpp repeat_pace_tests.cpp
     transfer_fill_tests.cpp
+    own_memory_file_tests.cpp
     rtc_text_tests.cpp
     ngs_dsp_tests.cpp
     ngs_effects_tests.cpp
@@ -253,7 +254,7 @@ target_link_options(savestate_host_tests PRIVATE -static -Wl,/force:unresolved)
 # Build and run with run-core-host-tests.ps1 -Target surface_codec_host_tests.
 add_executable(surface_codec_host_tests EXCLUDE_FROM_ALL
     surface_codec_compat_tests.cpp
-    post_surface_sync_tests.cpp # B165: queued surface write-backs do not reference the surface slot
+    ring_buffer_tests.cpp post_surface_sync_tests.cpp # B165: queued surface write-backs do not reference the surface slot
     "${RENDERER_SRC}/vulkan/surface_cache_snapshot_codec.cpp" "${CORE_ROOT}/vkutil/src/image_snapshot.cpp"
     "${CORE_ROOT}/vkutil/src/objects.cpp")
 target_include_directories(surface_codec_host_tests PRIVATE ${SS_INCLUDES})
