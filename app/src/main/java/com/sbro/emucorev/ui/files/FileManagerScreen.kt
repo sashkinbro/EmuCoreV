@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -69,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -78,8 +81,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -103,11 +108,14 @@ import com.sbro.emucorev.ui.common.AppAlertDialog
 import com.sbro.emucorev.ui.common.DestructiveConfirmDialog
 import com.sbro.emucorev.ui.common.FadingLazyColumn
 import com.sbro.emucorev.ui.common.ScreenTopBar
+import com.sbro.emucorev.ui.common.StickyTabHeader
 import com.sbro.emucorev.ui.common.appScreenTopPadding
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import com.sbro.emucorev.ui.common.focusFrame
 import com.sbro.emucorev.ui.common.navigationBarsHorizontalPaddingValues
+import com.sbro.emucorev.ui.common.rememberStickyTabHeaderPinned
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
+import com.sbro.emucorev.ui.common.stickyTabTopInset
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
@@ -119,6 +127,7 @@ import com.sbro.emucorev.ui.theme.style.TextButton
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /** The app's own files: Android keeps other file managers out of this folder, but the app itself may work in it. */
 @Composable
@@ -210,8 +219,12 @@ fun FileManagerScreen(onBackClick: () -> Unit) {
         focus.last = if (next is File) RowPart(next) else next
         val row = files.indexOf((focus.last as? RowPart)?.file)
         if (row >= 0) focus.row = row
-        if (opened && state.focusOn != null && row >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == row }) {
-            list.scrollToItem(row)
+        if (opened && state.focusOn != null && row >= 0) {
+            // The new rows have to be laid out before it is known which of them are in sight.
+            withFrameNanos { }
+            val pinned = list.pinnedHeight()
+            val shown = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row + ROWS_START }
+            if (shown == null || shown.offset < pinned) list.scrollToItem(row + ROWS_START, -pinned)
         }
         if (inputMode.inputMode != InputMode.Keyboard) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
@@ -219,116 +232,123 @@ fun FileManagerScreen(onBackClick: () -> Unit) {
     }
 
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(
+    val pinnedInset = stickyTabTopInset()
+    val topBarInset = (appScreenTopPadding() - pinnedInset).coerceAtLeast(0.dp)
+    val buttonsPinned = rememberStickyTabHeaderPinned(list, BUTTONS)
+    // Each set of buttons starts from its first one.
+    val buttonsScroll = remember(toolbar) { ScrollState(0) }
+    val marked = state.marked
+    val clipboard = state.clipboard
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(navigationBarsHorizontalPaddingValues())
+            .padding(top = pinnedInset),
+        state = list,
+        contentPadding = PaddingValues(bottom = 24.dp + bottomInset),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ScreenTopBar(
-            title = stringResource(R.string.files_title),
-            onBackClick = { if (!viewModel.up()) onBackClick() },
-            modifier = Modifier.padding(
-                start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = appScreenTopPadding(), bottom = 10.dp
-            )
-        )
-        val marked = state.marked
-        val clipboard = state.clipboard
-        Text(
-            text = when {
-                marked != null -> stringResource(R.string.files_marked, marked.size)
-                clipboard != null -> stringResource(
-                    if (clipboard.move) R.string.files_to_move else R.string.files_to_copy, clipboard.files.size
-                ) + pathSuffix(state.path)
-                state.path.isEmpty() -> stringResource(R.string.files_intro)
-                // Greyed out buttons need a word of why.
-                !state.writable -> state.path.joinToString(" / ") + "\n" + stringResource(R.string.files_fixed_note)
-                else -> state.path.joinToString(" / ")
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Each set of buttons starts from its first one.
-                .fadingHorizontalScroll(remember(toolbar) { ScrollState(0) })
-                .padding(horizontal = ScreenHorizontalPadding, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (toolbar) {
-                Toolbar.MARKING -> {
-                    val files = marked.orEmpty().toList()
-                    val changeable = files.isNotEmpty() && state.rows.none { it.entry.file in marked.orEmpty() && !it.changeable }
-                    ToolButton(Icons.Rounded.SelectAll, R.string.files_mark_all, focus) { viewModel.markAll() }
-                    ToolButton(Icons.Rounded.ContentCopy, R.string.files_copy, focus, enabled = files.isNotEmpty()) { viewModel.take(files, move = false) }
-                    ToolButton(Icons.AutoMirrored.Rounded.DriveFileMove, R.string.files_move, focus, enabled = changeable) { viewModel.take(files, move = true) }
-                    ToolButton(Icons.Rounded.SaveAlt, R.string.files_save, focus, enabled = files.isNotEmpty()) { saveToDevice(files) }
-                    ToolButton(Icons.Rounded.DeleteOutline, R.string.drive_delete, focus, enabled = changeable) { deleting = files }
-                    ToolButton(Icons.Rounded.Close, R.string.cancel, focus) { viewModel.stopMarking() }
-                }
-                Toolbar.PASTING -> {
-                    ToolButton(
-                        Icons.Rounded.ContentPaste,
-                        pasteLabel, focus, enabled = state.writable
-                    ) { viewModel.paste() }
-                    ToolButton(Icons.Rounded.CreateNewFolder, R.string.files_new_folder, focus, enabled = state.writable) { creating = true }
-                    ToolButton(Icons.Rounded.Close, R.string.cancel, focus) { viewModel.dropClipboard() }
-                }
-                Toolbar.ADDING -> {
-                    ToolButton(Icons.AutoMirrored.Rounded.NoteAdd, R.string.files_add_files, focus, enabled = state.writable) {
-                        filesPicker.open(arrayOf("*/*"))
+        // Goes away with the list, as on the other screens: only the buttons stay.
+        item(key = "files-top") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding)) {
+                ScreenTopBar(
+                    title = stringResource(R.string.files_title),
+                    onBackClick = { if (!viewModel.up()) onBackClick() },
+                    modifier = Modifier.padding(top = topBarInset, bottom = 10.dp)
+                )
+                Text(
+                    text = when {
+                        marked != null -> stringResource(R.string.files_marked, marked.size)
+                        clipboard != null -> stringResource(
+                            if (clipboard.move) R.string.files_to_move else R.string.files_to_copy, clipboard.files.size
+                        ) + pathSuffix(state.path)
+                        state.path.isEmpty() -> stringResource(R.string.files_intro)
+                        // Greyed out buttons need a word of why.
+                        !state.writable -> state.path.joinToString(" / ") + "\n" + stringResource(R.string.files_fixed_note)
+                        else -> state.path.joinToString(" / ")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        stickyHeader(key = BUTTONS) {
+            StickyTabHeader(showDivider = buttonsPinned) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fadingHorizontalScroll(buttonsScroll)
+                        .padding(horizontal = ScreenHorizontalPadding, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (toolbar) {
+                        Toolbar.MARKING -> {
+                            val files = marked.orEmpty().toList()
+                            val changeable = files.isNotEmpty() && state.rows.none { it.entry.file in marked.orEmpty() && !it.changeable }
+                            ToolButton(Icons.Rounded.SelectAll, R.string.files_mark_all, focus) { viewModel.markAll() }
+                            ToolButton(Icons.Rounded.ContentCopy, R.string.files_copy, focus, enabled = files.isNotEmpty()) { viewModel.take(files, move = false) }
+                            ToolButton(Icons.AutoMirrored.Rounded.DriveFileMove, R.string.files_move, focus, enabled = changeable) { viewModel.take(files, move = true) }
+                            ToolButton(Icons.Rounded.SaveAlt, R.string.files_save, focus, enabled = files.isNotEmpty()) { saveToDevice(files) }
+                            ToolButton(Icons.Rounded.DeleteOutline, R.string.drive_delete, focus, enabled = changeable) { deleting = files }
+                            ToolButton(Icons.Rounded.Close, R.string.cancel, focus) { viewModel.stopMarking() }
+                        }
+                        Toolbar.PASTING -> {
+                            ToolButton(
+                                Icons.Rounded.ContentPaste,
+                                pasteLabel, focus, enabled = state.writable
+                            ) { viewModel.paste() }
+                            ToolButton(Icons.Rounded.CreateNewFolder, R.string.files_new_folder, focus, enabled = state.writable) { creating = true }
+                            ToolButton(Icons.Rounded.Close, R.string.cancel, focus) { viewModel.dropClipboard() }
+                        }
+                        Toolbar.ADDING -> {
+                            ToolButton(Icons.AutoMirrored.Rounded.NoteAdd, R.string.files_add_files, focus, enabled = state.writable) {
+                                filesPicker.open(arrayOf("*/*"))
+                            }
+                            ToolButton(Icons.Rounded.DriveFolderUpload, R.string.files_add_folder, focus, enabled = state.writable) { folderPicker.open(null) }
+                            ToolButton(Icons.Rounded.CreateNewFolder, R.string.files_new_folder, focus, enabled = state.writable) { creating = true }
+                            ToolButton(Icons.Rounded.Checklist, R.string.files_mark, focus, enabled = state.rows.isNotEmpty()) { viewModel.startMarking() }
+                        }
                     }
-                    ToolButton(Icons.Rounded.DriveFolderUpload, R.string.files_add_folder, focus, enabled = state.writable) { folderPicker.open(null) }
-                    ToolButton(Icons.Rounded.CreateNewFolder, R.string.files_new_folder, focus, enabled = state.writable) { creating = true }
-                    ToolButton(Icons.Rounded.Checklist, R.string.files_mark, focus, enabled = state.rows.isNotEmpty()) { viewModel.startMarking() }
                 }
             }
         }
-        FadingLazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            state = list,
-            contentPadding = PaddingValues(
-                start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 2.dp, bottom = 24.dp + bottomInset
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (state.loading) {
-                item { CircularProgressIndicator(Modifier.padding(18.dp).size(22.dp), strokeWidth = 2.dp) }
-            } else if (state.rows.isEmpty()) {
-                item {
-                    EmptyFolderCard(
-                        hint = when {
-                            !state.writable -> null
-                            clipboard != null -> stringResource(
-                                R.string.files_empty_paste,
-                                stringResource(if (clipboard.move) R.string.files_move_here else R.string.files_paste_here)
-                            )
-                            else -> stringResource(R.string.files_empty_hint)
-                        }
-                    )
-                }
-            }
-            items(state.rows, key = { it.entry.file.path }) { row ->
-                val file = row.entry.file
-                FileRowCard(
-                    row = row,
-                    marked = marked?.contains(file),
-                    focus = focus,
-                    onClick = {
-                        when {
-                            marked != null -> viewModel.toggle(file)
-                            row.entry.isDirectory -> viewModel.open(file)
-                            else -> menuFor = row
-                        }
-                    },
-                    onLongClick = { if (marked != null) viewModel.toggle(file) else viewModel.startMarking(file) },
-                    onMenu = { menuFor = row }
+        if (state.loading) {
+            item { CircularProgressIndicator(Modifier.padding(horizontal = ScreenHorizontalPadding).padding(18.dp).size(22.dp), strokeWidth = 2.dp) }
+        } else if (state.rows.isEmpty()) {
+            item {
+                EmptyFolderCard(
+                    modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
+                    hint = when {
+                        !state.writable -> null
+                        clipboard != null -> stringResource(
+                            R.string.files_empty_paste,
+                            stringResource(if (clipboard.move) R.string.files_move_here else R.string.files_paste_here)
+                        )
+                        else -> stringResource(R.string.files_empty_hint)
+                    }
                 )
             }
+        }
+        items(state.rows, key = { it.entry.file.path }) { row ->
+            val file = row.entry.file
+            FileRowCard(
+                row = row,
+                marked = marked?.contains(file),
+                focus = focus,
+                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).keptBelow { list.pinnedHeight() },
+                onClick = {
+                    when {
+                        marked != null -> viewModel.toggle(file)
+                        row.entry.isDirectory -> viewModel.open(file)
+                        else -> menuFor = row
+                    }
+                },
+                onLongClick = { if (marked != null) viewModel.toggle(file) else viewModel.startMarking(file) },
+                onMenu = { menuFor = row }
+            )
         }
     }
 
@@ -442,6 +462,28 @@ fun FileManagerScreen(onBackClick: () -> Unit) {
 
 private const val NAMES_SHOWN = 4
 
+/** The key of the row of buttons in the list. */
+private const val BUTTONS = "files-buttons"
+
+/** The top bar and the buttons come before the files in the list. */
+private const val ROWS_START = 2
+
+/** How much of the list the buttons cover once they are pinned. */
+private fun LazyListState.pinnedHeight(): Int = layoutInfo.visibleItemsInfo.firstOrNull { it.key == BUTTONS }?.size ?: 0
+
+/** A row that a gamepad comes to is shown whole, not under the pinned buttons. */
+@Composable
+private fun Modifier.keptBelow(pinnedHeight: () -> Int): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val height = remember { intArrayOf(0) }
+    return bringIntoViewRequester(view)
+        .onSizeChanged { height[0] = it.height }
+        .onFocusChanged {
+            if (it.hasFocus) scope.launch { view.bringIntoView(Rect(0f, -pinnedHeight().toFloat(), 1f, height[0].toFloat())) }
+        }
+}
+
 private enum class Toolbar { ADDING, MARKING, PASTING }
 
 /** A row of the list, or the button with its menu. */
@@ -485,10 +527,10 @@ private fun ToolButton(
 }
 
 @Composable
-private fun EmptyFolderCard(hint: String?) {
+private fun EmptyFolderCard(hint: String?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = neonShape(24.dp),
         color = scheme.surface,
         tonalElevation = 1.dp
@@ -534,12 +576,13 @@ private fun FileRowCard(
     focus: FocusMemory,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onMenu: () -> Unit
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val shape = neonShape(16.dp)
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = if (marked == true) scheme.primaryContainer.copy(alpha = 0.42f) else scheme.surface,
         tonalElevation = 1.dp
