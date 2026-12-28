@@ -1202,7 +1202,7 @@ SceInt32 rwlock_delete(KernelState &kernel, MemState &mem, const char *export_na
 // * Semaphore *
 // **************
 
-SceUID semaphore_create(KernelState &kernel, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, int init_val, int max_val) {
+SceUID semaphore_create(KernelState &kernel, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, int init_val, int max_val, const bool highest_may_be_0) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
     if (attr & ~allowed_attr::semaphore)
@@ -1211,7 +1211,7 @@ SceUID semaphore_create(KernelState &kernel, const char *export_name, const char
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
 
-    if (init_val < 0 || max_val <= 0 || init_val > max_val)
+    if (init_val < 0 || max_val < (highest_may_be_0 ? 0 : 1) || init_val > max_val)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
 
     const SemaphorePtr semaphore = std::make_shared<Semaphore>(attr);

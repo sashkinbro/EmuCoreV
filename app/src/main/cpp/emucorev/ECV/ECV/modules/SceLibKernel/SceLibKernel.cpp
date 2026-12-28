@@ -1391,7 +1391,7 @@ EXPORT(int, sceKernelCreateSema_16XX, const char *name, SceUInt attr, int initVa
     Ptr<SceKernelCreateSema_opt> options = Ptr<SceKernelCreateSema_opt>(stack_alloc(*thread->cpu, sizeof(SceKernelCreateSema_opt)));
     options.get(emuenv.mem)->maxVal = maxVal;
     options.get(emuenv.mem)->option = option;
-    int res = CALL_EXPORT(_sceKernelCreateSema, name, attr, initVal, options);
+    int res = CALL_EXPORT(_sceKernelCreateSema_16XX, name, attr, initVal, options);
     stack_free(*thread->cpu, sizeof(SceKernelCreateSema_opt));
     return res;
 }

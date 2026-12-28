@@ -1,7 +1,7 @@
 // EmuCoreV project
 // Copyright (C) 2026 EmuCoreV team
 // SPDX-License-Identifier: GPL-2.0-or-later
-// What a real console answered (lab programs twin1, twin6, twin8, twin15).
+// What a real console answered (lab programs twin1, twin6, twin8, twin15, twin55).
 // Include after kernel_lifecycle_tests.inc in the shared or host harness.
 
 #define EXPECT_ANSWER(call, answer) EXPECT_EQ(static_cast<uint32_t>(call), answer##u)
@@ -23,6 +23,23 @@ TEST(KernelConsoleAnswers, semaphore_counts_and_attributes) {
     EXPECT_EQ(semaphore_wait(env.kernel, "test", 1, id, 1, &time, false), 0);
     EXPECT_ANSWER(semaphore_wait(env.kernel, "test", 1, id, 1, &time, false), 0x80028005);
     EXPECT_EQ(time, 0u);
+}
+
+// Escape Plan (SDK 1.03) asks the function of old games for a highest count of 0 and stops at its start when it is refused (twin55)
+TEST(KernelConsoleAnswers, the_old_function_takes_a_highest_count_of_0) {
+    KernelLifecycleEnv env;
+    lifecycle_thread(env, 1);
+    const auto create = [&](const int count, const int max) { return semaphore_create(env.kernel, "test", "s", 1, 0, count, max, true); };
+    EXPECT_ANSWER(create(1, 0), 0x8002000F);
+    EXPECT_ANSWER(create(0, -1), 0x8002000F);
+    EXPECT_ANSWER(create(-1, 1), 0x8002000F);
+    EXPECT_ANSWER(create(2, 1), 0x8002000F);
+    const auto id = create(0, 0);
+    ASSERT_GT(id, 0);
+    EXPECT_ANSWER(semaphore_signal(env.kernel, "test", 1, id, 1, true), 0x80028103);
+    SceUInt32 time = 1000;
+    EXPECT_ANSWER(semaphore_wait(env.kernel, "test", 1, id, 1, &time, false), 0x8002000F);
+    EXPECT_EQ(semaphore_delete(env.kernel, "test", 1, id), 0);
 }
 
 // sysmodule.skprx makes its lock with 0x8000: refused like a game's, every sceSysmodule call of every game failed
