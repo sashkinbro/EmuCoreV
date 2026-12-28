@@ -14,6 +14,9 @@
   "common.delete": {
     "message": "Sil"
   },
+  "common.submit": {
+    "message": "Onayla"
+  },
   "common.please_wait": {
     "message": "Lütfen bekleyin..."
   },
@@ -28,6 +31,9 @@
   },
   "common.file_corrupted": {
     "message": "Dosya bozuk."
+  },
+  "common.microphone_disabled": {
+    "message": "Mikrofonu etkinleştirin."
   },
   "dialog.save_data.save.title": {
     "message": "Kaydet"
@@ -81,10 +87,10 @@
     "message": "Kaydediliyor...\nSistemi veya uygulamayı kapatmayın."
   },
   "dialog.save_data.save.could_not_save": {
-    "message": "Dosya kaydedilemedi.\nHafıza kartında yeterli boş alan yok. Uygulamadaki ilerlemenizi kaydetmek için en az {} daha boş alan oluşturmanız gerekiyor.\n\nBoş alan oluşturmak için PS düğmesine basarak uygulamayı duraklatın ve ardından başka uygulamaları ya da içerikleri silin."
+    "message": "Dosya kaydedilemedi.\nHafıza kartında yeterli boş alan yok. Uygulamadaki ilerlemenizi kaydetmek için en az {} daha boş alan oluşturmanız gerekiyor.\n\nBoş alan oluşturmak için PS tuşuna basarak uygulamayı duraklatın ve ardından başka uygulamaları ya da içerikleri silin."
   },
   "dialog.save_data.save.not_free_space": {
-    "message": "Hafıza kartında yeterli boş alan yok.\nUygulamayı kullanmaya devam etmek için en az {} daha boş alan oluşturmanız gerekiyor.\n\nUygulamayı duraklatmak için PS düğmesine basın ve ardından başka uygulamaları ya da içerikleri silin."
+    "message": "Hafıza kartında yeterli boş alan yok.\nUygulamayı kullanmaya devam etmek için en az {} daha boş alan oluşturmanız gerekiyor.\n\nUygulamayı duraklatmak için PS tuşuna basın ve ardından başka uygulamaları ya da içerikleri silin."
   },
   "dialog.save_data.info.details": {
     "message": "Ayrıntılı Bilgi"
@@ -97,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "Kupa kazandınız!"
+  },
+  "message.load_app_failed": {
+    "message": "“{}” yüklenemedi.\nAyrıntılar için ecv.log dosyasına bakın.\n1. Firmware yüklü mü?\n2. Kendi PS Vita uygulamanızın veya oyununuzun yeni bir dökümünü alıp ECV'ye yükleyin.\n3. Vitamin desteklenmiyor."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Lütfen bekleyin, shader'lar derleniyor..."
   }
 }

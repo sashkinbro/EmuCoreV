@@ -1,4 +1,7 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "Отмена"
   },
@@ -27,7 +30,7 @@
     "message": "Не удалось сохранить файл."
   },
   "common.file_corrupted": {
-    "message": "Файл поврежден."
+    "message": "Файл повреждён."
   },
   "common.microphone_disabled": {
     "message": "Включите микрофон."
@@ -39,10 +42,10 @@
     "message": "Загрузить"
   },
   "dialog.save_data.save.saving": {
-    "message": "Идет сохранение..."
+    "message": "Идёт сохранение..."
   },
   "dialog.save_data.load.loading": {
-    "message": "Идет загрузка..."
+    "message": "Идёт загрузка..."
   },
   "dialog.save_data.save.saving_complete": {
     "message": "Сохранение завершено."
@@ -54,22 +57,22 @@
     "message": "Удаление завершено."
   },
   "dialog.save_data.save.new_saved_data": {
-    "message": "Новые сохраненные данные"
+    "message": "Новые сохранённые данные"
   },
   "dialog.save_data.load.no_saved_data": {
-    "message": "Отсутствуют сохраненные данные."
+    "message": "Сохранённых данных нет."
   },
   "dialog.save_data.save.save_the_data": {
     "message": "Сохранить данные?"
   },
   "dialog.save_data.load.load_saved_data": {
-    "message": "Загрузить эти сохраненные данные?"
+    "message": "Загрузить эти сохранённые данные?"
   },
   "dialog.save_data.delete.delete_saved_data": {
-    "message": "Удалить эти сохраненные данные?"
+    "message": "Удалить эти сохранённые данные?"
   },
   "dialog.save_data.save.overwrite_saved_data": {
-    "message": "Перезаписать сохраненные данные?"
+    "message": "Перезаписать эти сохранённые данные?"
   },
   "dialog.save_data.save.cancel_saving": {
     "message": "Отменить сохранение?"
@@ -81,7 +84,7 @@
     "message": "Отменить удаление?"
   },
   "dialog.save_data.save.warning_saving": {
-    "message": "Идет сохранение...\nНе выключайте систему и не закрывайте приложение."
+    "message": "Идёт сохранение...\nНе выключайте систему и не закрывайте приложение."
   },
   "dialog.save_data.save.could_not_save": {
     "message": "Не удалось сохранить файл.\nНа карте памяти недостаточно свободного места. Для сохранения процента выполнения приложения необходимо не менее {} свободного места.\n\nДля освобождения места нажмите кнопку PS, чтобы приостановить приложение, и удалите другие приложения или данные."
@@ -93,15 +96,18 @@
     "message": "Подробности"
   },
   "dialog.save_data.info.updated": {
-    "message": "Обновлен"
+    "message": "Обновлено"
   },
   "dialog.trophy.preparing_start_app": {
     "message": "Подготовка к запуску приложения..."
   },
   "overlay.trophy_earned": {
-    "message": "Вы получили приз!"
+    "message": "Вы получили трофей!"
   },
   "message.load_app_failed": {
-    "message": "Не удалось загрузить \"{}\".\nПроверьте ecv.log, чтобы увидеть вывод консоли для получения подробной информации.\n1. Установлена ли у вас прошивка?\n2. Скопируйте собственное приложение(я)/игру(ы) и установите его на Vita 3K.\n3. Если вы хотите установить или запустить Vitamin, он не поддерживается."
+    "message": "Не удалось загрузить «{}».\nПодробности смотрите в ecv.log.\n1. Установлена ли прошивка?\n2. Сделайте новый дамп своего приложения или игры PS Vita и установите его в ECV.\n3. Vitamin не поддерживается."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Подождите, компилируются шейдеры..."
   }
 }

@@ -1,12 +1,21 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "Annulla"
   },
   "common.yes": {
     "message": "Sì"
   },
+  "common.no": {
+    "message": "No"
+  },
   "common.delete": {
     "message": "Elimina"
+  },
+  "common.submit": {
+    "message": "Conferma"
   },
   "common.please_wait": {
     "message": "Attendi..."
@@ -78,10 +87,10 @@
     "message": "Salvataggio in corso...\nNon spegnere il sistema né chiudere l'applicazione."
   },
   "dialog.save_data.save.could_not_save": {
-    "message": "Impossibile salvare il file.\nSpazio libero insufficiente sulla scheda di memoria. Per potere salvare l'avanzamento dell'applicazione, devono essere disponibili almeno {} di spazio libero.\n\nPer creare spazio libero, premi il tasto PS per mettere in pausa l'applicazione, quindi elimina altre applicazioni o del contenuto."
+    "message": "Impossibile salvare il file.\nSpazio libero insufficiente sulla scheda di memoria. Per poter salvare l'avanzamento dell'applicazione, devono essere disponibili almeno {} di spazio libero.\n\nPer creare spazio libero, premi il tasto PS per mettere in pausa l'applicazione, quindi elimina altre applicazioni o altri contenuti."
   },
   "dialog.save_data.save.not_free_space": {
-    "message": "Spazio libero insufficiente sulla scheda di memoria.\nPer continuare a usare l'applicazione, devono essere disponibili almeno {} di spazio libero.\n\nPremi il tasto PS per mettere in pausa l'applicazione, quindi elimina altre applicazioni o del contenuto."
+    "message": "Spazio libero insufficiente sulla scheda di memoria.\nPer continuare a usare l'applicazione, devono essere disponibili almeno {} di spazio libero.\n\nPremi il tasto PS per mettere in pausa l'applicazione, quindi elimina altre applicazioni o altri contenuti."
   },
   "dialog.save_data.info.details": {
     "message": "Dettagli"
@@ -94,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "Hai guadagnato un trofeo!"
+  },
+  "message.load_app_failed": {
+    "message": "Impossibile caricare «{}».\nTrovi i dettagli in ecv.log.\n1. Il firmware è installato?\n2. Rifai il dump della tua applicazione o del tuo gioco PS Vita e installalo in ECV.\n3. Vitamin non è supportato."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Attendi, compilazione degli shader..."
   }
 }

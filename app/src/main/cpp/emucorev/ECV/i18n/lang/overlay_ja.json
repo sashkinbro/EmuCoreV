@@ -1,4 +1,7 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "キャンセル"
   },
@@ -100,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "トロフィーを獲得しました！"
+  },
+  "message.load_app_failed": {
+    "message": "「{}」を読み込めませんでした。\n詳しくはecv.logを確認してください。\n1. ファームウェアはインストールされていますか？\n2. お持ちのPS Vitaアプリまたはゲームをダンプし直し、ECVにインストールしてください。\n3. Vitaminには対応していません。"
+  },
+  "overlay.compiling_shaders": {
+    "message": "お待ちください。シェーダーをコンパイル中です..."
   }
 }

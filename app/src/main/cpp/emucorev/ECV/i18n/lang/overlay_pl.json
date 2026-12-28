@@ -87,7 +87,7 @@
     "message": "Zapisywanie...\nNie wyłączaj systemu ani nie zamykaj aplikacji."
   },
   "dialog.save_data.save.could_not_save": {
-    "message": "Nie można zapisać pliku.\nNa karcie pamięci nie ma wystarczającej ilości wolnego miejsca. Na karcie pamięci nie ma wystarczającej ilości wolnego miejsca. Aby zapisać postęp w aplikacji, należy uzyskać co najmniej {} wolnego miejsca.\n\nAby uzyskać wolne miejsce, naciśnij przycisk PS w celu wstrzymania działania tej aplikacji, a następnie usuń inne aplikacje lub zawartość."
+    "message": "Nie można zapisać pliku.\nNa karcie pamięci nie ma wystarczającej ilości wolnego miejsca. Aby zapisać postęp w aplikacji, należy uzyskać co najmniej {} wolnego miejsca.\n\nAby uzyskać wolne miejsce, naciśnij przycisk PS w celu wstrzymania działania tej aplikacji, a następnie usuń inne aplikacje lub zawartość."
   },
   "dialog.save_data.save.not_free_space": {
     "message": "Na karcie pamięci nie ma wystarczającej ilości wolnego miejsca.\nAby kontynuować korzystanie z tej aplikacji, należy uzyskać co najmniej {} wolnego miejsca.\n\nNaciśnij przycisk PS, aby wstrzymać działanie tej aplikacji, a następnie usuń inne aplikacje lub zawartość."
@@ -105,6 +105,9 @@
     "message": "Udało Ci się zdobyć trofeum!"
   },
   "message.load_app_failed": {
-    "message": "Nie udało się wczytać \"{}\".\nSprawdź plik ecv.log, aby zobaczyć szczegóły na konsoli.\n1. Czy zainstalowałeś oprogramowanie (firmware)?\n2. Zrób ponowny zrzut swojej aplikacji/gry PS Vita i zainstaluj ją na ECV.\n3. Instalacja lub uruchamianie Vitamin nie jest wspierane."
+    "message": "Nie udało się wczytać „{}”.\nSzczegóły znajdziesz w pliku ecv.log.\n1. Czy firmware jest zainstalowany?\n2. Zrób nowy zrzut własnej aplikacji lub gry PS Vita i zainstaluj go w ECV.\n3. Vitamin nie jest obsługiwany."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Poczekaj, trwa kompilacja shaderów..."
   }
 }

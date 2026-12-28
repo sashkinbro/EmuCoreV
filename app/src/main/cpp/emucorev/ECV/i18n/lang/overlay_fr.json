@@ -1,4 +1,7 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "Annuler"
   },
@@ -11,11 +14,14 @@
   "common.delete": {
     "message": "Supprimer"
   },
+  "common.submit": {
+    "message": "Valider"
+  },
   "common.please_wait": {
     "message": "Merci de patienter..."
   },
   "common.an_error_occurred": {
-    "message": "Une erreur est survenue.\nCode d'erreur: {}"
+    "message": "Une erreur est survenue.\nCode d'erreur : {}"
   },
   "common.could_not_load": {
     "message": "Le chargement du fichier a échoué."
@@ -81,10 +87,10 @@
     "message": "Sauvegarde en cours...\nNe pas éteindre le système, ni fermer l'application."
   },
   "dialog.save_data.save.could_not_save": {
-    "message": "La sauvegarde du fichier a échoué.\nEspace libre insuffisant sur la carte mémoire. Pour sauvegarder votre progression dans cette application, vous devez libérer au moins {} d'espace.\n\nPour libérer de l'espace, appuyez sur la touche PS pour mette cette application en pause, puis supprimez d'autres applications ou contenus."
+    "message": "La sauvegarde du fichier a échoué.\nEspace libre insuffisant sur la carte mémoire. Pour sauvegarder votre progression dans cette application, vous devez libérer au moins {} d'espace.\n\nPour libérer de l'espace, appuyez sur la touche PS pour mettre cette application en pause, puis supprimez d'autres applications ou contenus."
   },
   "dialog.save_data.save.not_free_space": {
-    "message": "Espace libre insuffisant sur la carte mémoire.\nPour continuer à utiliser cette application,vous devez libérer au moins {} d'espace.\n\nAppuyez sur la touche PS pour mette cette application en pause, puis supprimez d'autres applications ou contenus."
+    "message": "Espace libre insuffisant sur la carte mémoire.\nPour continuer à utiliser cette application, vous devez libérer au moins {} d'espace.\n\nAppuyez sur la touche PS pour mettre cette application en pause, puis supprimez d'autres applications ou contenus."
   },
   "dialog.save_data.info.details": {
     "message": "Détails"
@@ -97,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "Vous avez obtenu un trophée !"
+  },
+  "message.load_app_failed": {
+    "message": "Impossible de charger « {} ».\nConsultez ecv.log pour les détails.\n1. Le firmware est-il installé ?\n2. Refaites un dump de votre application ou jeu PS Vita et installez-le dans ECV.\n3. Vitamin n'est pas pris en charge."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Veuillez patienter, compilation des shaders..."
   }
 }

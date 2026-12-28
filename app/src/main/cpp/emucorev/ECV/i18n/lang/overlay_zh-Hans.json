@@ -1,4 +1,7 @@
 {
+  "common.ok": {
+    "message": "确定"
+  },
   "common.cancel": {
     "message": "取消"
   },
@@ -93,7 +96,7 @@
     "message": "详细信息"
   },
   "dialog.save_data.info.updated": {
-    "message": "升级日期"
+    "message": "更新日期"
   },
   "dialog.trophy.preparing_start_app": {
     "message": "正在准备启动应用程序…"
@@ -102,6 +105,9 @@
     "message": "已获得奖杯！"
   },
   "message.load_app_failed": {
-    "message": "无法读取“{}”，\n请检查ecv.log查看控制台输出的详细信息。\n1、您是否安装了固件？\n2、重新提取您已拥有的PS Vita应用程序/游戏，并在ECV中安装。\n3、如果您想要安装/运行Vitamin是不支持的。"
+    "message": "无法加载“{}”。\n详细信息请查看 ecv.log。\n1. 是否已安装固件？\n2. 请重新转储你自己的 PS Vita 应用或游戏，并安装到 ECV。\n3. 不支持 Vitamin。"
+  },
+  "overlay.compiling_shaders": {
+    "message": "请稍等，正在编译着色器…"
   }
 }

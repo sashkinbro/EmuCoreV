@@ -1,4 +1,7 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "Abbrechen"
   },
@@ -11,11 +14,14 @@
   "common.delete": {
     "message": "Löschen"
   },
+  "common.submit": {
+    "message": "Bestätigen"
+  },
   "common.please_wait": {
     "message": "Warte bitte ..."
   },
   "common.an_error_occurred": {
-    "message": "Ein Fehle ist aufgetreten.\nFehlercode: {}"
+    "message": "Ein Fehler ist aufgetreten.\nFehlercode: {}"
   },
   "common.could_not_load": {
     "message": "Laden der Datei gescheitert."
@@ -97,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "Du hast eine Trophäe freigeschaltet!"
+  },
+  "message.load_app_failed": {
+    "message": "„{}“ konnte nicht geladen werden.\nEinzelheiten stehen in ecv.log.\n1. Ist die Firmware installiert?\n2. Erstelle einen neuen Dump deiner eigenen PS-Vita-Anwendung und installiere ihn in ECV.\n3. Vitamin wird nicht unterstützt."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Bitte warten, Shader werden kompiliert ..."
   }
 }

@@ -1,4 +1,7 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "Cancelar"
   },
@@ -100,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "Você conquistou um troféu!"
+  },
+  "message.load_app_failed": {
+    "message": "Não foi possível carregar “{}”.\nVeja os detalhes em ecv.log.\n1. O firmware está instalado?\n2. Refaça o dump do seu aplicativo ou jogo de PS Vita e instale-o no ECV.\n3. O Vitamin não é compatível."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Aguarde, compilando shaders..."
   }
 }

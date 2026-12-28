@@ -1,12 +1,21 @@
 {
+  "common.ok": {
+    "message": "OK"
+  },
   "common.cancel": {
     "message": "Cancelar"
   },
   "common.yes": {
     "message": "Sí"
   },
+  "common.no": {
+    "message": "No"
+  },
   "common.delete": {
     "message": "Eliminar"
+  },
+  "common.submit": {
+    "message": "Enviar"
   },
   "common.please_wait": {
     "message": "Espera un momento..."
@@ -94,5 +103,11 @@
   },
   "overlay.trophy_earned": {
     "message": "¡Has ganado un trofeo!"
+  },
+  "message.load_app_failed": {
+    "message": "No se pudo cargar «{}».\nConsulta los detalles en ecv.log.\n1. ¿Está instalado el firmware?\n2. Vuelve a volcar tu propia aplicación o juego de PS Vita e instálalo en ECV.\n3. Vitamin no es compatible."
+  },
+  "overlay.compiling_shaders": {
+    "message": "Espera, compilando shaders..."
   }
 }
