@@ -420,8 +420,9 @@ inline bool parse_kernel_sync(const std::vector<uint8_t> &data,
             case SyncSnapshotKind::semaphore:
                 for (int j = 0; j < 3; ++j)
                     v[j] = static_cast<uint32_t>(reader.i32());
-                // the count may be below zero: the console takes a negative number to signal with (measured, program twin1)
-                if (static_cast<int32_t>(v[0]) <= 0 || static_cast<int32_t>(v[1]) > static_cast<int32_t>(v[0]) || static_cast<int32_t>(v[2]) < 0 || static_cast<int32_t>(v[2]) > static_cast<int32_t>(v[0])) {
+                // the count may be below zero: the console takes a negative number to signal with (measured, program twin1);
+                // the highest one may be 0: the function of old games takes it (twin55, Escape Plan)
+                if (static_cast<int32_t>(v[0]) < 0 || static_cast<int32_t>(v[1]) > static_cast<int32_t>(v[0]) || static_cast<int32_t>(v[2]) < 0 || static_cast<int32_t>(v[2]) > static_cast<int32_t>(v[0])) {
                     error = "invalid semaphore counts";
                     return false;
                 }

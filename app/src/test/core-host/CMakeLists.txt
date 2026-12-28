@@ -243,7 +243,7 @@ add_executable(savestate_host_tests EXCLUDE_FROM_ALL
     "${CORE_ROOT}/io/src/device.cpp" "${CORE_ROOT}/io/src/file.cpp" "${CORE_ROOT}/io/src/filesystem.cpp"
     "${CORE_ROOT}/io/src/io.cpp" "${CORE_ROOT}/io/src/state_functions.cpp" "${CORE_ROOT}/rtc/src/rtc.cpp"
     "${CORE_ROOT}/util/src/string_utils.cpp" "${CORE_ROOT}/util/src/fs_utils.cpp")
-target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp good_moment_tests.cpp mapped_buffers_tests.cpp staged_install_tests.cpp game_overlay_tests.cpp)
+target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp good_moment_tests.cpp kernel_sync_decoder_tests.cpp mapped_buffers_tests.cpp staged_install_tests.cpp game_overlay_tests.cpp)
 target_include_directories(savestate_host_tests PRIVATE ${SS_INCLUDES})
 target_compile_definitions(savestate_host_tests PRIVATE ${SS_DEFINES})
 set_target_properties(savestate_host_tests PROPERTIES CXX_STANDARD 23) # kernel headers use std::expected
