@@ -1,6 +1,6 @@
 # EmuCoreV
 
-[![Get it on Google Play](https://img.shields.io/badge/Google_Play-EmuCoreV-01875f.svg?logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.sbro.emucorev)
+[![Get EmuCoreV on Google Play](https://img.shields.io/badge/Google_Play-100K%2B_Downloads-414141?logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.sbro.emucorev)
 [![License: GPL v2+](https://img.shields.io/badge/License-GPL%20v2%2B-blue.svg)](LICENSE)
 [![Support on Patreon](https://img.shields.io/badge/Patreon-Support%20EmuCoreV-ff424d.svg?logo=patreon&logoColor=white)](https://www.patreon.com/c/emucore/membership)
 [![Join Discord](https://img.shields.io/badge/Discord-Join%20our%20server-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/c5EBeNRpz2)
@@ -108,6 +108,7 @@ EmuCoreV adds its own Android interface, catalog, installer flow, storage handli
 If you want to support ongoing development or join the community:
 
 - Official website: https://emucorev.web.app
+- Google Play: https://play.google.com/store/apps/details?id=com.sbro.emucorev (100K+ downloads)
 - Patreon: https://www.patreon.com/c/emucore/membership
 - Discord: https://discord.gg/c5EBeNRpz2
 - More apps by the author: https://play.google.com/store/apps/dev?id=7136622298887775989
