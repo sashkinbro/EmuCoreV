@@ -73,7 +73,7 @@ class SettingsTabsUiContractTest {
             .resolve("ui/settings/SettingsTabContent.kt")
             .readText()
         val proBranch = Regex(
-            """SettingsTab\.Pro\s*->\s*Column\([\s\S]*?SettingsTab\.Graphics"""
+            """SettingsTab\.Pro\s*->\s*settingsBlocks[\s\S]*?Column\([\s\S]*?SettingsTab\.Graphics"""
         ).find(source)?.value.orEmpty()
 
         assertTrue("The Pro settings tab must use a dedicated column", proBranch.isNotBlank())

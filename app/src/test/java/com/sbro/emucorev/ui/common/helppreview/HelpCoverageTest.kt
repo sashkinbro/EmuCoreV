@@ -65,7 +65,7 @@ class HelpCoverageTest {
 
     @Test fun thePictureIsFoundUnderASummaryToo() {
         // The help itself has a blank line in it: the last paragraph alone is not the text the picture is filed under.
-        val help = context.getString(key("settings_help_screen_filter"))
+        val help = context.getString(key("settings_help_gpu_driver"))
         assertTrue(help.contains("\n\n"))
         assertNotNull(findHelpPreview(context, help))
         assertNotNull(findHelpPreview(context, "Summary\n\n$help"))

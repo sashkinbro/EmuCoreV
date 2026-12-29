@@ -67,9 +67,23 @@ private fun chipDecoration(selected: Boolean, shape: Shape): Modifier {
     }
 }
 
+/** The theme's own kind of chip, where it has one, wins over the shape the screen asks for. */
+@Composable
+private fun variantShape(shape: Shape): Shape = when (LocalThemeExtras.current.chip) {
+    ChipVariant.DEFAULT -> shape
+    ChipVariant.PILL -> RoundedCornerShape(50)
+    ChipVariant.SQUARE -> RoundedCornerShape(2.dp)
+    ChipVariant.TAG -> TagChipShape
+}
+
 /** What a chip says in the colours of a chosen one, without a chip: the mark that slides under it is the chip. */
 @Composable
-fun PassingChip(label: @Composable () -> Unit, modifier: Modifier = Modifier, leadingIcon: @Composable (() -> Unit)? = null) {
+fun PassingChip(
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    shape: Shape = FilterChipDefaults.shape
+) {
     val content = MaterialTheme.colorScheme.onPrimaryContainer
     M3FilterChip(
         selected = false,
@@ -77,6 +91,7 @@ fun PassingChip(label: @Composable () -> Unit, modifier: Modifier = Modifier, le
         label = label,
         modifier = modifier,
         leadingIcon = leadingIcon,
+        shape = variantShape(shape),
         colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent, labelColor = content, iconColor = content),
         border = null
     )
@@ -101,13 +116,7 @@ fun FilterChip(
     val extras = LocalThemeExtras.current
     val style = extras.uiStyle
     val variant = extras.chip
-    val variantShape: Shape? = when (variant) {
-        ChipVariant.DEFAULT -> null
-        ChipVariant.PILL -> RoundedCornerShape(50)
-        ChipVariant.SQUARE -> RoundedCornerShape(2.dp)
-        ChipVariant.TAG -> TagChipShape
-    }
-    val effectiveShape = variantShape ?: shape
+    val effectiveShape = variantShape(shape)
     val decorated = style in setOf(UiStyle.CLASSIC, UiStyle.LUNA, UiStyle.S60, UiStyle.AERO, UiStyle.BUBBLE, UiStyle.PIXEL)
     StyledTouchTarget(decorated || variant != ChipVariant.DEFAULT) { M3FilterChip(
         selected = selected,

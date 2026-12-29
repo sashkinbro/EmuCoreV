@@ -4,6 +4,7 @@
 package com.sbro.emucorev.ui.common
 
 import com.sbro.emucorev.ui.theme.style.PassingChip
+import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -517,6 +518,7 @@ internal fun <T : Any> PagedTabStrip(
     }
 
     val colors = premiumFilterChipColors()
+    val shape = neonChipShape()
     CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) { Layout(
         modifier = modifier
             .fillMaxWidth()
@@ -532,11 +534,13 @@ internal fun <T : Any> PagedTabStrip(
                     selected = true,
                     onClick = {},
                     label = {},
+                    shape = shape,
                     colors = colors,
                     modifier = Modifier.layoutId(MARK).focusProperties { canFocus = false }.clearAndSetSemantics { }
                 )
                 tabs.forEachIndexed { index, tab ->
                     PassingChip(
+                        shape = shape,
                         label = { TabLabel(label(tab)) },
                         leadingIcon = icon?.let { { TabIcon(it(tab)) } },
                         modifier = Modifier
@@ -553,6 +557,7 @@ internal fun <T : Any> PagedTabStrip(
                     onClick = { onSelected(tab) },
                     label = { TabLabel(label(tab)) },
                     leadingIcon = icon?.let { { TabIcon(it(tab)) } },
+                    shape = shape,
                     colors = colors,
                     modifier = Modifier
                         .layoutId(CHIP)
