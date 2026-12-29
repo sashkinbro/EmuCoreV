@@ -3,7 +3,11 @@
 
 package com.sbro.emucorev.ui.profile
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
 import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
+import com.sbro.emucorev.ui.common.tvGamepadFocusableCard
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import com.sbro.emucorev.ui.common.rememberTabbedScreen
@@ -196,7 +200,6 @@ import com.sbro.emucorev.data.VitaCoverIndex
 import androidx.compose.ui.graphics.RectangleShape
 import com.sbro.emucorev.ui.common.PremiumLoadingAnimation
 import com.sbro.emucorev.ui.common.ScreenTopBar
-import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import com.sbro.emucorev.ui.common.shimmer
 import com.sbro.emucorev.ui.common.UrlImage
@@ -215,6 +218,7 @@ import java.util.Date
 import java.util.Locale
 import com.sbro.emucorev.ui.common.FadingLazyColumn
 import com.sbro.emucorev.ui.common.fadingVerticalScroll
+import kotlinx.coroutines.flow.drop
 
 private enum class ProfileTab {
     Overview,
@@ -695,6 +699,14 @@ private fun ProfileBottomNav(
                 }
             }
             SideEffect { if (state.bounds != bounds) state.bounds = bounds }
+            // A gamepad's focus that stands on the tabs goes on to the one that opens.
+            var focused by remember { mutableStateOf(false) }
+            LaunchedEffect(state) {
+                snapshotFlow { state.current }.drop(1).collect {
+                    withFrameNanos { }
+                    if (focused) runCatching { focus.requestFocus() }
+                }
+            }
             Box(
                 Modifier
                     .align(AbsoluteAlignment.TopLeft)
@@ -703,6 +715,7 @@ private fun ProfileBottomNav(
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), neonShape(20.dp))
             )
             Row(
+                modifier = Modifier.onFocusChanged { focused = it.hasFocus },
                 horizontalArrangement = Arrangement.spacedBy(NAV_TAB_GAP),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -717,7 +730,7 @@ private fun ProfileBottomNav(
                             .height(NAV_TAB_HEIGHT)
                             .semantics { selected = tab == state.current }
                             .then(if (tab == state.current) Modifier.focusRequester(focus) else Modifier)
-                            .gamepadFocusableCard(
+                            .tvGamepadFocusableCard(
                                 shape = neonShape(20.dp),
                                 interactionSource = interactionSource,
                                 addFocusTarget = false
