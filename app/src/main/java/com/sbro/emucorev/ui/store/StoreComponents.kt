@@ -3,6 +3,9 @@
 
 package com.sbro.emucorev.ui.store
 
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.ui.common.focusFrame
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -71,10 +74,66 @@ import com.sbro.emucorev.ui.theme.style.Surface
 /** Opens the Store on a tab key ("themes", "wallpapers", "sounds", "controls", "gamemenu", "fonts"); null where there is no Store. */
 val LocalOpenStore = staticCompositionLocalOf<((String?) -> Unit)?> { null }
 
-/** Compact "Get more in Store" button used by the Settings sections; renders nothing without a Store host. */
+/** The way from a section of the settings to its shelf in the Store; nothing without a Store host. */
 @Composable
 fun StoreEntryButton(tab: String, modifier: Modifier = Modifier, horizontalPadding: Dp = 16.dp) {
     val open = LocalOpenStore.current ?: return
+    if (LocalTvUiEnvironment.current.enabled) {
+        TvStoreEntryButton(tab, open, modifier, horizontalPadding)
+        return
+    }
+    val scheme = MaterialTheme.colorScheme
+    val shape = neonShape(20.dp)
+    val touches = remember { MutableInteractionSource() }
+    val shelf = when (tab) {
+        "wallpapers" -> R.string.store_tab_wallpapers
+        "sounds" -> R.string.store_tab_sounds
+        "controls" -> R.string.store_tab_controls
+        "fonts" -> R.string.store_tab_fonts
+        "gamemenu" -> R.string.store_tab_game_menu
+        else -> R.string.store_tab_themes
+    }
+    Surface(
+        onClick = { open(tab) },
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding, vertical = 6.dp)
+            .pressScale(touches)
+            .focusFrame(shape),
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+        interactionSource = touches
+    ) {
+        Row(
+            modifier = Modifier
+                .background(Brush.linearGradient(listOf(scheme.primary.copy(alpha = 0.26f), scheme.primary.copy(alpha = 0.08f))))
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(42.dp).background(scheme.primary, neonShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Storefront, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(24.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.store_get_more),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = scheme.onSurface
+                )
+                Text(stringResource(shelf), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** A TV keeps the compact button. */
+@Composable
+private fun TvStoreEntryButton(tab: String, open: (String?) -> Unit, modifier: Modifier, horizontalPadding: Dp) {
     // As wide as the rows around it, or the way down with a remote goes past it.
     Row(modifier = modifier.fillMaxWidth().tvFocusGroup().padding(horizontal = horizontalPadding, vertical = 6.dp)) {
         FilledTonalButton(
