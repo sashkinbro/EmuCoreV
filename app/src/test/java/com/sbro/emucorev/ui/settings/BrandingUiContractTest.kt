@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class BrandingUiContractTest {
@@ -59,7 +60,10 @@ class BrandingUiContractTest {
 
     @Test
     fun iconGeneratorSupportsReproducibleCheckMode() {
-        val script = appModuleRoot().parent.resolve("tools/generate_drawer_icons.py").readText()
+        // tools/ is a folder of the developer, not of the repository
+        val generator = appModuleRoot().parent.resolve("tools/generate_drawer_icons.py")
+        assumeTrue("No tools folder here", Files.exists(generator))
+        val script = generator.readText()
 
         assertTrue("--check" in script)
         assertTrue("ic_launcher_pro_foreground.xml" in script || "ic_launcher{suffix}_foreground.xml" in script)
