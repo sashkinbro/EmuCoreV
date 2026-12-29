@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.shaders
 
+import com.sbro.emucorev.ui.common.dialogCutoutPadding
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
@@ -145,7 +146,7 @@ internal fun ShaderPresetPicker(
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 680.dp),
+            modifier = Modifier.dialogCutoutPadding().fillMaxWidth(0.94f).heightIn(max = 680.dp),
             shape = neonShape(24.dp), color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
         ) {

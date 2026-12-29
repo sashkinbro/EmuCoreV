@@ -2586,6 +2586,7 @@ private fun ProProfileCustomizationDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .dialogCutoutPadding()
                 .padding(
                     start = if (isLandscape) 10.dp else 14.dp,
                     top = if (isLandscape) 10.dp else 14.dp,

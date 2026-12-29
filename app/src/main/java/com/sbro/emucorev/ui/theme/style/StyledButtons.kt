@@ -340,7 +340,11 @@ fun FilledTonalButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = defaultButtonShape(ButtonDefaults.filledTonalShape),
-    colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
+    // The accent of a chosen tab: Material's own default is a second colour that nothing else here has.
+    colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ),
     elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
