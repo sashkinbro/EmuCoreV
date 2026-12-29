@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.sbro.emucorev.ui.theme.style.themePattern
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
+import androidx.compose.runtime.rememberUpdatedState
 
 /** Keeps the platform Dialog and every caller's properties/layout/input contract intact. */
 @Composable
@@ -134,4 +137,21 @@ private fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> if (baseContext !== this) baseContext.findActivity() else null
     else -> null
+}
+
+/**
+ * Called inside a sheet, which has a window of its own: Back there calls [onBack]. A sheet listens for Back in the
+ * window under it, which does not get the press while the sheet is open.
+ */
+@Composable
+internal fun SheetBackHandler(onBack: () -> Unit) {
+    val view = LocalView.current
+    val latest = rememberUpdatedState(onBack)
+    DisposableEffect(view) {
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = latest.value()
+        }
+        view.findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher?.addCallback(callback)
+        onDispose { callback.remove() }
+    }
 }
