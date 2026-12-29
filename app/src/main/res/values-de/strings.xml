@@ -923,6 +923,8 @@
     <string name="pro_promo_profile_body">Wochenaktivität, Serien, Platzierung und Spielerkarte.</string>
     <string name="pro_promo_hide">Vorerst ausblenden</string>
     <string name="pro_reminder_title">EmuCoreV Pro freischalten</string>
+    <string name="pro_reminder_themes_body">Die ganze App wird dunkelrot, was abends angenehmer für die Augen ist. Auch das Symbol auf dem Startbildschirm wird golden.</string>
+    <string name="pro_reminder_profile_body">Sieh, was und wie viel du spielst: Aktivität der Woche, Tagesserien, Verlauf der Spielzeit und deinen Platz in der Weltrangliste. Dazu gibt es eine Spielerkarte, die du Freunden zeigen kannst.</string>
     <string name="pro_reminder_later">Später</string>
     <string name="pro_reminder_body">Crimson-Design, goldenes App-Symbol, erweiterte Statistik und Spielerkarte. Einmal kaufen, für immer behalten.</string>
     <string name="pro_price_loading">Preis wird geladen</string>

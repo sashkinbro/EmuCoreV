@@ -921,6 +921,8 @@
     <string name="pro_promo_profile_body">每周活动记录、连续天数、排名和玩家卡片。</string>
     <string name="pro_promo_hide">暂时隐藏</string>
     <string name="pro_reminder_title">解锁 EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">整个应用变为深红色，晚上看起来更护眼。主屏幕上的图标也会变成金色。</string>
+    <string name="pro_reminder_profile_body">看看自己玩了什么、玩了多久：一周活动、连续天数、游玩时长历史和全球排名。还可以保存玩家卡片，展示给朋友看。</string>
     <string name="pro_reminder_later">稍后</string>
     <string name="pro_reminder_body">Crimson 主题、金色图标、详细统计和玩家卡片。一次购买，永久拥有。</string>
     <string name="pro_price_loading">正在加载价格</string>

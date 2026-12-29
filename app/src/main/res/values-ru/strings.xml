@@ -925,6 +925,8 @@
     <string name="pro_promo_profile_body">Активность за неделю, серии, ранг и карточка игрока.</string>
     <string name="pro_promo_hide">Пока скрыть</string>
     <string name="pro_reminder_title">Откройте EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">Всё приложение становится тёмно-красным, и вечером глазам легче. Вместе с темой золотой становится и иконка на главном экране.</string>
+    <string name="pro_reminder_profile_body">Смотрите, во что и сколько вы играете: активность за неделю, серии дней, история времени игры и место в мировом рейтинге. А ещё сохраните карточку игрока, чтобы показать её друзьям.</string>
     <string name="pro_reminder_later">Позже</string>
     <string name="pro_reminder_body">Тема Crimson, золотая иконка, расширенная статистика и карточка игрока. Одна покупка — навсегда.</string>
     <string name="pro_price_loading">Загрузка цены</string>

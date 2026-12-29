@@ -163,11 +163,13 @@ enum class ProPromoVariant(
     @StringRes val title: Int,
     @StringRes val body: Int,
     /** Optional image shown instead of [icon] (the library card shows the gold Pro app icon). */
-    @DrawableRes val image: Int? = null
+    @DrawableRes val image: Int? = null,
+    /** What the window says about this part; the general one has nothing to add. */
+    @StringRes val details: Int? = null
 ) {
     LIBRARY("library", Icons.Rounded.Star, R.string.pro_promo_library_title, R.string.pro_promo_library_body, R.drawable.ic_drawer_app_pro),
-    THEMES("themes", Icons.Rounded.Palette, R.string.pro_promo_themes_title, R.string.pro_promo_themes_body),
-    PROFILE("profile", Icons.Rounded.Insights, R.string.pro_promo_profile_title, R.string.pro_promo_profile_body)
+    THEMES("themes", Icons.Rounded.Palette, R.string.pro_promo_themes_title, R.string.pro_promo_themes_body, details = R.string.pro_reminder_themes_body),
+    PROFILE("profile", Icons.Rounded.Insights, R.string.pro_promo_profile_title, R.string.pro_promo_profile_body, details = R.string.pro_reminder_profile_body)
 }
 
 private fun Context.findActivity(): Activity? {
@@ -439,7 +441,6 @@ fun ProReminderDialog(
     onGetPro: () -> Unit,
     onLater: () -> Unit
 ) {
-    val general = variant == ProPromoVariant.LIBRARY
     AppAlertDialog(
         onDismissRequest = onLater,
         showEyebrow = false,
@@ -452,11 +453,26 @@ fun ProReminderDialog(
                 contentScale = ContentScale.Fit
             )
         },
-        title = { Text(text = stringResource(if (general) R.string.pro_reminder_title else variant.title)) },
+        title = { Text(text = stringResource(R.string.pro_reminder_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // One part of Pro, another each time, told in full above what the whole of it is.
+                variant.details?.let { details ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(variant.title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(details),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
-                    text = stringResource(if (general) R.string.pro_reminder_body else variant.body),
+                    text = stringResource(R.string.pro_reminder_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

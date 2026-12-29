@@ -908,6 +908,8 @@
     <string name="pro_promo_profile_body">Aktivitas mingguan, rentetan, peringkat, dan kartu pemain.</string>
     <string name="pro_promo_hide">Sembunyikan dulu</string>
     <string name="pro_reminder_title">Buka EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">Seluruh aplikasi menjadi merah tua, lebih nyaman di mata pada malam hari. Ikon di layar utama juga berubah menjadi emas.</string>
+    <string name="pro_reminder_profile_body">Lihat apa yang Anda mainkan dan berapa lama: aktivitas seminggu, rentetan hari, riwayat waktu bermain, dan posisi Anda di peringkat dunia. Simpan juga kartu pemain untuk ditunjukkan kepada teman.</string>
     <string name="pro_reminder_later">Nanti</string>
     <string name="pro_reminder_body">Tema Crimson, ikon emas, statistik lengkap, dan kartu pemain. Sekali beli, milik Anda selamanya.</string>
     <string name="pro_price_loading">Memuat harga</string>

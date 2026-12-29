@@ -908,6 +908,8 @@
     <string name="pro_promo_profile_body">1週間のプレイ履歴、連続日数、順位、プレイヤーカード。</string>
     <string name="pro_promo_hide">今は表示しない</string>
     <string name="pro_reminder_title">EmuCoreV Proを解除</string>
+    <string name="pro_reminder_themes_body">アプリ全体が濃い赤になり、夜でも目が疲れにくくなります。ホーム画面のアイコンもゴールドに変わります。</string>
+    <string name="pro_reminder_profile_body">何をどれだけ遊んだかがわかります。1週間のプレイ履歴、連続日数、プレイ時間の推移、世界ランキングの順位を確認できます。友だちに見せられるプレイヤーカードも保存できます。</string>
     <string name="pro_reminder_later">あとで</string>
     <string name="pro_reminder_body">Crimsonテーマ、金色のアイコン、詳しい統計、プレイヤーカード。一度の購入でずっと使えます。</string>
     <string name="pro_price_loading">価格を読み込み中</string>

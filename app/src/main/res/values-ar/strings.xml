@@ -927,6 +927,8 @@
     <string name="pro_promo_profile_body">نشاط الأسبوع وسلاسل الأيام والترتيب وبطاقة اللاعب.</string>
     <string name="pro_promo_hide">إخفاء الآن</string>
     <string name="pro_reminder_title">احصل على EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">يصبح التطبيق كله بالأحمر الداكن، وهو أريح للعين في المساء. وتصبح أيقونة الشاشة الرئيسية ذهبية أيضًا.</string>
+    <string name="pro_reminder_profile_body">اعرف ماذا تلعب وكم تلعب: نشاط الأسبوع والأيام المتتالية وسجل مدة اللعب وترتيبك العالمي. واحفظ بطاقة لاعب لتريها لأصدقائك.</string>
     <string name="pro_reminder_later">لاحقًا</string>
     <string name="pro_reminder_body">سمة Crimson وأيقونة ذهبية وإحصاءات مفصلة وبطاقة لاعب. تشتريه مرة واحدة ويبقى لك دائمًا.</string>
     <string name="pro_price_loading">جارٍ تحميل السعر</string>

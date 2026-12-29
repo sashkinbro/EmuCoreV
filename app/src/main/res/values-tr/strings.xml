@@ -923,6 +923,8 @@
     <string name="pro_promo_profile_body">Haftalık etkinlik, seriler, sıralama ve oyuncu kartı.</string>
     <string name="pro_promo_hide">Şimdilik gizle</string>
     <string name="pro_reminder_title">EmuCoreV Pro\'yu açın</string>
+    <string name="pro_reminder_themes_body">Uygulamanın tamamı koyu kırmızı olur, akşamları gözü daha az yorar. Ana ekrandaki simge de altın rengine döner.</string>
+    <string name="pro_reminder_profile_body">Neyi ne kadar oynadığınızı görün: haftalık etkinlik, gün serileri, oynama süresi geçmişi ve dünya sıralamasındaki yeriniz. Bir de arkadaşlarınıza göstermek için oyuncu kartı kaydedin.</string>
     <string name="pro_reminder_later">Sonra</string>
     <string name="pro_reminder_body">Crimson teması, altın simge, ayrıntılı istatistikler ve oyuncu kartı. Tek satın alma, sonsuza dek sizin.</string>
     <string name="pro_price_loading">Fiyat yükleniyor</string>

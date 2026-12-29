@@ -911,6 +911,8 @@
     <string name="pro_promo_profile_body">Aktywność w tygodniu, serie, pozycja w rankingu i karta gracza.</string>
     <string name="pro_promo_hide">Na razie ukryj</string>
     <string name="pro_reminder_title">Odblokuj EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">Cała aplikacja staje się ciemnoczerwona, co wieczorem mniej męczy oczy. Razem z nią złota staje się ikona na ekranie głównym.</string>
+    <string name="pro_reminder_profile_body">Sprawdź, w co i ile grasz: aktywność w tygodniu, serie dni, historia czasu gry i miejsce w światowym rankingu. Zapisz też kartę gracza, żeby pokazać ją znajomym.</string>
     <string name="pro_reminder_later">Później</string>
     <string name="pro_reminder_body">Motyw Crimson, złota ikona, rozszerzone statystyki i karta gracza. Jeden zakup — na zawsze.</string>
     <string name="pro_price_loading">Wczytywanie ceny</string>

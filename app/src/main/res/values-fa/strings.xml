@@ -909,6 +909,8 @@
     <string name="pro_promo_profile_body">فعالیت هفتگی، روزهای پیاپی، رتبه و کارت بازیکن.</string>
     <string name="pro_promo_hide">فعلاً پنهان شود</string>
     <string name="pro_reminder_title">باز کردن EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">کل برنامه قرمز تیره می‌شود که شب‌ها برای چشم راحت‌تر است. آیکون صفحهٔ اصلی هم طلایی می‌شود.</string>
+    <string name="pro_reminder_profile_body">ببینید چه بازی می‌کنید و چقدر: فعالیت هفته، روزهای پیاپی، تاریخچهٔ زمان بازی و جایگاهتان در رتبه‌بندی جهانی. یک کارت بازیکن هم ذخیره کنید تا به دوستانتان نشان دهید.</string>
     <string name="pro_reminder_later">بعداً</string>
     <string name="pro_reminder_body">تم Crimson، آیکون طلایی، آمار پیشرفته و کارت بازیکن. یک بار خرید، برای همیشه.</string>
     <string name="pro_price_loading">در حال بارگذاری قیمت</string>

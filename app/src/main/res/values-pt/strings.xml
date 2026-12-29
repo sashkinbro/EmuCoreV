@@ -924,6 +924,8 @@
     <string name="pro_promo_profile_body">Atividade semanal, sequências, ranking e cartão de jogador.</string>
     <string name="pro_promo_hide">Ocultar por enquanto</string>
     <string name="pro_reminder_title">Desbloqueie o EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">Todo o aplicativo fica vermelho-escuro, mais confortável para os olhos à noite. O ícone da tela inicial também fica dourado.</string>
+    <string name="pro_reminder_profile_body">Veja o que você joga e quanto: atividade da semana, sequências de dias, histórico do tempo de jogo e seu lugar no ranking mundial. E salve um cartão de jogador para mostrar aos amigos.</string>
     <string name="pro_reminder_later">Mais tarde</string>
     <string name="pro_reminder_body">Tema Crimson, ícone dourado, estatísticas avançadas e cartão de jogador. Uma única compra, para sempre.</string>
     <string name="pro_price_loading">Carregando preço</string>

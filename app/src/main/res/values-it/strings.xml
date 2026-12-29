@@ -924,6 +924,8 @@
     <string name="pro_promo_profile_body">Attività settimanale, serie, grado e scheda giocatore.</string>
     <string name="pro_promo_hide">Nascondi per ora</string>
     <string name="pro_reminder_title">Sblocca EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">Tutta l\'app diventa rosso scuro, più riposante per gli occhi la sera. Anche l\'icona nella schermata Home diventa dorata.</string>
+    <string name="pro_reminder_profile_body">Guarda a cosa giochi e quanto: attività della settimana, serie di giorni, cronologia del tempo di gioco e il tuo posto nella classifica mondiale. E salva una scheda giocatore da mostrare agli amici.</string>
     <string name="pro_reminder_later">Più tardi</string>
     <string name="pro_reminder_body">Tema Crimson, icona dorata, statistiche avanzate e scheda giocatore. Un solo acquisto, per sempre.</string>
     <string name="pro_price_loading">Caricamento prezzo</string>

@@ -909,6 +909,8 @@
     <string name="pro_promo_profile_body">Weekly activity, streaks, rank and a Player Card.</string>
     <string name="pro_promo_hide">Hide for now</string>
     <string name="pro_reminder_title">Unlock EmuCoreV Pro</string>
+    <string name="pro_reminder_themes_body">The whole app turns dark red, which is easier on the eyes in the evening. The icon on your home screen turns gold with it.</string>
+    <string name="pro_reminder_profile_body">See what you play and how much: activity for the week, day streaks, play-time history and your place in the world ranking. And save a Player Card to show your friends.</string>
     <string name="pro_reminder_later">Later</string>
     <string name="pro_reminder_body">Crimson theme, gold icon, extended stats and a Player Card. One purchase, yours forever.</string>
     <string name="pro_price_loading">Loading price</string>
