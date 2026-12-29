@@ -148,6 +148,7 @@ class PlayerProfileRepository(context: Context) {
     private val auth = FirebaseAuth.getInstance()
     private val firestore = FirebaseFirestore.getInstance()
     private val catalogRepository = VitaCatalogRepository(appContext)
+    private val gameStatsRepository by lazy { GameStatsRepository(appContext) }
     private val coverUrlCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun observeAuthState(): Flow<PlayerAccount?> = callbackFlow {
@@ -598,7 +599,10 @@ class PlayerProfileRepository(context: Context) {
                 CoverArtRepository.get(appContext).buildPublicCoverUrl(titleId = serial, candidatePath = candidate)
             }
         }
+        val statDeltas = ArrayList<GameStatsDelta>(validEntries.size)
         val applied = firestore.runTransaction { transaction ->
+            // Firestore may run this again after a conflict.
+            statDeltas.clear()
             val snapshot = transaction.get(userRef)
             val rememberedBatches = snapshot.stringList(FIELD_SYNCED_BATCH_IDS)
             if (ProfileDocLogic.isBatchApplied(rememberedBatches, batchId)) {
@@ -628,6 +632,17 @@ class PlayerProfileRepository(context: Context) {
                     }
                 }
                 changedGames[gameKey] = nextGame
+                if (isValidGameStatKey(gameKey)) {
+                    statDeltas += GameStatsDelta(
+                        key = gameKey,
+                        serial = entry.titleId,
+                        title = cleanTitle,
+                        durationMs = entry.durationMs,
+                        sessions = entry.sessionCount,
+                        lastPlayedAtMs = entry.lastPlayedAtMs,
+                        firstPlay = previousTotal == 0L
+                    )
+                }
             }
 
             val totalPlayTimeMs = (snapshot.getLong(FIELD_TOTAL_PLAY_TIME_MS) ?: 0L) + validEntries.sumOf { it.second.durationMs }
@@ -729,6 +744,11 @@ class PlayerProfileRepository(context: Context) {
             }
             true
         }.await()
+        // The community's statistics are additive and must never make play-time persistence fail.
+        if (applied && statDeltas.isNotEmpty()) {
+            runCatchingCancellable { gameStatsRepository.recordDeltas(statDeltas) }
+                .onFailure { error -> Log.w(TAG, "Community game statistics were not sent", error) }
+        }
         // Trophy sync is additive and must never make play-time persistence fail.
         if (applied) runCatchingCancellable { VitaTrophyProfileRepository(appContext).syncPublicSummary() }
     }

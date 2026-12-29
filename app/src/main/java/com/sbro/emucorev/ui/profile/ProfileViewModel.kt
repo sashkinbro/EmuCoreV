@@ -5,6 +5,7 @@ package com.sbro.emucorev.ui.profile
 
 import android.app.Activity
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -15,6 +16,9 @@ import com.sbro.emucorev.core.ProPurchaseManager
 import com.sbro.emucorev.data.CloudEmulatorProfile
 import com.sbro.emucorev.data.CloudEmulatorSettingsRepository
 import com.sbro.emucorev.data.FriendRequestBlockedException
+import com.sbro.emucorev.data.GameDeviceStat
+import com.sbro.emucorev.data.GameStatsRepository
+import com.sbro.emucorev.data.GameTopPeriod
 import com.sbro.emucorev.data.PlayerAccount
 import com.sbro.emucorev.data.PlayerActivityDay
 import com.sbro.emucorev.data.PlayerDevice
@@ -29,6 +33,7 @@ import com.sbro.emucorev.data.ProfileFeedEvent
 import com.sbro.emucorev.data.ProfileFriendship
 import com.sbro.emucorev.data.ProfileSocialRepository
 import com.sbro.emucorev.data.ReauthCancelledException
+import com.sbro.emucorev.data.TopGameStat
 import com.sbro.emucorev.data.TrophyCloudRepository
 import com.sbro.emucorev.data.VitaCatalogRepository
 import com.sbro.emucorev.data.VitaTrophyProfileRepository
@@ -46,6 +51,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 
+enum class TopGamesSort {
+    PlayTime,
+    Players,
+    Sessions,
+    Recent
+}
+
 data class ProfileUiState(
     val account: PlayerAccount? = null,
     val profile: PlayerProfile? = null,
@@ -54,6 +66,19 @@ data class ProfileUiState(
     val leaderboard: List<PlayerLeaderboardEntry> = emptyList(),
     val searchResults: List<PlayerLeaderboardEntry> = emptyList(),
     val leaderboardSearchQuery: String = "",
+    val topGames: List<TopGameStat> = emptyList(),
+    val topGamesPeriod: GameTopPeriod = GameTopPeriod.AllTime,
+    val topGamesSort: TopGamesSort = TopGamesSort.PlayTime,
+    val topGamesQuery: String = "",
+    val isTopGamesLoading: Boolean = false,
+    val hasLoadedTopGames: Boolean = false,
+    val topGamesUpdatedAtMs: Long = 0L,
+    val topGamesTotalGames: Int = 0,
+    val topGamesTotalPlayTimeMs: Long = 0L,
+    val topGamesTotalPlayers: Int = 0,
+    val deviceStatsGame: TopGameStat? = null,
+    val deviceStats: List<GameDeviceStat> = emptyList(),
+    val isDeviceStatsLoading: Boolean = false,
     val rankInsights: PlayerRankInsights? = null,
     val activity: List<PlayerActivityDay> = emptyList(),
     val devices: List<PlayerDevice> = emptyList(),
@@ -89,6 +114,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private val repository = PlayerProfileRepository(application)
     private val proPurchaseManager = ProPurchaseManager.getInstance(application)
     private val catalogRepository = VitaCatalogRepository(application)
+    private val gameStatsRepository = GameStatsRepository(application)
     private val deviceRepository = ProfileDeviceRepository(application)
     private val cloudSettingsRepository = CloudEmulatorSettingsRepository(application)
     private val trophyRepository = VitaTrophyProfileRepository(application)
@@ -97,6 +123,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     private var profileJob: Job? = null
+    private var lastDerivedRefreshAtMs = 0L
+    /** The play time the rank was last asked for with, null before the first time. */
+    private var lastDerivedTotalMs: Long? = null
     private var viewedProfileJob: Job? = null
     private var searchJob: Job? = null
     private var rankJob: Job? = null
@@ -109,6 +138,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         repository.loadLeaderboardPage(cursor = cursor, rankOffset = rankOffset)
     }
     private var leaderboardJob: Job? = null
+    private var topGamesJob: Job? = null
     private var allLeaderboard: List<PlayerLeaderboardEntry> = emptyList()
     private var allSearchResults: List<PlayerLeaderboardEntry> = emptyList()
     private var allFeed: List<ProfileFeedEvent> = emptyList()
@@ -128,6 +158,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 trophiesJob?.cancel()
                 blocksJob?.cancel()
                 leaderboardJob?.cancel()
+                topGamesJob?.cancel()
+                lastDerivedTotalMs = null
                 leaderboardPager.invalidate()
                 allLeaderboard = emptyList()
                 allSearchResults = emptyList()
@@ -143,6 +175,19 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         leaderboard = emptyList(),
                         searchResults = emptyList(),
                         leaderboardSearchQuery = "",
+                        topGames = emptyList(),
+                        topGamesPeriod = GameTopPeriod.AllTime,
+                        topGamesSort = TopGamesSort.PlayTime,
+                        topGamesQuery = "",
+                        isTopGamesLoading = false,
+                        hasLoadedTopGames = false,
+                        topGamesUpdatedAtMs = 0L,
+                        topGamesTotalGames = 0,
+                        topGamesTotalPlayTimeMs = 0L,
+                        topGamesTotalPlayers = 0,
+                        deviceStatsGame = null,
+                        deviceStats = emptyList(),
+                        isDeviceStatsLoading = false,
                         rankInsights = null,
                         activity = emptyList(),
                         devices = emptyList(),
@@ -264,7 +309,138 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             "Leaderboard" -> _uiState.value.let { state ->
                 if (!state.hasLoadedLeaderboard || state.leaderboardLoadFailed) refreshLeaderboard()
             }
+            "TopGames" -> if (!_uiState.value.hasLoadedTopGames) refreshTopGames()
             "Stats" -> if (!_uiState.value.hasLoadedActivity) loadActivity()
+        }
+    }
+
+    fun refreshTopGames(forceRefresh: Boolean = false) {
+        topGamesJob?.cancel()
+        val period = _uiState.value.topGamesPeriod
+        _uiState.update { it.copy(isTopGamesLoading = true, errorMessage = null) }
+        topGamesJob = viewModelScope.launch {
+            runCatchingCancellable { gameStatsRepository.loadTopGames(period, forceRefresh = forceRefresh) }
+                .onSuccess { snapshot ->
+                    if (_uiState.value.topGamesPeriod == snapshot.period) {
+                        _uiState.update {
+                            it.copy(
+                                topGames = snapshot.entries,
+                                topGamesUpdatedAtMs = snapshot.updatedAtMs,
+                                topGamesTotalGames = snapshot.totalGames,
+                                topGamesTotalPlayTimeMs = snapshot.totalPlayTimeMs,
+                                topGamesTotalPlayers = snapshot.totalPlayers,
+                                isTopGamesLoading = false,
+                                hasLoadedTopGames = true
+                            )
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    Log.w("ProfileViewModel", "Top games load failed", error)
+                    _uiState.update {
+                        it.copy(
+                            isTopGamesLoading = false,
+                            hasLoadedTopGames = true,
+                            errorMessage = getApplication<Application>().getString(R.string.profile_top_games_load_failed)
+                        )
+                    }
+                }
+        }
+    }
+
+    fun selectTopGamesPeriod(period: GameTopPeriod) {
+        if (_uiState.value.topGamesPeriod == period) return
+        _uiState.update {
+            it.copy(
+                topGamesPeriod = period,
+                topGames = emptyList(),
+                topGamesUpdatedAtMs = 0L,
+                topGamesTotalGames = 0,
+                topGamesTotalPlayTimeMs = 0L,
+                topGamesTotalPlayers = 0,
+                isTopGamesLoading = false,
+                hasLoadedTopGames = false
+            )
+        }
+        refreshTopGames()
+    }
+
+    fun updateTopGamesSort(sort: TopGamesSort) {
+        _uiState.update { it.copy(topGamesSort = sort) }
+    }
+
+    fun updateTopGamesQuery(query: String) {
+        _uiState.update { it.copy(topGamesQuery = query.take(48)) }
+    }
+
+    fun openTopGameDetails(game: TopGameStat, onOpen: (Long) -> Unit) {
+        val knownCatalogId = game.igdbId
+        if (knownCatalogId != null) {
+            onOpen(knownCatalogId)
+            return
+        }
+        viewModelScope.launch {
+            val catalogId = withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    catalogRepository.findForGame(game.serial, game.title)?.igdbId
+                }.getOrNull()
+            }
+            if (catalogId != null) {
+                onOpen(catalogId)
+            } else {
+                _uiState.update {
+                    it.copy(errorMessage = getApplication<Application>().getString(R.string.profile_catalog_game_not_found, game.title))
+                }
+            }
+        }
+    }
+
+    fun openDeviceStats(game: TopGameStat) {
+        _uiState.update {
+            it.copy(
+                deviceStatsGame = game,
+                deviceStats = emptyList(),
+                isDeviceStatsLoading = true,
+                errorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            runCatchingCancellable {
+                gameStatsRepository.loadDeviceStats(game.groupKeys.ifEmpty { listOf(game.key) })
+            }
+                .onSuccess { stats ->
+                    _uiState.update { state ->
+                        if (state.deviceStatsGame?.key == game.key) {
+                            state.copy(deviceStats = stats, isDeviceStatsLoading = false)
+                        } else {
+                            state
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    Log.w("ProfileViewModel", "Device stats load failed", error)
+                    _uiState.update { state ->
+                        if (state.deviceStatsGame?.key == game.key) {
+                            state.copy(
+                                isDeviceStatsLoading = false,
+                                errorMessage = getApplication<Application>()
+                                    .getString(R.string.profile_game_devices_load_failed)
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+        }
+    }
+
+    fun dismissDeviceStats() {
+        _uiState.update {
+            it.copy(
+                deviceStatsGame = null,
+                deviceStats = emptyList(),
+                isDeviceStatsLoading = false
+            )
         }
     }
 
@@ -606,7 +782,6 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             ) { profile ->
-                val previousTotal = _uiState.value.profile?.totalPlayTimeMs
                 _uiState.update {
                     it.copy(
                         profile = profile,
@@ -614,7 +789,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         isProfileLoading = false
                     )
                 }
-                if (profile != null && profile.totalPlayTimeMs != previousTotal) {
+                val now = System.currentTimeMillis()
+                if (profile != null && shouldRefreshProfileDerived(lastDerivedTotalMs, profile.totalPlayTimeMs, lastDerivedRefreshAtMs, now)) {
+                    lastDerivedRefreshAtMs = now
+                    lastDerivedTotalMs = profile.totalPlayTimeMs
                     loadRankInsights(profile.totalPlayTimeMs)
                     refreshTrophies()
                 }
@@ -733,3 +911,23 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 }
+
+/**
+ * Rank insights and the trophies are expensive; own-profile snapshots arrive on every
+ * play-time flush. Refresh on the first snapshot, otherwise only when playtime grew by at least
+ * [MIN_DERIVED_REFRESH_DELTA_MS] and [MIN_DERIVED_REFRESH_INTERVAL_MS] has elapsed.
+ */
+internal fun shouldRefreshProfileDerived(
+    previousTotalMs: Long?,
+    newTotalMs: Long,
+    lastRefreshAtMs: Long,
+    nowMs: Long
+): Boolean {
+    if (previousTotalMs == null) return true
+    if (newTotalMs == previousTotalMs) return false
+    if (kotlin.math.abs(newTotalMs - previousTotalMs) < MIN_DERIVED_REFRESH_DELTA_MS) return false
+    return nowMs - lastRefreshAtMs >= MIN_DERIVED_REFRESH_INTERVAL_MS
+}
+
+internal const val MIN_DERIVED_REFRESH_DELTA_MS = 60_000L
+internal const val MIN_DERIVED_REFRESH_INTERVAL_MS = 30_000L

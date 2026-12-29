@@ -94,6 +94,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -116,6 +117,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
@@ -225,6 +227,7 @@ private enum class ProfileTab {
     Games,
     Achievements,
     Leaderboard,
+    TopGames,
     Stats
 }
 
@@ -245,6 +248,7 @@ fun ProfileScreen(
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Every tab has a list, and with it a place, of its own; all of it outlives a look at another player.
     val pages = rememberTabbedScreen(ProfileTab.entries)
+    val ownGamesByKey = remember(uiState.games) { uiState.games.associateBy { it.gameKey } }
     val scope = rememberCoroutineScope()
     val tabFocus = remember { FocusRequester() }
     val tv = LocalTvUiEnvironment.current.enabled
@@ -258,6 +262,15 @@ fun ProfileScreen(
     var showBlockedPlayers by rememberSaveable { mutableStateOf(false) }
     var trophyFilter by rememberSaveable { mutableStateOf("all") }
     val isViewingLeaderboardProfile = uiState.viewedProfile != null || uiState.isViewedProfileLoading
+
+    uiState.deviceStatsGame?.let { game ->
+        TopGameDevicesDialog(
+            game = game,
+            stats = uiState.deviceStats,
+            isLoading = uiState.isDeviceStatsLoading,
+            onDismiss = viewModel::dismissDeviceStats
+        )
+    }
 
     if (showProCustomization && uiState.profile != null) {
         ProProfileCustomizationDialog(
@@ -574,6 +587,53 @@ fun ProfileScreen(
                                 item {
                                     LaunchedEffect(uiState.leaderboard.size) { viewModel.loadMoreLeaderboard() }
                                     LeaderboardRowSkeleton()
+                                }
+                            }
+                        }
+
+                        ProfileTab.TopGames -> {
+                            item {
+                                RevealOnEnter(revealKey = "top-games-header-${uiState.account?.uid}") {
+                                    ProfileTopGamesHeader(
+                                        period = uiState.topGamesPeriod,
+                                        totalGames = uiState.topGamesTotalGames,
+                                        totalPlayTimeMs = uiState.topGamesTotalPlayTimeMs,
+                                        totalPlayers = uiState.topGamesTotalPlayers,
+                                        updatedAtMs = uiState.topGamesUpdatedAtMs,
+                                        isLoading = uiState.isTopGamesLoading || !uiState.hasLoadedTopGames,
+                                        query = uiState.topGamesQuery,
+                                        onPeriodChange = viewModel::selectTopGamesPeriod,
+                                        onQueryChange = viewModel::updateTopGamesQuery,
+                                        onRefresh = { viewModel.refreshTopGames(forceRefresh = true) }
+                                    )
+                                }
+                            }
+                            item {
+                                RevealOnEnter(revealKey = "top-games-controls") {
+                                    TopGamesSortRow(
+                                        sort = uiState.topGamesSort,
+                                        onSortChange = viewModel::updateTopGamesSort
+                                    )
+                                }
+                            }
+                            val visibleTopGames = sortedTopGames(
+                                entries = uiState.topGames,
+                                sort = uiState.topGamesSort,
+                                query = uiState.topGamesQuery
+                            )
+                            if (uiState.topGames.isEmpty() && (uiState.isTopGamesLoading || !uiState.hasLoadedTopGames)) {
+                                items(6, key = { "top-games-skeleton-$it" }) { TopGameStatSkeletonRow() }
+                            } else if (visibleTopGames.isEmpty()) {
+                                item { EmptyProfileState(text = stringResource(R.string.profile_top_games_empty)) }
+                            } else {
+                                itemsIndexed(visibleTopGames, key = { _, game -> game.key }) { index, game ->
+                                    TopGameStatRow(
+                                        game = game,
+                                        rank = index + 1,
+                                        ownStat = ownGamesByKey[game.key],
+                                        onDevicesClick = { viewModel.openDeviceStats(game) },
+                                        onClick = { viewModel.openTopGameDetails(game, onOpenGameDetails) }
+                                    )
                                 }
                             }
                         }
@@ -3905,7 +3965,7 @@ private fun RankBadge(rank: Int?) {
 }
 
 @Composable
-private fun SkeletonBlock(modifier: Modifier = Modifier) {
+internal fun SkeletonBlock(modifier: Modifier = Modifier) {
     Box(modifier = modifier.shimmer())
 }
 
@@ -3964,7 +4024,7 @@ private fun StatChip(
 }
 
 @Composable
-private fun ProfileCoverArt(
+internal fun ProfileCoverArt(
     path: String?,
     title: String,
     modifier: Modifier = Modifier,
@@ -4004,6 +4064,7 @@ private fun ProfileTab.titleRes(): Int = when (this) {
     ProfileTab.Games -> R.string.profile_tab_games
     ProfileTab.Achievements -> R.string.profile_tab_achievements
     ProfileTab.Leaderboard -> R.string.profile_tab_leaderboard
+    ProfileTab.TopGames -> R.string.profile_tab_top_games
     ProfileTab.Stats -> R.string.profile_tab_stats
 }
 
@@ -4012,6 +4073,7 @@ private fun ProfileTab.icon(): androidx.compose.ui.graphics.vector.ImageVector =
     ProfileTab.Games -> Icons.Rounded.SportsEsports
     ProfileTab.Achievements -> Icons.Rounded.EmojiEvents
     ProfileTab.Leaderboard -> Icons.Rounded.Leaderboard
+    ProfileTab.TopGames -> Icons.Rounded.LocalFireDepartment
     ProfileTab.Stats -> Icons.Rounded.BarChart
 }
 
@@ -4113,7 +4175,7 @@ private fun formatDate(timestampMs: Long): String {
 }
 
 @Composable
-private fun TopGameTimeBadge(text: String, modifier: Modifier = Modifier) {
+internal fun TopGameTimeBadge(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = neonPillShape(),
@@ -4130,7 +4192,7 @@ private fun TopGameTimeBadge(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TopGameMetaPill(icon: ImageVector, text: String) {
+internal fun TopGameMetaPill(icon: ImageVector, text: String) {
     Surface(
         shape = neonPillShape(),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
