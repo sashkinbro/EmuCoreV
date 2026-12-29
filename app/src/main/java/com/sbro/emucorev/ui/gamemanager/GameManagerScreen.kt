@@ -547,7 +547,7 @@ private fun GraphicsProfileSection(
         SliderRow(
             title = stringResource(R.string.settings_core_resolution_label),
             description = stringResource(R.string.settings_help_resolution),
-            valueText = stringResource(R.string.settings_core_resolution_value, config.resolutionMultiplier),
+            valueText = LiveGraphicsSettings.formatResolution(config.resolutionMultiplier),
             value = config.resolutionMultiplier,
             valueRange = LiveGraphicsSettings.resolutionRange,
             steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS,

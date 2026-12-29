@@ -156,7 +156,6 @@
     <string name="settings_core_vsync">Вертикальная синхронизация (VSync)</string>
     <string name="settings_core_high_accuracy">Режим повышенной точности GPU</string>
     <string name="settings_core_resolution_label">Множитель разрешения</string>
-    <string name="settings_core_resolution_value">Масштаб рендеринга: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Непрозрачность кнопок</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Фильтр экрана</string>
@@ -426,7 +425,6 @@
     <string name="emulation_exit_cancel_action">Отмена</string>
     <string name="emulation_menu_overlay_live">Эти изменения применяются сразу.</string>
     <string name="emulation_menu_next_launch">Эти изменения подействуют при следующем запуске игры.</string>
-    <string name="emulation_menu_resolution_value">Масштаб рендера %1$.1fx</string>
     <string name="settings_resolution_multiplier">Множитель разрешения</string>
     <string name="settings_stretch_display_area">Растянуть изображение на весь экран</string>
     <string name="settings_pstv_mode">Режим PSTV</string>
@@ -2208,7 +2206,7 @@
     <string name="companion_status_paused">Приостановлено</string>
     <string name="companion_sound_on">Звук вкл.</string>
     <string name="companion_sound_muted">Без звука</string>
-    <string name="companion_speed_normal">Скорость 1×</string>
+    <string name="companion_speed_normal">Скорость 1x</string>
     <string name="companion_speed_fast">Без ограничения</string>
     <string name="settings_dual_screen_gameplay">Показывать игру на втором экране</string>
     <string name="settings_gamepad_mapping_title">Назначение кнопок геймпада</string>

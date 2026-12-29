@@ -279,7 +279,6 @@
     <string name="settings_core_vsync">المزامنة الرأسية (VSync)</string>
     <string name="settings_core_high_accuracy">وضع GPU عالي الدقة</string>
     <string name="settings_core_resolution_label">مضاعف الدقة</string>
-    <string name="settings_core_resolution_value">مقياس الرسم: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">عتامة الأزرار</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">فلتر الشاشة</string>
@@ -689,7 +688,6 @@
     <string name="emulation_exit_cancel_action">إلغاء</string>
     <string name="emulation_menu_overlay_live">تنطبق هذه التغييرات على الفور.</string>
     <string name="emulation_menu_next_launch">تسري هذه التغييرات عند تشغيل اللعبة في المرة القادمة.</string>
-    <string name="emulation_menu_resolution_value">مقياس التصيير %1$.1fx</string>
     <string name="settings_resolution_multiplier">مضاعف الدقة</string>
     <string name="settings_stretch_display_area">تمديد الصورة إلى كامل الشاشة</string>
     <string name="settings_pstv_mode">وضع PSTV</string>
@@ -2218,7 +2216,7 @@
     <string name="companion_status_paused">متوقف مؤقتًا</string>
     <string name="companion_sound_on">الصوت مفعّل</string>
     <string name="companion_sound_muted">مكتوم</string>
-    <string name="companion_speed_normal">السرعة 1×</string>
+    <string name="companion_speed_normal">السرعة 1x</string>
     <string name="companion_speed_fast">بلا حد</string>
     <string name="settings_dual_screen_gameplay">عرض اللعبة على الشاشة الثانية</string>
     <string name="settings_gamepad_mapping_title">أزرار يد التحكم</string>

@@ -156,7 +156,6 @@
     <string name="settings_core_vsync">वर्टिकल सिंक (VSync)</string>
     <string name="settings_core_high_accuracy">ज़्यादा सटीक GPU मोड</string>
     <string name="settings_core_resolution_label">रिज़ॉल्यूशन कितने गुना</string>
-    <string name="settings_core_resolution_value">रेंडर स्केल: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">बटनों की अपारदर्शिता</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">स्क्रीन फ़िल्टर</string>
@@ -426,7 +425,6 @@
     <string name="emulation_exit_cancel_action">रद्द करें</string>
     <string name="emulation_menu_overlay_live">ये परिवर्तन तुरंत लागू होते हैं।</string>
     <string name="emulation_menu_next_launch">ये बदलाव अगली बार गेम चलाने पर लागू होंगे।</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx रेंडर स्केल</string>
     <string name="settings_resolution_multiplier">रिज़ॉल्यूशन मल्टीप्लायर</string>
     <string name="settings_stretch_display_area">तस्वीर पूरी स्क्रीन पर फैलाएँ</string>
     <string name="settings_pstv_mode">PSTV मोड</string>
@@ -2198,7 +2196,7 @@
     <string name="companion_status_paused">रुका हुआ</string>
     <string name="companion_sound_on">आवाज़ चालू</string>
     <string name="companion_sound_muted">आवाज़ बंद</string>
-    <string name="companion_speed_normal">1× रफ़्तार</string>
+    <string name="companion_speed_normal">1x रफ़्तार</string>
     <string name="companion_speed_fast">बिना सीमा</string>
     <string name="settings_dual_screen_gameplay">गेम दूसरी स्क्रीन पर दिखाएँ</string>
     <string name="settings_gamepad_mapping_title">गेमपैड के बटन</string>

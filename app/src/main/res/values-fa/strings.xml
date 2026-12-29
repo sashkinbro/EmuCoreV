@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">همگام‌سازی عمودی (VSync)</string>
     <string name="settings_core_high_accuracy">حالت GPU دقیق‌تر</string>
     <string name="settings_core_resolution_label">ضریب وضوح</string>
-    <string name="settings_core_resolution_value">مقیاس رندر: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">کدری دکمه‌ها</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">فیلتر صفحه</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">لغو</string>
     <string name="emulation_menu_overlay_live">این تغییرات بلافاصله اعمال می‌شوند.</string>
     <string name="emulation_menu_next_launch">این تغییرها دفعهٔ بعد که بازی را اجرا کنید اعمال می‌شوند.</string>
-    <string name="emulation_menu_resolution_value">مقیاس رندر %1$.1fx</string>
     <string name="settings_resolution_multiplier">ضریب تفکیک‌پذیری</string>
     <string name="settings_stretch_display_area">کشیدن تصویر تا کل صفحه</string>
     <string name="settings_pstv_mode">حالت PSTV</string>
@@ -2199,7 +2197,7 @@
     <string name="companion_status_paused">مکث‌شده</string>
     <string name="companion_sound_on">صدا روشن</string>
     <string name="companion_sound_muted">بی‌صدا</string>
-    <string name="companion_speed_normal">سرعت 1×</string>
+    <string name="companion_speed_normal">سرعت 1x</string>
     <string name="companion_speed_fast">نامحدود</string>
     <string name="settings_dual_screen_gameplay">نمایش بازی روی صفحهٔ دوم</string>
     <string name="settings_gamepad_mapping_title">نگاشت دکمه‌های دسته</string>

@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">Synchronizacja pionowa</string>
     <string name="settings_core_high_accuracy">Tryb większej dokładności GPU</string>
     <string name="settings_core_resolution_label">Mnożnik rozdzielczości</string>
-    <string name="settings_core_resolution_value">Skala renderowania: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Krycie przycisków</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Filtr ekranu</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">Anuluj</string>
     <string name="emulation_menu_overlay_live">Te zmiany są stosowane od razu.</string>
     <string name="emulation_menu_next_launch">Te zmiany zadziałają przy następnym uruchomieniu gry.</string>
-    <string name="emulation_menu_resolution_value">Skala renderowania %1$.1fx</string>
     <string name="settings_resolution_multiplier">Mnożnik rozdzielczości</string>
     <string name="settings_stretch_display_area">Rozciągnij obraz na cały ekran</string>
     <string name="settings_pstv_mode">Tryb PSTV</string>
@@ -2208,7 +2206,7 @@
     <string name="companion_status_paused">Wstrzymano</string>
     <string name="companion_sound_on">Dźwięk wł.</string>
     <string name="companion_sound_muted">Wyciszono</string>
-    <string name="companion_speed_normal">Szybkość 1×</string>
+    <string name="companion_speed_normal">Szybkość 1x</string>
     <string name="companion_speed_fast">Bez limitu</string>
     <string name="settings_dual_screen_gameplay">Pokazuj grę na drugim ekranie</string>
     <string name="settings_gamepad_mapping_title">Przypisanie przycisków gamepada</string>

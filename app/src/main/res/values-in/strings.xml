@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">Sinkronisasi vertikal</string>
     <string name="settings_core_high_accuracy">Mode GPU akurasi tinggi</string>
     <string name="settings_core_resolution_label">Pengali resolusi</string>
-    <string name="settings_core_resolution_value">Skala render: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Opasitas tombol</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Filter layar</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">Batal</string>
     <string name="emulation_menu_overlay_live">Perubahan ini langsung berlaku.</string>
     <string name="emulation_menu_next_launch">Perubahan ini berlaku saat game dijalankan berikutnya.</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx skala render</string>
     <string name="settings_resolution_multiplier">Pengganda resolusi</string>
     <string name="settings_stretch_display_area">Regangkan gambar ke seluruh layar</string>
     <string name="settings_pstv_mode">Mode PSTV</string>
@@ -2194,7 +2192,7 @@
     <string name="companion_status_paused">Dijeda</string>
     <string name="companion_sound_on">Suara aktif</string>
     <string name="companion_sound_muted">Tanpa suara</string>
-    <string name="companion_speed_normal">Kecepatan 1×</string>
+    <string name="companion_speed_normal">Kecepatan 1x</string>
     <string name="companion_speed_fast">Tanpa batas</string>
     <string name="settings_dual_screen_gameplay">Tampilkan game di layar kedua</string>
     <string name="settings_gamepad_mapping_title">Pemetaan Tombol Kontroler</string>

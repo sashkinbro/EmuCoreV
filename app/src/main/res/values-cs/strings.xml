@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">Vertikální synchronizace</string>
     <string name="settings_core_high_accuracy">Režim vyšší přesnosti GPU</string>
     <string name="settings_core_resolution_label">Násobitel rozlišení</string>
-    <string name="settings_core_resolution_value">Měřítko vykreslování: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Krytí tlačítek</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Filtr obrazovky</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">Zrušit</string>
     <string name="emulation_menu_overlay_live">Tyto změny se projeví okamžitě.</string>
     <string name="emulation_menu_next_launch">Tyto změny se projeví při příštím spuštění hry.</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx měřítko vykreslování</string>
     <string name="settings_resolution_multiplier">Násobitel rozlišení</string>
     <string name="settings_stretch_display_area">Roztáhnout obraz na celou obrazovku</string>
     <string name="settings_pstv_mode">Režim PSTV</string>
@@ -2209,7 +2207,7 @@
     <string name="companion_status_paused">Pozastaveno</string>
     <string name="companion_sound_on">Zvuk zap.</string>
     <string name="companion_sound_muted">Ztlumeno</string>
-    <string name="companion_speed_normal">Rychlost 1×</string>
+    <string name="companion_speed_normal">Rychlost 1x</string>
     <string name="companion_speed_fast">Bez limitu</string>
     <string name="settings_dual_screen_gameplay">Zobrazovat hru na druhém displeji</string>
     <string name="settings_gamepad_mapping_title">Přiřazení tlačítek gamepadu</string>

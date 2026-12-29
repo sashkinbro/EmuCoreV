@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">垂直同期</string>
     <string name="settings_core_high_accuracy">高精度GPUモード</string>
     <string name="settings_core_resolution_label">解像度の倍率</string>
-    <string name="settings_core_resolution_value">描画の倍率: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">ボタンの不透明度</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">画面フィルター</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">キャンセル</string>
     <string name="emulation_menu_overlay_live">これらの変更はすぐに適用されます。</string>
     <string name="emulation_menu_next_launch">これらの変更は、次にゲームを起動したときに反映されます。</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx レンダースケール</string>
     <string name="settings_resolution_multiplier">解像度倍率</string>
     <string name="settings_stretch_display_area">映像を画面いっぱいに引き伸ばす</string>
     <string name="settings_pstv_mode">PSTVモード</string>
@@ -2194,7 +2192,7 @@
     <string name="companion_status_paused">一時停止中</string>
     <string name="companion_sound_on">音声オン</string>
     <string name="companion_sound_muted">ミュート</string>
-    <string name="companion_speed_normal">1× 速度</string>
+    <string name="companion_speed_normal">1x 速度</string>
     <string name="companion_speed_fast">無制限</string>
     <string name="settings_dual_screen_gameplay">ゲームを2つ目の画面に表示</string>
     <string name="settings_gamepad_mapping_title">コントローラーのボタン割り当て</string>

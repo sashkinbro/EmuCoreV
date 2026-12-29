@@ -344,7 +344,7 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         ) {
             Text(stringResource(R.string.settings_gpu_driver_manage))
         }
-        SliderRow(stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution), stringResource(R.string.settings_core_resolution_value, uiState.coreConfig.resolutionMultiplier), { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }) {
+        SliderRow(stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution), LiveGraphicsSettings.formatResolution(uiState.coreConfig.resolutionMultiplier), { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }) {
             SyncedSlider(value = uiState.coreConfig.resolutionMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }, valueRange = LiveGraphicsSettings.resolutionRange, steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS)
         }
         Chips(stringResource(R.string.settings_core_msaa), stringResource(R.string.settings_help_msaa), {
@@ -2015,7 +2015,7 @@ private fun ButtonChip(
 
 @Composable
 internal fun msaaOptions(): List<Pair<Int, String>> = VitaCoreConfig.MSAA_SAMPLE_OPTIONS.map { samples ->
-    samples to if (samples == VitaCoreConfig.MSAA_OFF) stringResource(R.string.native_ui_set_off) else "${samples}×"
+    samples to if (samples == VitaCoreConfig.MSAA_OFF) stringResource(R.string.native_ui_set_off) else "${samples}x"
 }
 
 @Composable

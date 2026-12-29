@@ -156,7 +156,6 @@
     <string name="settings_core_vsync">Вертикальна синхронізація (VSync)</string>
     <string name="settings_core_high_accuracy">Режим підвищеної точності GPU</string>
     <string name="settings_core_resolution_label">Множник роздільної здатності</string>
-    <string name="settings_core_resolution_value">Масштаб рендерингу: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Непрозорість кнопок</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Фільтр екрана</string>
@@ -412,7 +411,6 @@
     <string name="emulation_exit_cancel_action">Скасувати</string>
     <string name="emulation_menu_overlay_live">Ці зміни застосовуються одразу.</string>
     <string name="emulation_menu_next_launch">Ці зміни подіють під час наступного запуску гри.</string>
-    <string name="emulation_menu_resolution_value">Масштаб рендеру %1$.1fx</string>
     <string name="settings_resolution_multiplier">Множник роздільної здатності</string>
     <string name="settings_stretch_display_area">Розтягнути зображення на весь екран</string>
     <string name="settings_pstv_mode">Режим PSTV</string>
@@ -2208,7 +2206,7 @@
     <string name="companion_status_paused">Призупинено</string>
     <string name="companion_sound_on">Звук увімк.</string>
     <string name="companion_sound_muted">Без звуку</string>
-    <string name="companion_speed_normal">Швидкість 1×</string>
+    <string name="companion_speed_normal">Швидкість 1x</string>
     <string name="companion_speed_fast">Без обмеження</string>
     <string name="settings_dual_screen_gameplay">Показувати гру на другому екрані</string>
     <string name="settings_gamepad_mapping_title">Призначення кнопок геймпада</string>

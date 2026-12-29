@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">수직 동기화</string>
     <string name="settings_core_high_accuracy">고정밀 GPU 모드</string>
     <string name="settings_core_resolution_label">해상도 배율</string>
-    <string name="settings_core_resolution_value">렌더링 배율: %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">버튼 불투명도</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">화면 필터</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">취소</string>
     <string name="emulation_menu_overlay_live">이 변경 사항은 즉시 적용됩니다.</string>
     <string name="emulation_menu_next_launch">이 변경 사항은 다음에 게임을 시작할 때 적용됩니다.</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx 렌더 배율</string>
     <string name="settings_resolution_multiplier">해상도 배율</string>
     <string name="settings_stretch_display_area">화면을 가득 채워 늘리기</string>
     <string name="settings_pstv_mode">PSTV 모드</string>
@@ -2193,7 +2191,7 @@
     <string name="companion_status_paused">일시 정지됨</string>
     <string name="companion_sound_on">소리 켜짐</string>
     <string name="companion_sound_muted">음소거</string>
-    <string name="companion_speed_normal">1× 속도</string>
+    <string name="companion_speed_normal">1x 속도</string>
     <string name="companion_speed_fast">제한 없음</string>
     <string name="settings_dual_screen_gameplay">두 번째 화면에 게임 표시</string>
     <string name="settings_gamepad_mapping_title">컨트롤러 버튼 지정</string>

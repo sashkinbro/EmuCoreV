@@ -156,7 +156,6 @@
     <string name="settings_core_vsync">垂直同步</string>
     <string name="settings_core_high_accuracy">高精度 GPU 模式</string>
     <string name="settings_core_resolution_label">分辨率倍率</string>
-    <string name="settings_core_resolution_value">渲染倍率：%1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">按键不透明度</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">屏幕滤镜</string>
@@ -426,7 +425,6 @@
     <string name="emulation_exit_cancel_action">取消</string>
     <string name="emulation_menu_overlay_live">这些变更会立即应用。</string>
     <string name="emulation_menu_next_launch">这些更改将在下次启动游戏时生效。</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx 渲染比例</string>
     <string name="settings_resolution_multiplier">解析度倍率</string>
     <string name="settings_stretch_display_area">画面拉伸至全屏</string>
     <string name="settings_pstv_mode">PSTV 模式</string><string name="settings_app_language_spanish">西班牙语</string>
@@ -2192,7 +2190,7 @@
     <string name="companion_status_paused">已暂停</string>
     <string name="companion_sound_on">声音已开启</string>
     <string name="companion_sound_muted">静音</string>
-    <string name="companion_speed_normal">1× 速度</string>
+    <string name="companion_speed_normal">1x 速度</string>
     <string name="companion_speed_fast">不限速</string>
     <string name="settings_dual_screen_gameplay">在副屏上显示游戏</string>
     <string name="settings_gamepad_mapping_title">手柄按键设置</string>

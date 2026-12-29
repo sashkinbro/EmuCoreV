@@ -360,7 +360,6 @@
     <string name="settings_core_vsync">Vertical sync</string>
     <string name="settings_core_high_accuracy">High accuracy GPU mode</string>
     <string name="settings_core_resolution_label">Resolution multiplier</string>
-    <string name="settings_core_resolution_value">%1$.2fx render scale</string>
     <string name="settings_core_overlay_opacity_label">Overlay opacity</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Screen filter</string>
@@ -852,7 +851,6 @@
     <string name="emulation_exit_cancel_action">Cancel</string>
     <string name="emulation_menu_overlay_live">These changes apply right away.</string>
     <string name="emulation_menu_next_launch">These changes will apply the next time you launch the game.</string>
-    <string name="emulation_menu_resolution_value">%1$.1fx render scale</string>
     <string name="settings_resolution_multiplier">Resolution multiplier</string>
     <string name="settings_stretch_display_area">Stretch display area</string>
     <string name="settings_pstv_mode">PSTV mode</string>
@@ -2201,7 +2199,7 @@
     <string name="companion_status_paused">Paused</string>
     <string name="companion_sound_on">Sound on</string>
     <string name="companion_sound_muted">Muted</string>
-    <string name="companion_speed_normal">1× Speed</string>
+    <string name="companion_speed_normal">1x Speed</string>
     <string name="companion_speed_fast">Uncapped</string>
     <string name="settings_dual_screen_gameplay">Show game on second display</string>
     <string name="settings_gamepad_mapping_title">Gamepad Button Mapping</string>
