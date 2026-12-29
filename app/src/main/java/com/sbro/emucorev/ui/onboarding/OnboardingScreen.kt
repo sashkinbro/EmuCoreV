@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import com.sbro.emucorev.ui.common.fadingVerticalScroll
@@ -671,7 +672,9 @@ private fun OnboardingLandscapePicture(scene: OnboardingScene, title: String?, m
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height((maxHeight - pictureHeight) / 2),
+                    .height((maxHeight - pictureHeight) / 2)
+                    // The picture stays centred on the whole screen, the title keeps clear of the navigation buttons.
+                    .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
