@@ -33,6 +33,7 @@ import com.sbro.emucorev.core.VitaStorageLocation
 import com.sbro.emucorev.core.VibrationTestController
 import com.sbro.emucorev.data.AppLanguage
 import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.data.AppSettingsReset
 import com.sbro.emucorev.data.AppFont
 import com.sbro.emucorev.data.CustomizationFileStore
 import com.sbro.emucorev.data.CustomizationPreferences
@@ -331,6 +332,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             }
         }
         refreshCacheSize()
+    }
+
+    /** Everything the user has set, back to its default; [onDone] runs on the main thread before the language changes. */
+    fun resetAllSettings(onDone: () -> Unit) {
+        viewModelScope.launch {
+            AppSettingsReset.run(getApplication())
+            _uiState.update { it.copy(trophySound = trophySoundRepository.current(), trophySoundError = false) }
+            refreshCoreSettings()
+            onDone()
+            preferences.applyAppLanguage()
+        }
     }
 
     fun resetCoreSettingsToDefaults() {

@@ -991,6 +991,9 @@
     <string name="settings_game_menu_layout_command_center">مركز القيادة</string>
     <string name="settings_game_menu_layout_compact">مدمج</string>
     <string name="feedback_title">رأيك</string>
+    <string name="settings_reset_all_action">إعادة ضبط كل الإعدادات</string>
+    <string name="settings_reset_all_confirm">هل تريد إعادة ضبط كل الإعدادات؟ سيعود التطبيق إلى إعداداته الافتراضية.</string>
+    <string name="settings_reset_all_confirm_button">إعادة الضبط</string>
     <string name="feedback_subtitle">أرسل رأيك مباشرة إلى فريق EmuCoreV</string>
     <string name="feedback_category_title">ما موضوع رسالتك؟</string>
     <string name="feedback_category_compatibility">توافق الألعاب</string>

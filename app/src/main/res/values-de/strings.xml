@@ -987,6 +987,9 @@
     <string name="settings_game_menu_layout_command_center">Kommandozentrale</string>
     <string name="settings_game_menu_layout_compact">Kompakt</string>
     <string name="feedback_title">Feedback</string>
+    <string name="settings_reset_all_action">Alle Einstellungen zurücksetzen</string>
+    <string name="settings_reset_all_confirm">Alle Einstellungen zurücksetzen? Die App kehrt zur Standardkonfiguration zurück.</string>
+    <string name="settings_reset_all_confirm_button">Zurücksetzen</string>
     <string name="feedback_subtitle">Schick dein Feedback direkt an das Team von EmuCoreV</string>
     <string name="feedback_category_title">Worum geht es?</string>
     <string name="feedback_category_compatibility">Spielkompatibilität</string>

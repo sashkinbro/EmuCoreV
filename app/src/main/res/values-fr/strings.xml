@@ -988,6 +988,9 @@
     <string name="settings_game_menu_layout_command_center">Centre de commande</string>
     <string name="settings_game_menu_layout_compact">Compact</string>
     <string name="feedback_title">Commentaires</string>
+    <string name="settings_reset_all_action">Réinitialiser tous les paramètres</string>
+    <string name="settings_reset_all_confirm">Voulez-vous vraiment réinitialiser tous les paramètres ? L\'application reviendra à sa configuration par défaut.</string>
+    <string name="settings_reset_all_confirm_button">Réinitialiser</string>
     <string name="feedback_subtitle">Envoyez votre message directement à l\'équipe d\'EmuCoreV</string>
     <string name="feedback_category_title">De quoi s\'agit-il ?</string>
     <string name="feedback_category_compatibility">Compatibilité d\'un jeu</string>

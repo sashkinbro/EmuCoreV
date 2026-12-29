@@ -989,6 +989,9 @@
     <string name="settings_game_menu_layout_command_center">Командный центр</string>
     <string name="settings_game_menu_layout_compact">Компактный</string>
     <string name="feedback_title">Обратная связь</string>
+    <string name="settings_reset_all_action">Сбросить все настройки</string>
+    <string name="settings_reset_all_confirm">Сбросить все настройки? Приложение вернётся к стандартной конфигурации.</string>
+    <string name="settings_reset_all_confirm_button">Сбросить</string>
     <string name="feedback_subtitle">Отправьте отзыв команде EmuCoreV</string>
     <string name="feedback_category_title">О чём ваш отзыв?</string>
     <string name="feedback_category_compatibility">Совместимость игр</string>

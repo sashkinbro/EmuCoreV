@@ -985,6 +985,9 @@
     <string name="settings_game_menu_layout_command_center">指挥中心</string>
     <string name="settings_game_menu_layout_compact">紧凑</string>
     <string name="feedback_title">意见反馈</string>
+    <string name="settings_reset_all_action">重置所有设置</string>
+    <string name="settings_reset_all_confirm">确定要重置所有设置吗？应用将恢复默认设置。</string>
+    <string name="settings_reset_all_confirm_button">重置</string>
     <string name="feedback_subtitle">直接向 EmuCoreV 团队反馈</string>
     <string name="feedback_category_title">反馈哪方面的问题？</string>
     <string name="feedback_category_compatibility">游戏兼容性</string>

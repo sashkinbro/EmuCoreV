@@ -988,6 +988,9 @@
     <string name="settings_game_menu_layout_command_center">Central de controle</string>
     <string name="settings_game_menu_layout_compact">Compacto</string>
     <string name="feedback_title">Comentários</string>
+    <string name="settings_reset_all_action">Redefinir todas as configurações</string>
+    <string name="settings_reset_all_confirm">Redefinir mesmo todas as configurações? O aplicativo voltará à configuração padrão.</string>
+    <string name="settings_reset_all_confirm_button">Redefinir</string>
     <string name="feedback_subtitle">Envie sua mensagem direto para a equipe do EmuCoreV</string>
     <string name="feedback_category_title">Qual é o assunto?</string>
     <string name="feedback_category_compatibility">Compatibilidade de um jogo</string>

@@ -972,6 +972,9 @@
     <string name="settings_drawer_style_glass">Kaca</string>
     <string name="settings_drawer_style_console">Konsol</string>
     <string name="feedback_title">Masukan</string>
+    <string name="settings_reset_all_action">Reset semua pengaturan</string>
+    <string name="settings_reset_all_confirm">Reset semua pengaturan? Aplikasi akan kembali ke konfigurasi bawaan.</string>
+    <string name="settings_reset_all_confirm_button">Reset</string>
     <string name="feedback_subtitle">Kirim masukan langsung ke tim EmuCoreV</string>
     <string name="feedback_category_title">Tentang apa masukan Anda?</string>
     <string name="feedback_category_compatibility">Kompatibilitas game</string>

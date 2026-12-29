@@ -987,6 +987,9 @@
     <string name="settings_game_menu_layout_command_center">Komuta merkezi</string>
     <string name="settings_game_menu_layout_compact">Kompakt</string>
     <string name="feedback_title">Geri bildirim</string>
+    <string name="settings_reset_all_action">Tüm ayarları sıfırla</string>
+    <string name="settings_reset_all_confirm">Tüm ayarlar sıfırlansın mı? Uygulama varsayılan yapılandırmaya döner.</string>
+    <string name="settings_reset_all_confirm_button">Sıfırla</string>
     <string name="feedback_subtitle">Geri bildiriminizi doğrudan EmuCoreV ekibine gönderin</string>
     <string name="feedback_category_title">Konu nedir?</string>
     <string name="feedback_category_compatibility">Oyun uyumluluğu</string>

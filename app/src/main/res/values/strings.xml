@@ -973,6 +973,9 @@
     <string name="settings_drawer_style_glass">Glass</string>
     <string name="settings_drawer_style_console">Console</string>
     <string name="feedback_title">Feedback</string>
+    <string name="settings_reset_all_action">Reset all settings</string>
+    <string name="settings_reset_all_confirm">Are you sure you want to reset all settings? This will restore the default app configuration.</string>
+    <string name="settings_reset_all_confirm_button">Reset</string>
     <string name="feedback_subtitle">Send feedback directly to the EmuCoreV team</string>
     <string name="feedback_category_title">What is this about?</string>
     <string name="feedback_category_compatibility">Game compatibility</string>

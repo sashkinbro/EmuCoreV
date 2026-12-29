@@ -588,6 +588,15 @@ class AppPreferences(context: Context) {
 
     fun packagesFolderUriAsUri(): Uri? = packagesFolderUri?.let(Uri::parse)
 
+    /**
+     * Every choice of the user back to its default. What the setup gave (folders, the finished onboarding), the
+     * games played last and the notices that were already shown are not settings: they stay.
+     */
+    fun resetSettings() {
+        val reset = prefs.all.keys.filterNot(::survivesSettingsReset)
+        prefs.edit { reset.forEach(::remove) }
+    }
+
     fun applyAppLanguage() {
         val tag = if (appLanguage == AppLanguage.SYSTEM) "" else appLanguage.languageTag
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -675,6 +684,13 @@ class AppPreferences(context: Context) {
         const val MOUSE_WHEEL_LEFT_STICK = KeyboardMouseBindings.MOUSE_WHEEL_LEFT_STICK
         const val MOUSE_WHEEL_RIGHT_STICK = KeyboardMouseBindings.MOUSE_WHEEL_RIGHT_STICK
         const val MOUSE_WHEEL_SHOULDERS = KeyboardMouseBindings.MOUSE_WHEEL_SHOULDERS
+
+        /** Left alone by [resetSettings]. */
+        internal fun survivesSettingsReset(key: String): Boolean = key in setOf(
+            KEY_PACKAGES_FOLDER_URI, KEY_VITA_STORAGE_ROOT_PATH, KEY_ONBOARDING_COMPLETED, KEY_PRO_UNLOCKED,
+            KEY_WELCOME_DIALOG_SHOWN, KEY_PRO_REMINDER_LAST_SHOWN_AT_MS, KEY_PRO_REMINDER_DISMISS_STREAK,
+            KEY_RECENT_GAME_IDS, KEY_RECENT_CLEARED_AT, KEY_LAST_CORE_BINARY_FINGERPRINT, KEY_SKIPPED_UPDATE_TAG
+        ) || key.startsWith("pro_promo_")
 
         private const val KEY_KEYBOARD_MOUSE_SETTINGS = "keyboard_mouse_settings"
         private const val KEY_PACKAGES_FOLDER_URI = "packages_folder_uri"

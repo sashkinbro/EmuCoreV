@@ -81,7 +81,8 @@ enum class DrawerItemId(val required: Boolean = false) {
     TRANSLATIONS,
     APP_SETTINGS(required = true),
     PROJECTS(required = true),
-    FEEDBACK
+    FEEDBACK,
+    RESET_SETTINGS
 }
 
 /** The parts of the drawer, with their items in the order they have until the user changes it. */
@@ -100,7 +101,7 @@ enum class DrawerGroupId(val items: List<DrawerItemId>) {
             DrawerItemId.CHEAT_MANAGER, DrawerItemId.TRANSLATIONS
         )
     ),
-    APP(listOf(DrawerItemId.APP_SETTINGS, DrawerItemId.PROJECTS, DrawerItemId.FEEDBACK));
+    APP(listOf(DrawerItemId.APP_SETTINGS, DrawerItemId.PROJECTS, DrawerItemId.FEEDBACK, DrawerItemId.RESET_SETTINGS));
 
     /** Its items as [order] has them. */
     fun ordered(order: List<DrawerItemId>): List<DrawerItemId> = items.sortedBy(order::indexOf)

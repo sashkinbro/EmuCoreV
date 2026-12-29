@@ -975,6 +975,9 @@
     <string name="settings_drawer_style_glass">Sklo</string>
     <string name="settings_drawer_style_console">Konzole</string>
     <string name="feedback_title">Zpětná vazba</string>
+    <string name="settings_reset_all_action">Obnovit všechna nastavení</string>
+    <string name="settings_reset_all_confirm">Obnovit všechna nastavení? Aplikace se vrátí k výchozí konfiguraci.</string>
+    <string name="settings_reset_all_confirm_button">Obnovit</string>
     <string name="feedback_subtitle">Napište přímo týmu EmuCoreV</string>
     <string name="feedback_category_title">Čeho se to týká?</string>
     <string name="feedback_category_compatibility">Kompatibilita her</string>

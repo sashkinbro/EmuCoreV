@@ -975,6 +975,9 @@
     <string name="settings_game_menu_layout_command_center">Командний центр</string>
     <string name="settings_game_menu_layout_compact">Компактний</string>
     <string name="feedback_title">Зворотний зв’язок</string>
+    <string name="settings_reset_all_action">Скинути всі налаштування</string>
+    <string name="settings_reset_all_confirm">Скинути всі налаштування? Застосунок повернеться до стандартної конфігурації.</string>
+    <string name="settings_reset_all_confirm_button">Скинути</string>
     <string name="feedback_subtitle">Надішліть відгук безпосередньо команді EmuCoreV</string>
     <string name="feedback_category_title">Про що ваш відгук?</string>
     <string name="feedback_category_compatibility">Сумісність ігор</string>

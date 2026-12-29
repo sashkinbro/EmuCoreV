@@ -82,6 +82,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +129,9 @@ val LocalOpenTranslations = staticCompositionLocalOf<(() -> Unit)?> { null }
 /** Starts the PS Vita mode (the console's own Home); null in a build without it, which hides the drawer entry. */
 val LocalOpenVitaMode = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Puts every setting back to its default after the question that the drawer asks; null hides the drawer entry. */
+val LocalResetAllSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 private enum class MobileLeadingAction {
     Drawer,
     Back
@@ -166,6 +173,8 @@ fun AdaptiveShell(
         val openHub = LocalOpenHub.current
         val openVitaMode = LocalOpenVitaMode.current
         val openTranslations = LocalOpenTranslations.current
+        val resetAllSettings = LocalResetAllSettings.current
+        var showResetDialog by remember { mutableStateOf(false) }
         val customization = LocalCustomizationSettings.current
         val actions = mapOf(
             DrawerItemId.LIBRARY to onNavigateLibrary,
@@ -187,12 +196,16 @@ fun AdaptiveShell(
             DrawerItemId.TRANSLATIONS to openTranslations,
             DrawerItemId.APP_SETTINGS to onNavigateSettings,
             DrawerItemId.PROJECTS to openProjects,
-            DrawerItemId.FEEDBACK to onNavigateFeedback
+            DrawerItemId.FEEDBACK to onNavigateFeedback,
+            DrawerItemId.RESET_SETTINGS to resetAllSettings?.let { { showResetDialog = true } }
         )
         @Composable
         fun items(group: DrawerGroupId): List<TvMenuItem> =
             group.shown(customization.drawerItemOrder, customization.hiddenDrawerItems, actions).map { (id, action) ->
-                TvMenuItem(drawerItemIcon(id), drawerItemLabel(id), selected = id.destination == selected, onClick = action)
+                TvMenuItem(
+                    drawerItemIcon(id), drawerItemLabel(id), selected = id.destination == selected,
+                    destructive = id == DrawerItemId.RESET_SETTINGS, onClick = action
+                )
             }
         TvShell(
             sections = listOf(
@@ -210,6 +223,9 @@ fun AdaptiveShell(
             itemShape = neonShape(if (drawerVisualStyle == DrawerVisualStyle.COMPACT) 12.dp else 18.dp),
             content = { content(null) }
         )
+        if (showResetDialog && resetAllSettings != null) {
+            ResetSettingsDialog(resetAllSettings) { showResetDialog = false }
+        }
         return
     }
     val navContent: @Composable () -> Unit = {
@@ -558,6 +574,11 @@ private fun SideNavigation(
             it()
         }
     }
+    val onResetAllSettings = LocalResetAllSettings.current
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    val resetAllSettings = onResetAllSettings?.let {
+        rememberDebouncedClick { showResetDialog = true }
+    }
     val customization = LocalCustomizationSettings.current
     val actions = mapOf(
         DrawerItemId.LIBRARY to navigateLibrary,
@@ -579,7 +600,8 @@ private fun SideNavigation(
         DrawerItemId.TRANSLATIONS to navigateTranslations,
         DrawerItemId.APP_SETTINGS to navigateSettings,
         DrawerItemId.PROJECTS to navigateProjects,
-        DrawerItemId.FEEDBACK to navigateFeedback
+        DrawerItemId.FEEDBACK to navigateFeedback,
+        DrawerItemId.RESET_SETTINGS to resetAllSettings
     )
     val groups = DrawerGroupId.entries
         .map { it to it.shown(customization.drawerItemOrder, customization.hiddenDrawerItems, actions) }
@@ -643,6 +665,7 @@ private fun SideNavigation(
                             icon = drawerItemIcon(id),
                             label = drawerItemLabel(id),
                             selected = id.destination == selected,
+                            destructive = id == DrawerItemId.RESET_SETTINGS,
                             onClick = action
                         )
                     }
@@ -651,6 +674,15 @@ private fun SideNavigation(
         }
     }
 
+    if (showResetDialog && onResetAllSettings != null) {
+        ResetSettingsDialog(
+            onReset = {
+                onCloseDrawer()
+                onResetAllSettings()
+            },
+            onClose = { showResetDialog = false }
+        )
+    }
     CompositionLocalProvider(
         LocalDrawerVisualStyle provides drawerVisualStyle,
         LocalBringIntoViewSpec provides drawerBringIntoView
@@ -719,7 +751,8 @@ private val DrawerItemId.destination: PrimaryDestination?
         DrawerItemId.APP_SETTINGS -> PrimaryDestination.Settings
         DrawerItemId.PROJECTS -> PrimaryDestination.Projects
         DrawerItemId.FEEDBACK -> PrimaryDestination.Feedback
-        DrawerItemId.VITA_MODE, DrawerItemId.INSTALL_FIRMWARE, DrawerItemId.INSTALL_CONTENT, DrawerItemId.REFRESH_LIBRARY -> null
+        DrawerItemId.VITA_MODE, DrawerItemId.INSTALL_FIRMWARE, DrawerItemId.INSTALL_CONTENT, DrawerItemId.REFRESH_LIBRARY,
+        DrawerItemId.RESET_SETTINGS -> null
     }
 
 internal val DrawerGroupId.title: Int
@@ -752,6 +785,7 @@ internal fun drawerItemIcon(item: DrawerItemId): ImageVector = when (item) {
     DrawerItemId.APP_SETTINGS -> Icons.Rounded.Settings
     DrawerItemId.PROJECTS -> Icons.Rounded.Apps
     DrawerItemId.FEEDBACK -> Icons.Rounded.Feedback
+    DrawerItemId.RESET_SETTINGS -> Icons.Rounded.Restore
 }
 
 @Composable
@@ -777,8 +811,24 @@ internal fun drawerItemLabel(item: DrawerItemId): String = stringResource(
         DrawerItemId.APP_SETTINGS -> R.string.nav_settings
         DrawerItemId.PROJECTS -> R.string.projects_title
         DrawerItemId.FEEDBACK -> R.string.feedback_title
+        DrawerItemId.RESET_SETTINGS -> R.string.settings_reset_all_action
     }
 )
+
+/** Asks once more before every setting goes back to its default. */
+@Composable
+private fun ResetSettingsDialog(onReset: () -> Unit, onClose: () -> Unit) {
+    com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+        title = stringResource(R.string.settings_reset_all_action),
+        message = stringResource(R.string.settings_reset_all_confirm),
+        confirmLabel = stringResource(R.string.settings_reset_all_confirm_button),
+        onConfirm = {
+            onClose()
+            onReset()
+        },
+        onDismissRequest = onClose
+    )
+}
 
 /** A section heading in the drawer; one style for every section. */
 @Composable

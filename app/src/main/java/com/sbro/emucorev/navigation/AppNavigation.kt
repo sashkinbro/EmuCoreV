@@ -419,8 +419,19 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
         navController.navigate(target) { launchSingleTop = true }
     }
 
+    // The setup survives the reset, so the library is the right place to land.
+    val resetAllSettings: () -> Unit = {
+        settingsViewModel.resetAllSettings {
+            navController.navigate(ROUTE_LIBRARY) {
+                launchSingleTop = true
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalOpenProjects provides navigateProjects,
+        LocalResetAllSettings provides resetAllSettings,
         LocalOpenHub provides navigateHub,
         LocalOpenTranslations provides { navController.navigate(ROUTE_TRANSLATIONS) { launchSingleTop = true } },
         LocalFirmwareSetup provides FirmwareSetup(

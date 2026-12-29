@@ -972,6 +972,9 @@
     <string name="settings_drawer_style_glass">ガラス</string>
     <string name="settings_drawer_style_console">ゲーム機</string>
     <string name="feedback_title">ご意見</string>
+    <string name="settings_reset_all_action">すべての設定をリセット</string>
+    <string name="settings_reset_all_confirm">すべての設定をリセットしますか？アプリの設定がデフォルトに戻ります。</string>
+    <string name="settings_reset_all_confirm_button">リセット</string>
     <string name="feedback_subtitle">EmuCoreVチームに直接送れます</string>
     <string name="feedback_category_title">何についてですか？</string>
     <string name="feedback_category_compatibility">ゲームの互換性</string>

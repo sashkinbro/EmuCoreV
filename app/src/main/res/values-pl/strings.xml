@@ -975,6 +975,9 @@
     <string name="settings_drawer_style_glass">Szkło</string>
     <string name="settings_drawer_style_console">Konsola</string>
     <string name="feedback_title">Opinie</string>
+    <string name="settings_reset_all_action">Przywróć wszystkie ustawienia</string>
+    <string name="settings_reset_all_confirm">Przywrócić wszystkie ustawienia? Aplikacja wróci do domyślnej konfiguracji.</string>
+    <string name="settings_reset_all_confirm_button">Resetuj</string>
     <string name="feedback_subtitle">Wyślij opinię prosto do zespołu EmuCoreV</string>
     <string name="feedback_category_title">Czego to dotyczy?</string>
     <string name="feedback_category_compatibility">Zgodność gier</string>

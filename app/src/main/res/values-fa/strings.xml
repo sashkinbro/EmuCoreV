@@ -973,6 +973,9 @@
     <string name="settings_drawer_style_glass">شیشه</string>
     <string name="settings_drawer_style_console">کنسول</string>
     <string name="feedback_title">نظر شما</string>
+    <string name="settings_reset_all_action">بازنشانی همهٔ تنظیمات</string>
+    <string name="settings_reset_all_confirm">همهٔ تنظیمات بازنشانی شود؟ برنامه به تنظیمات پیش‌فرض برمی‌گردد.</string>
+    <string name="settings_reset_all_confirm_button">بازنشانی</string>
     <string name="feedback_subtitle">نظرتان را مستقیم برای تیم EmuCoreV بفرستید</string>
     <string name="feedback_category_title">موضوع چیست؟</string>
     <string name="feedback_category_compatibility">سازگاری بازی‌ها</string>

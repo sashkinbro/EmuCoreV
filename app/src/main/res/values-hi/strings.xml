@@ -987,6 +987,9 @@
     <string name="settings_game_menu_layout_command_center">कमांड सेंटर</string>
     <string name="settings_game_menu_layout_compact">कॉम्पैक्ट</string>
     <string name="feedback_title">आपकी राय</string>
+    <string name="settings_reset_all_action">सभी सेटिंग्स रीसेट करें</string>
+    <string name="settings_reset_all_confirm">सभी सेटिंग्स रीसेट करें? ऐप अपनी डिफ़ॉल्ट सेटिंग्स पर लौट जाएगा।</string>
+    <string name="settings_reset_all_confirm_button">रीसेट करें</string>
     <string name="feedback_subtitle">अपनी राय सीधे EmuCoreV टीम को भेजें</string>
     <string name="feedback_category_title">आप किस बारे में लिख रहे हैं?</string>
     <string name="feedback_category_compatibility">गेम की संगतता</string>
