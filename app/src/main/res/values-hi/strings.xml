@@ -2447,6 +2447,7 @@
     <string name="companion_monitor_clock">समय</string>
     <string name="companion_monitor_battery">बैटरी</string>
     <string name="companion_monitor_temperature">तापमान</string>
+    <string name="game_menu_case">बॉडी</string>
     <string name="companion_touchpad_hint">इधर-उधर देखने के लिए उँगली खींचें</string>
     <string name="settings_companion_show_performance_desc">दूसरी स्क्रीन पर मौजूदा FPS, रफ़्तार और सेशन का समय दिखाता है।</string>
 

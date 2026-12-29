@@ -2448,6 +2448,7 @@
     <string name="companion_monitor_clock">زمان</string>
     <string name="companion_monitor_battery">باتری</string>
     <string name="companion_monitor_temperature">دما</string>
+    <string name="game_menu_case">بدنه</string>
     <string name="companion_touchpad_hint">برای نگاه کردن به اطراف، انگشت را بکشید</string>
     <string name="settings_companion_show_performance_desc">FPS، سرعت و زمان جلسه را زنده روی صفحهٔ دوم نشان می‌دهد.</string>
 

@@ -2447,6 +2447,7 @@
     <string name="companion_monitor_clock">Uhrzeit</string>
     <string name="companion_monitor_battery">Akku</string>
     <string name="companion_monitor_temperature">Temperatur</string>
+    <string name="game_menu_case">Gehäuse</string>
     <string name="companion_touchpad_hint">Wische, um dich umzusehen</string>
     <string name="settings_companion_show_performance_desc">Zeigt aktuelle FPS, Geschwindigkeit und Sitzungsdauer auf dem zweiten Bildschirm.</string>
 

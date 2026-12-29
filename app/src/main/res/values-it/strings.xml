@@ -2452,6 +2452,7 @@
     <string name="companion_monitor_clock">Ora</string>
     <string name="companion_monitor_battery">Batteria</string>
     <string name="companion_monitor_temperature">Temperatura</string>
+    <string name="game_menu_case">Scocca</string>
     <string name="companion_touchpad_hint">Scorri il dito per guardarti intorno</string>
     <string name="settings_companion_show_performance_desc">Mostra sul secondo schermo gli FPS, la velocità e la durata della sessione.</string>
 

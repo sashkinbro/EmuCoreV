@@ -2457,6 +2457,7 @@
     <string name="companion_monitor_clock">Время</string>
     <string name="companion_monitor_battery">Батарея</string>
     <string name="companion_monitor_temperature">Температура</string>
+    <string name="game_menu_case">Корпус</string>
     <string name="companion_touchpad_hint">Проводите пальцем, чтобы осматриваться</string>
     <string name="settings_companion_show_performance_desc">Показывает текущий FPS, скорость и время сеанса на втором экране.</string>
 

@@ -2447,6 +2447,7 @@
     <string name="companion_monitor_clock">Saat</string>
     <string name="companion_monitor_battery">Pil</string>
     <string name="companion_monitor_temperature">Sıcaklık</string>
+    <string name="game_menu_case">Kasa</string>
     <string name="companion_touchpad_hint">Etrafa bakmak için parmağınızı kaydırın</string>
     <string name="settings_companion_show_performance_desc">İkinci ekranda anlık FPS\'yi, hızı ve oturum süresini gösterir.</string>
 

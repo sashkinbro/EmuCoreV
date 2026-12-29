@@ -2443,6 +2443,7 @@
     <string name="companion_monitor_clock">Jam</string>
     <string name="companion_monitor_battery">Baterai</string>
     <string name="companion_monitor_temperature">Suhu</string>
+    <string name="game_menu_case">Bodi</string>
     <string name="companion_touchpad_hint">Geser jari untuk melihat sekeliling</string>
     <string name="settings_companion_show_performance_desc">Menampilkan FPS saat ini, kecepatan, dan lama sesi di layar kedua.</string>
 

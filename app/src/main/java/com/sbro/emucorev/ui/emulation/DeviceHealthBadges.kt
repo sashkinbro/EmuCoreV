@@ -5,8 +5,6 @@ package com.sbro.emucorev.ui.emulation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +23,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,15 +41,25 @@ import kotlin.math.roundToInt
 
 /** The processor's own sensors. Not every device lets an app read them; there what cannot be read is null. */
 internal object ChipSensors {
-    private val zones: Pair<List<File>, List<File>> by lazy {
-        val named = File("/sys/class/thermal").listFiles { file -> file.name.startsWith("thermal_zone") }.orEmpty()
+    private val named: List<Pair<String, File>> by lazy {
+        File("/sys/class/thermal").listFiles { file -> file.name.startsWith("thermal_zone") }.orEmpty()
             .mapNotNull { zone -> read(File(zone, "type"))?.let { it to File(zone, "temp") } }
-        named.filter { isCpu(it.first) }.map { it.second } to named.filter { isGpu(it.first) }.map { it.second }
     }
+    private val cpuZones by lazy { named.filter { isCpu(it.first) }.map { it.second } }
+    private val gpuZones by lazy { named.filter { isGpu(it.first) }.map { it.second } }
+    private val caseZones by lazy { caseSensors(named.map { it.first }).map { index -> named[index].second } }
 
-    fun cpu(): Int? = hottest(zones.first)
+    fun cpu(): Int? = hottest(cpuZones)
 
-    fun gpu(): Int? = hottest(zones.second)
+    fun gpu(): Int? = hottest(gpuZones)
+
+    /** What the hands feel. */
+    fun case(): Int? = hottest(caseZones)
+
+    /** Where among [types] the sensors of the case are: the ones on it, else the one of the board nearest to it. */
+    internal fun caseSensors(types: List<String>): List<Int> = CASE.firstNotNullOfOrNull { kind ->
+        types.indices.filter { kind.containsMatchIn(types[it]) }.takeIf(List<Int>::isNotEmpty)
+    }.orEmpty()
 
     internal fun isCpu(type: String): Boolean = CPU.containsMatchIn(type) && "trip" !in type.lowercase()
 
@@ -72,29 +82,29 @@ internal object ChipSensors {
 
     private val CPU = Regex("^(cpu|mtktscpu|ap[-_]?therm|big|mid|little|lit[-_]|prime|soc[-_]?therm|cluster)", RegexOption.IGNORE_CASE)
     private val GPU = Regex("^(gpu|mtktsgpu|g3d)", RegexOption.IGNORE_CASE)
+    private val CASE = listOf("^(shell|skin|case|surface|back)([-_]|$)", "^quiet[-_]therm", "^(mtktsap|xo[-_]therm)")
+        .map { Regex(it, RegexOption.IGNORE_CASE) }
 }
 
-private data class DeviceHealth(val battery: BatteryInfo?, val cpu: Int?, val gpu: Int?)
+private data class DeviceHealth(val battery: BatteryInfo?, val case: Int?, val cpu: Int?, val gpu: Int?)
 
 /** The charge and the temperatures of the device; asked for only while this is on the screen. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeviceHealthBadges(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val health by produceState<DeviceHealth?>(null, context) {
         while (true) {
             value = withContext(Dispatchers.IO) {
-                DeviceHealth(runCatching { readBattery(context) }.getOrNull(), ChipSensors.cpu(), ChipSensors.gpu())
+                DeviceHealth(
+                    runCatching { readBattery(context) }.getOrNull(),
+                    ChipSensors.case(), ChipSensors.cpu(), ChipSensors.gpu()
+                )
             }
             delay(3_000)
         }
     }
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        val now = health ?: return@FlowRow
+    BadgeRows(modifier) {
+        val now = health ?: return@BadgeRows
         val temperature = stringResource(R.string.companion_monitor_temperature)
         // One badge for the battery: four of them would take a second row on a phone.
         now.battery?.let { battery ->
@@ -107,8 +117,52 @@ internal fun DeviceHealthBadges(modifier: Modifier = Modifier) {
                 alarming = (battery.percent <= 15 && !battery.charging) || (degrees != null && degrees >= 45)
             )
         }
+        now.case?.let {
+            val name = stringResource(R.string.game_menu_case)
+            HealthBadge(Icons.Rounded.Smartphone, "$name $it°", "$temperature, $name: $it °C", it >= 48)
+        }
         now.cpu?.let { HealthBadge(Icons.Rounded.Memory, "CPU $it°", "$temperature, CPU: $it °C", it >= 90) }
         now.gpu?.let { HealthBadge(Icons.Rounded.VideogameAsset, "GPU $it°", "$temperature, GPU: $it °C", it >= 90) }
+    }
+}
+
+/** How many badges go into each row: all in one, else the lower rows are the full ones, beside the time played. */
+internal fun badgeRows(widths: List<Int>, gap: Int, room: Int): List<Int> {
+    fun fits(part: List<Int>) = part.sum() + gap * (part.size - 1) <= room
+    if (widths.isEmpty()) return emptyList()
+    if (fits(widths)) return listOf(widths.size)
+    // The battery and the case above, the processor and the graphics below.
+    if (widths.size > 2 && fits(widths.dropLast(2)) && fits(widths.takeLast(2))) return listOf(widths.size - 2, 2)
+    val rows = ArrayDeque<Int>()
+    var end = widths.size
+    while (end > 0) {
+        var start = end - 1
+        while (start > 0 && fits(widths.subList(start - 1, end))) start--
+        rows.addFirst(end - start)
+        end = start
+    }
+    return rows
+}
+
+@Composable
+private fun BadgeRows(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val gap = 6.dp.roundToPx()
+        val badges = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val rows = badgeRows(badges.map { it.width }, gap, constraints.maxWidth)
+        val line = badges.maxOfOrNull { it.height } ?: 0
+        val height = (line * rows.size + gap * (rows.size - 1)).coerceAtLeast(0)
+        layout(constraints.maxWidth, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            var next = 0
+            rows.forEachIndexed { row, count ->
+                var x = 0
+                repeat(count) {
+                    val badge = badges[next++]
+                    badge.placeRelative(x, row * (line + gap))
+                    x += badge.width + gap
+                }
+            }
+        }
     }
 }
 

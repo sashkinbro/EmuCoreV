@@ -2441,6 +2441,7 @@
     <string name="companion_monitor_clock">时间</string>
     <string name="companion_monitor_battery">电量</string>
     <string name="companion_monitor_temperature">温度</string>
+    <string name="game_menu_case">机身</string>
     <string name="companion_touchpad_hint">拖动以转动视角</string>
     <string name="settings_companion_show_performance_desc">在副屏上实时显示 FPS、速度和本次游玩时间。</string>
 

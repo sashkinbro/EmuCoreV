@@ -2443,6 +2443,7 @@
     <string name="companion_monitor_clock">時刻</string>
     <string name="companion_monitor_battery">バッテリー</string>
     <string name="companion_monitor_temperature">温度</string>
+    <string name="game_menu_case">本体</string>
     <string name="companion_touchpad_hint">ドラッグで視点を動かす</string>
     <string name="settings_companion_show_performance_desc">2つ目の画面にFPS、速度、プレイ時間をリアルタイムで表示します。</string>
 
