@@ -3,6 +3,20 @@
 
 package com.sbro.emucorev.ui.settings
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Bolt
 import com.sbro.emucorev.ui.common.AppMenuItem
 import com.sbro.emucorev.ui.common.AppMenu
 import com.sbro.emucorev.ui.common.tvFocusGroup
@@ -951,26 +965,17 @@ private fun QuickDockActionsEditor(
     menuLocked: Boolean,
     onChange: (List<QuickDockEntry>) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.game_dock_actions_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-            modifier = Modifier.padding(horizontal = ItemInset)
-        )
-        val enabledCount = entries.count { it.enabled }
+    val tv = LocalTvUiEnvironment.current.enabled
+    val enabledCount = entries.count { it.enabled }
+    val description: @Composable () -> Unit = {
         Text(
             text = stringResource(R.string.game_dock_actions_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = ItemInset)
         )
-        Text(
-            text = stringResource(R.string.game_dock_actions_count, enabledCount, QuickDockConfig.MAX_VISIBLE),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (enabledCount >= QuickDockConfig.MAX_VISIBLE) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = ItemInset)
-        )
+    }
+    val buttons: @Composable () -> Unit = {
         entries.forEachIndexed { index, entry ->
             // With "quick actions only" the dock is the handle's only way to the menu, so it stays.
             val locked = menuLocked && entry.id == QuickDockActionId.MENU
@@ -992,6 +997,86 @@ private fun QuickDockActionsEditor(
                 onClick = { onChange(QuickDockConfig.DEFAULT) },
                 modifier = Modifier.padding(horizontal = ItemInset)
             ) { Text(stringResource(R.string.game_dock_actions_reset)) }
+        }
+    }
+    if (!tv) {
+        FoldingListCard(
+            key = "quick-dock",
+            icon = Icons.Rounded.Bolt,
+            title = stringResource(R.string.game_dock_actions_title),
+            summary = stringResource(R.string.game_dock_actions_count, enabledCount, QuickDockConfig.MAX_VISIBLE),
+            modifier = Modifier.padding(horizontal = ItemInset)
+        ) {
+            description()
+            buttons()
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.game_dock_actions_title),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+            modifier = Modifier.padding(horizontal = ItemInset)
+        )
+        description()
+        Text(
+            text = stringResource(R.string.game_dock_actions_count, enabledCount, QuickDockConfig.MAX_VISIBLE),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (enabledCount >= QuickDockConfig.MAX_VISIBLE) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = ItemInset)
+        )
+        buttons()
+    }
+}
+
+/** A card with a list that would take a whole screen: a press unfolds it, and it stays as it was left. */
+@Composable
+private fun FoldingListCard(
+    key: String,
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var open by rememberSaveable(key) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "fold")
+    val shape = neonShape(20.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusFrame(shape)
+                    .clip(shape)
+                    .clickable { open = !open }
+                    .semantics { stateDescription = summary }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = turn }
+                )
+            }
+            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content
+                )
+            }
         }
     }
 }
