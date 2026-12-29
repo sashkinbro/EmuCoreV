@@ -394,7 +394,7 @@ fun ProfileScreen(
                     val tabs = pages.tabs.tabs
                     val at = tabs.indexOf(pages.tabs.aimedAt).coerceAtLeast(0)
                     // From inside a page the focus goes up first, to the tabs.
-                    runCatching { tabFocus.requestFocus() }
+                    val _ = runCatching { tabFocus.requestFocus() }
                     openTab(tabs[(at + by + tabs.size) % tabs.size])
                 }
                 ProvideGamepadShoulderActions(enabled = !tv, everywhere = true, onPrevious = { step(-1) }, onNext = { step(1) })
@@ -704,7 +704,7 @@ private fun ProfileBottomNav(
             LaunchedEffect(state) {
                 snapshotFlow { state.current }.drop(1).collect {
                     withFrameNanos { }
-                    if (focused) runCatching { focus.requestFocus() }
+                    if (focused) { val _ = runCatching { focus.requestFocus() } }
                 }
             }
             Box(

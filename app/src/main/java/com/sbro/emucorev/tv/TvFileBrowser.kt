@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
@@ -121,7 +121,7 @@ internal fun TvFileBrowser(context: Context, request: TvFileRequest, picker: TvF
                     } else {
                         offerFileManager = true
                     }
-                else -> runCatching { contentFocus.requestFocus() }
+                else -> { val _ = runCatching { contentFocus.requestFocus() } }
             }
         }
 
@@ -130,7 +130,7 @@ internal fun TvFileBrowser(context: Context, request: TvFileRequest, picker: TvF
             withFrameNanos { }
             // To save, the folder is ready to be taken with one OK.
             val saving = request.mode == TvFileMode.SAVE && runCatching { saveFocus.requestFocus() }.getOrDefault(false)
-            if (!saving) runCatching { railFocus.requestFocus() }
+            if (!saving) { val _ = runCatching { railFocus.requestFocus() } }
         }
 
         Row(
@@ -155,7 +155,7 @@ internal fun TvFileBrowser(context: Context, request: TvFileRequest, picker: TvF
                     Modifier
                         .weight(1f)
                         // Coming back from the files must land on the open place, not on the nearest one.
-                        .focusProperties { onEnter = { runCatching { railFocus.requestFocus() } } }
+                        .focusProperties { onEnter = { val _ = runCatching { railFocus.requestFocus() } } }
                         .focusGroup()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -181,7 +181,7 @@ internal fun TvFileBrowser(context: Context, request: TvFileRequest, picker: TvF
                     .focusRequester(contentFocus)
                     .focusGroup()
             ) {
-                back.toPlaces = { runCatching { railFocus.requestFocus() } }
+                back.toPlaces = { val _ = runCatching { railFocus.requestFocus() } }
                 when (val place = chosen) {
                     is Place.Drive -> DriveContent(place.source, request, back, saveFocus, onChosen = picker::finish)
                     Place.Wifi -> TvWifiContent(drives.orEmpty().filter { it.own }, request, onChosen = picker::finish)
@@ -251,7 +251,7 @@ private fun PlaceRow(place: Place, selected: Boolean, onClick: () -> Unit, modif
             free?.let { stringResource(R.string.tv_files_free, it) }.orEmpty()
         )
         Place.Wifi -> Triple(Icons.Rounded.Wifi, stringResource(R.string.tv_files_source_wifi), stringResource(R.string.tv_files_source_wifi_hint))
-        Place.OtherApp -> Triple(Icons.Rounded.OpenInNew, stringResource(R.string.tv_files_source_other), stringResource(R.string.tv_files_source_other_hint))
+        Place.OtherApp -> Triple(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.tv_files_source_other), stringResource(R.string.tv_files_source_other_hint))
     }
     TvRow(onClick = onClick, modifier = modifier, selected = selected, icon = icon) {
         Column(Modifier.weight(1f)) {

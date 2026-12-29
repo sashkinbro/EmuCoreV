@@ -233,7 +233,7 @@ fun SettingsScreen(
     fun step(by: Int) {
         val at = tabs.indexOf(pages.tabs.aimedAt).coerceAtLeast(0)
         // From inside a page the focus goes up first, to the tabs.
-        if (!tvUi && look == SettingsLook.TABS) runCatching { tabFocus.requestFocus() }
+        if (!tvUi && look == SettingsLook.TABS) { val _ = runCatching { tabFocus.requestFocus() } }
         openTab(tabs[(at + by + tabs.size) % tabs.size])
     }
     // Over the list of sections there is nothing to turn.

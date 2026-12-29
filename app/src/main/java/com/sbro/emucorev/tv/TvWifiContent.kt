@@ -228,7 +228,7 @@ private fun Transfers(running: List<Transfer>, received: List<File>, request: Tv
     LaunchedEffect(ready) {
         if (!ready || request.mode == TvFileMode.MANAGE) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { doneFocus.requestFocus() }
+        val _ = runCatching { doneFocus.requestFocus() }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (running.isEmpty() && received.isEmpty()) {

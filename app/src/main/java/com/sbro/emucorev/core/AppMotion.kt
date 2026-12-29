@@ -126,7 +126,7 @@ object AppMotion : MotionDurationScale {
                 .getOrDefault(1f).coerceAtLeast(0f)
         }
         readSystem()
-        runCatching {
+        val _ = runCatching {
             resolver.registerContentObserver(
                 Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false,
                 object : ContentObserver(Handler(Looper.getMainLooper())) {

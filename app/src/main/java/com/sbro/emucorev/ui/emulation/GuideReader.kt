@@ -450,7 +450,7 @@ private fun GuidePage(
     fun endSearch() {
         searching = false
         query = ""
-        runCatching { reading.requestFocus() }
+        val _ = runCatching { reading.requestFocus() }
     }
     DisposableEffect(searching) {
         onSearching(if (searching) ::endSearch else null)
@@ -492,7 +492,7 @@ private fun GuidePage(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .guideKeys(state, reading, onTools = { runCatching { tools.requestFocus() } }, onSearch = { if (lines != null) searching = true })
+                .guideKeys(state, reading, onTools = { val _ = runCatching { tools.requestFocus() } }, onSearch = { if (lines != null) searching = true })
                 .pinch(::zoomBy)
         ) {
             when (shown) {
@@ -507,7 +507,7 @@ private fun GuidePage(
             }
             if (length > 1) GuideScroller(state, length, Modifier.align(Alignment.CenterEnd))
         }
-        LaunchedEffect(shown != null) { runCatching { reading.requestFocus() } }
+        LaunchedEffect(shown != null) { val _ = runCatching { reading.requestFocus() } }
     }
 
     if (choosingCharset) AppAlertDialog(
@@ -553,7 +553,7 @@ private fun GuideSearch(
     onClose: () -> Unit
 ) {
     val field = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { field.requestFocus() } }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -262,7 +262,7 @@ fun GameManagerScreen(
         fun step(by: Int) {
             val at = tabs.indexOf(tabbed.tabs.aimedAt).coerceAtLeast(0)
             // From inside a page the focus goes up first, to the tabs.
-            runCatching { tabFocus.requestFocus() }
+            val _ = runCatching { tabFocus.requestFocus() }
             tabbed.tabs.goTo(tabs[(at + by + tabs.size) % tabs.size], scope)
         }
         ProvideGamepadShoulderActions(everywhere = true, onPrevious = { step(-1) }, onNext = { step(1) })

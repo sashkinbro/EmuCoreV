@@ -114,7 +114,7 @@ fun TvShell(
     // The frame put the focus in the menu, as the page had nothing to focus yet, and no key was pressed since.
     var waitingInMenu by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = menuEnabled && inContent && !inMenu) { runCatching { menuFocus.requestFocus() } }
+    BackHandler(enabled = menuEnabled && inContent && !inMenu) { val _ = runCatching { menuFocus.requestFocus() } }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageFocusArea(
