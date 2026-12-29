@@ -2733,6 +2733,13 @@
     <string name="home_recent_clear_title">Effacer les jeux récents ?</string>
     <string name="home_recent_clear_text">Seule cette rangée est vidée. Les jeux, les sauvegardes et le temps de jeu restent.</string>
     <string name="settings_search_recent_clear">Effacer</string>
+    <string name="settings_search">Rechercher des paramètres</string>
+    <string name="settings_search_placeholder">Rechercher des paramètres</string>
+    <string name="settings_search_no_results">Aucun paramètre correspondant trouvé.</string>
+    <string name="settings_search_no_results_hint">Essayez un mot plus court ou un autre nom de l\'option.</string>
+    <string name="settings_search_recent">Trouvés récemment</string>
+    <string name="settings_search_start_title">Trouvez n\'importe quelle option</string>
+    <string name="settings_search_start_hint">Saisissez une option, un mode ou une section. Les noms anglais fonctionnent aussi.</string>
     <string name="game_picker_all_filter">Tous</string>
     <string name="game_picker_change_game">Changer de jeu</string>
     <string name="settings_animations_section">Animations</string>

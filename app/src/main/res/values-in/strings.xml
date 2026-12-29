@@ -2724,6 +2724,13 @@
     <string name="home_recent_clear_title">Bersihkan game terbaru?</string>
     <string name="home_recent_clear_text">Hanya baris ini yang dibersihkan. Game, simpanan, dan waktu bermain tetap ada.</string>
     <string name="settings_search_recent_clear">Hapus</string>
+    <string name="settings_search">Cari di pengaturan</string>
+    <string name="settings_search_placeholder">Cari di pengaturan</string>
+    <string name="settings_search_no_results">Pengaturan seperti itu tidak ditemukan.</string>
+    <string name="settings_search_no_results_hint">Coba kata yang lebih pendek atau nama lain opsi itu.</string>
+    <string name="settings_search_recent">Baru ditemukan</string>
+    <string name="settings_search_start_title">Temukan opsi apa pun</string>
+    <string name="settings_search_start_hint">Ketik nama opsi, mode, atau bagian. Nama bahasa Inggris juga bisa.</string>
     <string name="game_picker_all_filter">Semua</string>
     <string name="game_picker_change_game">Ganti game</string>
     <string name="settings_animations_section">Animasi</string>

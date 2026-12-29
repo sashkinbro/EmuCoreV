@@ -2728,6 +2728,13 @@
     <string name="home_recent_clear_title">हाल के गेम की सूची साफ़ करें?</string>
     <string name="home_recent_clear_text">सिर्फ़ यह सूची साफ़ होगी। गेम, सेव और खेलने का समय बने रहेंगे।</string>
     <string name="settings_search_recent_clear">साफ़ करें</string>
+    <string name="settings_search">सेटिंग्स खोजें</string>
+    <string name="settings_search_placeholder">सेटिंग्स खोजें</string>
+    <string name="settings_search_no_results">ऐसी कोई सेटिंग नहीं मिली।</string>
+    <string name="settings_search_no_results_hint">कोई छोटा शब्द या विकल्प का दूसरा नाम आज़माएँ।</string>
+    <string name="settings_search_recent">हाल में मिली सेटिंग्स</string>
+    <string name="settings_search_start_title">कोई भी विकल्प खोजें</string>
+    <string name="settings_search_start_hint">किसी विकल्प, मोड या सेक्शन का नाम लिखें। अंग्रेज़ी नाम भी चलते हैं।</string>
     <string name="game_picker_all_filter">सभी</string>
     <string name="game_picker_change_game">गेम बदलें</string>
     <string name="settings_animations_section">ऐनिमेशन</string>

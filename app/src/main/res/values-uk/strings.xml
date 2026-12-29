@@ -2738,6 +2738,13 @@
     <string name="home_recent_clear_title">Очистити недавні ігри?</string>
     <string name="home_recent_clear_text">Очиститься лише цей ряд. Ігри, збереження й час у грі залишаться.</string>
     <string name="settings_search_recent_clear">Очистити</string>
+    <string name="settings_search">Пошук налаштувань</string>
+    <string name="settings_search_placeholder">Пошук налаштувань</string>
+    <string name="settings_search_no_results">Відповідних налаштувань не знайдено.</string>
+    <string name="settings_search_no_results_hint">Спробуйте коротше слово або іншу назву опції.</string>
+    <string name="settings_search_recent">Нещодавно знайдені</string>
+    <string name="settings_search_start_title">Знайдіть будь-яку опцію</string>
+    <string name="settings_search_start_hint">Введіть назву опції, режиму чи розділу. Англійські назви теж підходять.</string>
     <string name="game_picker_all_filter">Усі</string>
     <string name="game_picker_change_game">Змінити гру</string>
     <string name="settings_animations_section">Анімації</string>

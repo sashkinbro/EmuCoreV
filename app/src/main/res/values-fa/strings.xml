@@ -2729,6 +2729,13 @@
     <string name="home_recent_clear_title">بازی‌های اخیر پاک شوند؟</string>
     <string name="home_recent_clear_text">فقط همین ردیف پاک می‌شود. بازی‌ها، ذخیره‌ها و زمان بازی می‌مانند.</string>
     <string name="settings_search_recent_clear">پاک کردن</string>
+    <string name="settings_search">جست‌وجو در تنظیمات</string>
+    <string name="settings_search_placeholder">جست‌وجو در تنظیمات</string>
+    <string name="settings_search_no_results">تنظیمی با این نام پیدا نشد.</string>
+    <string name="settings_search_no_results_hint">یک واژهٔ کوتاه‌تر یا نام دیگری برای گزینه امتحان کنید.</string>
+    <string name="settings_search_recent">پیداشده‌های اخیر</string>
+    <string name="settings_search_start_title">هر گزینه‌ای را پیدا کنید</string>
+    <string name="settings_search_start_hint">نام یک گزینه، حالت یا بخش را بنویسید. نام‌های انگلیسی هم کار می‌کنند.</string>
     <string name="game_picker_all_filter">همه</string>
     <string name="game_picker_change_game">تغییر بازی</string>
     <string name="settings_animations_section">پویانمایی‌ها</string>

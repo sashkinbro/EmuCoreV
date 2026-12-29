@@ -268,7 +268,7 @@ private fun ChoiceChip(selected: Boolean, label: String, enabled: Boolean = true
 @Composable
 internal fun ControlsActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding).settingsJumpAnchor(title),
         shape = neonShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
@@ -800,6 +800,7 @@ internal fun GameMenuEdgeHandleSettingsContent() {
             text = stringResource(R.string.game_menu_handle_style),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
             modifier = Modifier.padding(horizontal = ItemInset)
+                .settingsJumpAnchor(stringResource(R.string.game_menu_handle_style))
         )
         FadingLazyRow(
             modifier = Modifier.fillMaxWidth().tvFocusGroup(),
@@ -1044,7 +1045,7 @@ internal fun FoldingListCard(
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "fold")
     val shape = neonShape(20.dp)
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().settingsJumpAnchor(title),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

@@ -86,7 +86,8 @@ internal fun TouchControlStyleSection(
             text = stringResource(R.string.settings_customization_touch_controls_style),
             helpText = stringResource(R.string.settings_customization_touch_controls_help),
             resetTip = false,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp)
+                .settingsJumpAnchor(stringResource(R.string.settings_customization_touch_controls_style)),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
         FadingLazyRow(
@@ -114,6 +115,7 @@ internal fun TouchControlStyleSection(
             resetTip = false,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                .settingsJumpAnchor(stringResource(R.string.settings_customization_touch_press_effect))
         )
         FadingLazyRow(
             modifier = Modifier.fillMaxWidth().tvFocusGroup(),
@@ -146,7 +148,8 @@ internal fun DrawerStyleSection(
             text = stringResource(R.string.settings_customization_drawer_style),
             helpText = stringResource(R.string.settings_customization_drawer_help),
             resetTip = false,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp)
+                .settingsJumpAnchor(stringResource(R.string.settings_customization_drawer_style)),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
         FadingLazyRow(

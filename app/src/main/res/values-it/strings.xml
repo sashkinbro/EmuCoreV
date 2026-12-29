@@ -2733,6 +2733,13 @@
     <string name="home_recent_clear_title">Cancellare i giochi recenti?</string>
     <string name="home_recent_clear_text">Si svuota solo questa riga. Giochi, salvataggi e tempo di gioco restano.</string>
     <string name="settings_search_recent_clear">Cancella</string>
+    <string name="settings_search">Cerca impostazioni</string>
+    <string name="settings_search_placeholder">Cerca impostazioni</string>
+    <string name="settings_search_no_results">Nessuna impostazione corrispondente trovata.</string>
+    <string name="settings_search_no_results_hint">Prova una parola più breve o un altro nome dell\'opzione.</string>
+    <string name="settings_search_recent">Trovate di recente</string>
+    <string name="settings_search_start_title">Trova qualsiasi opzione</string>
+    <string name="settings_search_start_hint">Scrivi un’opzione, una modalità o una sezione. Vanno bene anche i nomi inglesi.</string>
     <string name="game_picker_all_filter">Tutti</string>
     <string name="game_picker_change_game">Cambia gioco</string>
     <string name="settings_animations_section">Animazioni</string>

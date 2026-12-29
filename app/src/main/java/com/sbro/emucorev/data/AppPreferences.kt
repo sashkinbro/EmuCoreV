@@ -543,6 +543,13 @@ class AppPreferences(context: Context) {
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
+    /** The options of the settings that were last found by the search, newest first. */
+    var settingsFound: List<String>
+        get() = prefs.getString(KEY_SETTINGS_FOUND, null).orEmpty().split('\n').filter { it.isNotEmpty() }
+        set(value) = prefs.edit {
+            if (value.isEmpty()) remove(KEY_SETTINGS_FOUND) else putString(KEY_SETTINGS_FOUND, value.joinToString("\n"))
+        }
+
     /** Games played before this moment are not in the recent row, though their play time stays. */
     val recentClearedAt: Long
         get() = prefs.getLong(KEY_RECENT_CLEARED_AT, 0L)
@@ -698,6 +705,7 @@ class AppPreferences(context: Context) {
         private const val KEY_RECENT_GAME_IDS = "recent_game_ids"
         private const val KEY_RECENT_CLEARED_AT = "recent_games_cleared_at"
         private const val KEY_SETTINGS_LOOK = "settings_look"
+        private const val KEY_SETTINGS_FOUND = "settings_found"
         private const val MAX_RECENT_GAMES = 8
         private const val KEY_CONFIRM_SAVE_STATE_ACTIONS = "confirm_save_state_actions"
         private const val KEY_SHOW_EMULATION_QUICK_BAR = "show_emulation_quick_bar"

@@ -108,6 +108,7 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SettingsSuggest
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Star
@@ -132,6 +133,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -280,6 +286,9 @@ fun SettingsScreen(
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var showRestoreBackupDialog by rememberSaveable { mutableStateOf(false) }
     var showDriveBackupDialog by rememberSaveable { mutableStateOf(false) }
+    // Null while the search is closed.
+    var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchJump by remember { mutableStateOf<SettingsJump?>(null) }
 
     val openTrophySoundPicker: () -> Unit = {
         trophySoundPicker.safeLaunch(arrayOf("audio/*")) { context.showNoDocumentPickerMessage() }
@@ -316,6 +325,7 @@ fun SettingsScreen(
                 topInset = (topInset - stickyInset).coerceAtLeast(0.dp),
                 onBackClick = if (toSections) closeSection else backClick,
                 onResetSettingsClick = { showResetDialog = true },
+                onOpenSearch = if (tvUi) null else ({ searchQuery = "" }),
                 menu = if (tvUi) null else SettingsMenuActions(
                     language = onOpenLanguageSettings,
                     backup = createBackupClick,
@@ -437,12 +447,31 @@ fun SettingsScreen(
                 onTab = ::openTab,
                 onOpenSection = ::openSection,
                 focusRequester = tabFocus,
+                jump = searchJump,
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
                     .padding(top = stickyInset),
                 topBar = topBar,
                 content = blocks
+            )
+        }
+
+        val query = searchQuery
+        if (query != null && !tvUi) {
+            SettingsSearch(
+                tabs = tabs,
+                query = query,
+                preferences = preferences,
+                blocks = blocks,
+                onQueryChange = { searchQuery = it },
+                onOpen = { entry, key ->
+                    searchJump = SettingsJump(entry.tab, key, entry.title)
+                    pages.tabs.snapTo(entry.tab)
+                    pages.openedDirectly = false
+                    pages.sectionOpen = true
+                },
+                onDismiss = { searchQuery = null }
             )
         }
 
@@ -503,6 +532,52 @@ fun settingsTabFromRoute(value: String?): SettingsTab {
     return SettingsTab.entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: SettingsTab.General
 }
 
+/**
+ * The open search. The tabs are built, without making any of their rows, only while it is open: what they hold now is
+ * what can be found.
+ */
+@Composable
+private fun SettingsSearch(
+    tabs: List<SettingsTab>,
+    query: String,
+    preferences: AppPreferences,
+    blocks: @Composable (SettingsTab) -> List<SettingsBlock>,
+    onQueryChange: (String) -> Unit,
+    /** [key] is the list item to lead to, null for a whole tab. */
+    onOpen: (SettingsSearchEntry, key: String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val outlines = tabs.map { tab -> key(tab) { tab to outlineSettings(blocks(tab)) } }
+    val locales = LocalConfiguration.current.locales
+    // Read in English too, away from the frame that opens the sheet.
+    val index by produceState<SettingsSearchIndex?>(null, outlines, locales) {
+        value = withContext(Dispatchers.Default) { SettingsSearchIndex.build(context, outlines) }
+    }
+    val hits = remember(index, query) { index?.find(query) }
+    var found by remember { mutableStateOf(preferences.settingsFound) }
+    SettingsSearchSheet(
+        query = query,
+        onQueryChange = onQueryChange,
+        hits = hits,
+        recent = remember(index, found) {
+            found.mapNotNull { ref -> index?.entries?.find { it.ref == ref } }
+        },
+        onForgetRecent = {
+            found = emptyList()
+            preferences.settingsFound = found
+        },
+        onOpen = { entry ->
+            found = (listOf(entry.ref) + (found - entry.ref)).take(FOUND_SETTINGS_KEPT)
+            preferences.settingsFound = found
+            onOpen(entry, entry.key)
+        },
+        onDismiss = onDismiss
+    )
+}
+
+private const val FOUND_SETTINGS_KEPT = 8
+
 @Composable
 private fun SettingsCompactTopBar(
     title: String,
@@ -510,6 +585,8 @@ private fun SettingsCompactTopBar(
     topInset: androidx.compose.ui.unit.Dp,
     onBackClick: () -> Unit,
     onResetSettingsClick: () -> Unit,
+    /** Null on a TV, which has no search. */
+    onOpenSearch: (() -> Unit)?,
     /** Null on a TV, which keeps the short menu. */
     menu: SettingsMenuActions?,
     look: SettingsLook?,
@@ -552,7 +629,7 @@ private fun SettingsCompactTopBar(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    // Next to two buttons a long word is made smaller rather than cut.
+                    // Next to the buttons a long word is made smaller rather than cut.
                     autoSize = if (look == null) null else TextAutoSize.StepBased(
                         minFontSize = 13.sp,
                         maxFontSize = MaterialTheme.typography.titleLarge.fontSize,
@@ -567,6 +644,15 @@ private fun SettingsCompactTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (onOpenSearch != null) {
+                SettingsHeaderIconButton(onClick = onOpenSearch) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.settings_search),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             if (look != null) {
                 val other = if (look == SettingsLook.TABS) SettingsLook.SECTIONS else SettingsLook.TABS
@@ -762,6 +848,7 @@ fun SettingToggleRow(
             .fillMaxWidth()
             .helpAside(aside, true)
             .padding(horizontal = SettingsRowHorizontalPadding)
+            .settingsJumpAnchor(title)
             .neonCornerAccent(
                 accent = neonAccentColor(title.hashCode().mod(3)),
                 markSize = 9.dp
@@ -856,7 +943,7 @@ fun SettingChoiceRow(
     val resetToastMessage = stringResource(R.string.settings_reset_toast, title)
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
-    NameAndChoices(8.dp) {
+    NameAndChoices(8.dp, Modifier.settingsJumpAnchor(title)) {
         Row(
             modifier = Modifier
                 .padding(horizontal = SettingsRowHorizontalPadding)
@@ -913,6 +1000,7 @@ fun SettingSliderRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp)
+            .settingsJumpAnchor(title)
             .sliderCardFocus(sliderFocus)
             .combinedClickable(
                 interactionSource = interactionSource,

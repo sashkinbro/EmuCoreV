@@ -2733,6 +2733,13 @@
     <string name="home_recent_clear_title">Limpar os jogos recentes?</string>
     <string name="home_recent_clear_text">Só esta fileira é limpa. Os jogos, os saves e o tempo de jogo continuam.</string>
     <string name="settings_search_recent_clear">Limpar</string>
+    <string name="settings_search">Pesquisar configurações</string>
+    <string name="settings_search_placeholder">Pesquisar configurações</string>
+    <string name="settings_search_no_results">Nenhuma configuração correspondente encontrada.</string>
+    <string name="settings_search_no_results_hint">Tente uma palavra mais curta ou outro nome da opção.</string>
+    <string name="settings_search_recent">Encontradas recentemente</string>
+    <string name="settings_search_start_title">Encontre qualquer opção</string>
+    <string name="settings_search_start_hint">Digite uma opção, um modo ou uma seção. Nomes em inglês também funcionam.</string>
     <string name="game_picker_all_filter">Todos</string>
     <string name="game_picker_change_game">Trocar de jogo</string>
     <string name="settings_animations_section">Animações</string>

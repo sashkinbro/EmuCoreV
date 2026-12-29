@@ -92,6 +92,7 @@ internal fun GameMenuMotionPicker(horizontalPadding: Dp = 16.dp) {
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = horizontalPadding)
+                .settingsJumpAnchor(stringResource(R.string.game_menu_motion))
         )
         Text(
             text = stringResource(R.string.game_menu_motion_help),

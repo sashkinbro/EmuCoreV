@@ -2739,6 +2739,13 @@
     <string name="home_recent_clear_title">Vymazat naposledy otevřené hry?</string>
     <string name="home_recent_clear_text">Vymaže se jen tento řádek. Hry, uložené pozice i herní čas zůstanou.</string>
     <string name="settings_search_recent_clear">Vymazat</string>
+    <string name="settings_search">Hledat v nastavení</string>
+    <string name="settings_search_placeholder">Hledat v nastavení</string>
+    <string name="settings_search_no_results">Žádné takové nastavení nebylo nalezeno.</string>
+    <string name="settings_search_no_results_hint">Zkuste kratší slovo nebo jiný název volby.</string>
+    <string name="settings_search_recent">Naposledy nalezené</string>
+    <string name="settings_search_start_title">Najděte jakoukoli možnost</string>
+    <string name="settings_search_start_hint">Napište název volby, režimu nebo sekce. Fungují i anglické názvy.</string>
     <string name="game_picker_all_filter">Vše</string>
     <string name="game_picker_change_game">Změnit hru</string>
     <string name="settings_animations_section">Animace</string>

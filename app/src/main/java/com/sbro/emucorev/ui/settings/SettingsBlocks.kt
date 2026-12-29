@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,31 +71,55 @@ import com.sbro.emucorev.ui.theme.style.panelLook
  * A theme whose card changes with its height gets the whole card laid out behind every row, see DecoratedCardSlice.
  */
 
-internal class SettingsRow(val key: String, val content: @Composable () -> Unit)
+/** What a row is found by in the search: its name, and the other words on it (options, description, help). */
+internal data class SearchTerms(@param:StringRes val title: Int, val words: List<Int>)
+
+internal fun searchAs(@StringRes title: Int, @StringRes vararg words: Int) = SearchTerms(title, words.toList())
+
+internal class SettingsRow(val key: String, val terms: List<SearchTerms>, val content: @Composable () -> Unit)
+
+/** An option that is not on the tab now; a result for it leads to the row [shownBy], which turns it on. */
+internal data class HiddenSetting(val shownBy: String, val terms: List<SearchTerms>)
 
 internal sealed class SettingsBlock(val key: String) {
-    /** A title over a card of [rows]. */
+    /** A title over a card of [rows]; [name] is the title's string, for the search. */
     class Section(
         key: String,
         val title: String,
         val helpText: String?,
         val padding: Dp,
-        val rows: List<SettingsRow>
+        @param:StringRes val name: Int,
+        val rows: List<SettingsRow>,
+        val hidden: List<HiddenSetting>
     ) : SettingsBlock(key)
 
-    /** Whatever is not a card of rows, or a card that is made by its own code; it may show nothing. */
-    class Whole(key: String, val content: @Composable () -> Unit) : SettingsBlock(key)
+    /**
+     * Whatever is not a card of rows, or a card that is made by its own code; it may show nothing.
+     * [name] is the card's title, for the search.
+     */
+    class Whole(
+        key: String,
+        val terms: List<SearchTerms>,
+        @param:StringRes val name: Int,
+        val content: @Composable () -> Unit
+    ) : SettingsBlock(key)
 }
 
 internal class SettingsRows {
     val rows = ArrayList<SettingsRow>()
+    val hidden = ArrayList<HiddenSetting>()
 
     /**
      * A row of the card; several things it shows keep the card's spacing between them. It has to show something,
-     * so whether it exists is decided by the caller and never inside of it.
+     * so whether it exists is decided by the caller and never inside of it. [terms] are what the search finds it by.
      */
-    fun row(key: String, content: @Composable () -> Unit) {
-        rows += SettingsRow(key, content)
+    fun row(key: String, vararg terms: SearchTerms, content: @Composable () -> Unit) {
+        rows += SettingsRow(key, terms.toList(), content)
+    }
+
+    /** An option that is off; the search still finds it and leads to the row [shownBy] of this card. */
+    fun hidden(shownBy: String, vararg terms: SearchTerms) {
+        hidden += HiddenSetting(shownBy, terms.toList())
     }
 }
 
@@ -106,13 +131,15 @@ internal class SettingsBlocks {
         title: String,
         helpText: String? = null,
         padding: Dp = SettingsSectionContentPadding,
+        @StringRes name: Int = 0,
         rows: SettingsRows.() -> Unit
     ) {
-        blocks += SettingsBlock.Section(key, title, helpText, padding, SettingsRows().apply(rows).rows)
+        val built = SettingsRows().apply(rows)
+        blocks += SettingsBlock.Section(key, title, helpText, padding, name, built.rows, built.hidden)
     }
 
-    fun block(key: String, content: @Composable () -> Unit) {
-        blocks += SettingsBlock.Whole(key, content)
+    fun block(key: String, vararg terms: SearchTerms, @StringRes name: Int = 0, content: @Composable () -> Unit) {
+        blocks += SettingsBlock.Whole(key, terms.toList(), name, content)
     }
 }
 
@@ -145,21 +172,28 @@ internal fun LazyListScope.settingsBlocks(blocks: List<SettingsBlock>, rowHeight
     blocks.forEach { block ->
         when (block) {
             is SettingsBlock.Whole -> item(key = block.key, contentType = "settings-block") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().gapBelow(gap),
-                    verticalArrangement = Arrangement.spacedBy(gap)
-                ) { block.content() }
+                CompositionLocalProvider(LocalSettingsItemKey provides block.key) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().gapBelow(gap).settingsJumpRow(block.key),
+                        verticalArrangement = Arrangement.spacedBy(gap)
+                    ) { block.content() }
+                }
             }
             is SettingsBlock.Section -> {
-                item(key = "${block.key}:title", contentType = "settings-section-title") {
-                    SettingsSectionTitle(block.title, block.helpText)
+                val titleKey = block.key + SECTION_TITLE_KEY
+                item(key = titleKey, contentType = "settings-section-title") {
+                    CompositionLocalProvider(LocalSettingsItemKey provides titleKey) {
+                        Box(Modifier.settingsJumpRow(titleKey)) { SettingsSectionTitle(block.title, block.helpText) }
+                    }
                 }
                 val keys = block.rows.map { "${block.key}:${it.key}" }
                 block.rows.forEachIndexed { index, row ->
                     val slice = CardSlice.of(index, block.rows.size)
                     item(key = keys[index], contentType = "settings-row") {
-                        Box(Modifier.padding(bottom = if (slice.bottom) gap else 0.dp)) {
-                            SettingsCardSlice(slice, block.padding, CardPlace(keys, index, rowHeights)) { row.content() }
+                        CompositionLocalProvider(LocalSettingsItemKey provides keys[index]) {
+                            Box(Modifier.padding(bottom = if (slice.bottom) gap else 0.dp).settingsJumpRow(keys[index])) {
+                                SettingsCardSlice(slice, block.padding, CardPlace(keys, index, rowHeights)) { row.content() }
+                            }
                         }
                     }
                 }

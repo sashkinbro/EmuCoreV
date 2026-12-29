@@ -211,6 +211,7 @@ internal fun customizationBlocks(
     val resetTitle = stringResource(R.string.customization_reset_section)
     val animationsTitle = stringResource(R.string.settings_animations_section)
     val speeds by viewModel.animationSpeeds.collectAsState()
+    val liveBackground = com.sbro.emucorev.ui.theme.LocalThemeExtras.current.liveBackground != null
     return settingsBlocks {
         block("pro-promo") {
             com.sbro.emucorev.ui.common.ProPromoCard(
@@ -220,8 +221,11 @@ internal fun customizationBlocks(
             )
         }
         block("preview") { CustomizationPreview(settings, libraryContentWidthDp) }
-        section("library", libraryLayout, padding = 14.dp) {
-            row("cover-style") {
+        section("library", libraryLayout, padding = 14.dp, name = R.string.customization_library_layout) {
+            row(
+                "cover-style",
+                searchAs(R.string.settings_cover_art_style, R.string.settings_help_cover_art_style, R.string.settings_cover_art_style_3d, R.string.settings_cover_art_style_flat)
+            ) {
                 SettingChoiceRow(
                     title = stringResource(R.string.settings_cover_art_style),
                     description = stringResource(R.string.settings_help_cover_art_style),
@@ -241,7 +245,7 @@ internal fun customizationBlocks(
                     }
                 }
             }
-            row("recent-games") {
+            row("recent-games", searchAs(R.string.settings_show_recent_games, R.string.settings_show_recent_games_desc)) {
                 val showRecentGames by preferences.showRecentGamesFlow.collectAsState(initial = preferences.showRecentGames)
                 SettingToggleRow(
                     title = stringResource(R.string.settings_show_recent_games),
@@ -251,7 +255,7 @@ internal fun customizationBlocks(
                     onResetDefault = { preferences.showRecentGames = true }
                 )
             }
-            row("cover-size") {
+            row("cover-size", searchAs(R.string.customization_cover_size, R.string.settings_help_cover_size)) {
                 CustomizationSlider(
                     title = stringResource(R.string.customization_cover_size),
                     help = stringResource(R.string.settings_help_cover_size),
@@ -265,15 +269,24 @@ internal fun customizationBlocks(
                     onValueChange = viewModel::updateCoverSizePercent
                 )
             }
-            row("cover-cache") {
+            row("cover-cache", searchAs(R.string.settings_clear_cover_cache)) {
                 CoverCacheActionRow(
                     busy = clearingCoverCache,
                     onClick = { showClearCoverCacheDialog = true }
                 )
             }
         }
-        section("theme", theme, padding = 14.dp) {
-            row("theme") {
+        section("theme", theme, padding = 14.dp, name = R.string.settings_theme) {
+            val themeTerms = listOfNotNull(
+                searchAs(
+                    R.string.settings_theme, R.string.settings_help_theme_mode, R.string.settings_theme_system,
+                    R.string.settings_theme_light, R.string.settings_theme_dark, R.string.settings_theme_neon,
+                    R.string.settings_theme_pro
+                ),
+                searchAs(R.string.settings_live_theme_background, R.string.settings_live_theme_background_desc)
+                    .takeIf { liveBackground }
+            ).toTypedArray()
+            row("theme", *themeTerms) {
                 SettingChoiceRow(
                     title = stringResource(R.string.settings_theme),
                     description = stringResource(R.string.settings_help_theme_mode),
@@ -330,8 +343,14 @@ internal fun customizationBlocks(
                 LiveThemeBackgroundsToggle()
             }
         }
-        section("background", homeBackground, helpText = homeBackgroundHelp, padding = 14.dp) {
-            row("background") {
+        section(
+            "background",
+            homeBackground,
+            helpText = homeBackgroundHelp,
+            padding = 14.dp,
+            name = R.string.customization_home_background
+        ) {
+            row("background", searchAs(R.string.customization_background_select, R.string.settings_customization_background_help)) {
                 CustomizationActionRow(
                     icon = if (settings.backgroundPath == null) {
                         Icons.Rounded.Image
@@ -359,7 +378,12 @@ internal fun customizationBlocks(
             }
         }
         if (touch) {
-            block("touch-style") {
+            block(
+                "touch-style",
+                searchAs(R.string.settings_customization_touch_controls_style, R.string.settings_customization_touch_controls_help),
+                searchAs(R.string.settings_customization_touch_press_effect, R.string.settings_customization_touch_press_effect_help),
+                name = R.string.settings_customization_touch_controls_section
+            ) {
                 TouchControlStyleSection(
                     settings = settings,
                     onStyleSelected = viewModel::updateTouchControlVisualStyle,
@@ -368,27 +392,56 @@ internal fun customizationBlocks(
             }
             block("touch-store") { StoreEntryButton(tab = "controls") }
         }
-        block("drawer-style") {
+        block(
+            "drawer-style",
+            searchAs(R.string.settings_customization_drawer_style, R.string.settings_customization_drawer_help),
+            name = R.string.settings_customization_drawer_section
+        ) {
             DrawerStyleSection(
                 selected = settings.drawerVisualStyle,
                 onSelected = viewModel::updateDrawerVisualStyle
             )
         }
-        block("game-menu-style") {
+        block(
+            "game-menu-style",
+            searchAs(R.string.settings_game_menu_layout, R.string.settings_game_menu_layout_help),
+            searchAs(R.string.game_menu_motion, R.string.game_menu_motion_help),
+            name = R.string.settings_game_menu_tab
+        ) {
             GameMenuStyleSection(
                 selected = settings.gameMenuLayoutStyle,
                 onSelected = viewModel::updateGameMenuLayoutStyle
             )
         }
         if (touch) {
-            block("edge-handle") {
+            block(
+                "edge-handle",
+                searchAs(R.string.game_menu_edge_handle, R.string.game_menu_edge_handle_desc, R.string.game_menu_edge_handle_help),
+                searchAs(R.string.game_menu_handle_style),
+                searchAs(
+                    R.string.game_menu_handle_gestures, R.string.game_menu_handle_gestures_help_v,
+                    R.string.game_menu_handle_gestures_tap_dock, R.string.game_menu_handle_gestures_pull_dock,
+                    R.string.game_menu_handle_gestures_menu_only, R.string.game_menu_handle_gestures_dock_only
+                ),
+                searchAs(R.string.game_dock_actions_title, R.string.game_dock_actions_desc),
+                searchAs(
+                    R.string.game_menu_handle_side, R.string.help_input_handle_side,
+                    R.string.game_menu_handle_side_right, R.string.game_menu_handle_side_left
+                ),
+                searchAs(R.string.game_menu_handle_size, R.string.help_input_handle_size),
+                searchAs(R.string.game_menu_handle_opacity, R.string.help_input_handle_opacity),
+                name = R.string.game_menu_edge_handle
+            ) {
                 SectionCard(title = edgeHandle, contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
                     GameMenuEdgeHandleSettingsContent()
                 }
             }
         }
-        section("text", textAndFonts, padding = 14.dp) {
-            row("font") {
+        section("text", textAndFonts, padding = 14.dp, name = R.string.customization_text_and_fonts) {
+            row(
+                "font",
+                searchAs(R.string.customization_app_font, R.string.settings_help_app_font, R.string.customization_import_font, R.string.customization_import_font_hint)
+            ) {
                 val hubFonts = rememberHubChoices(StoreKind.FONT) { app, id -> StoreFontPacks.file(app, id) }
                 // A Hub font is used through the slot of the user's own font, so that slot is not a choice of its own then.
                 val storeFont by remember(preferences) { preferences.storeFont }.collectAsState(initial = null)
@@ -433,7 +486,7 @@ internal fun customizationBlocks(
                 )
                 StoreEntryButton(tab = "fonts", horizontalPadding = 0.dp)
             }
-            row("text-size") {
+            row("text-size", searchAs(R.string.customization_text_size, R.string.settings_help_text_size)) {
                 CustomizationSlider(
                     title = stringResource(R.string.customization_text_size),
                     help = stringResource(R.string.settings_help_text_size),
@@ -449,12 +502,15 @@ internal fun customizationBlocks(
                     horizontalPadding = 0.dp
                 )
             }
-            row("interface-scale") {
+            row("interface-scale", searchAs(R.string.customization_interface_scale, R.string.settings_help_interface_scale)) {
                 InterfaceScaleSlider(settings.interfaceScalePercent, viewModel::updateInterfaceScalePercent)
             }
         }
-        section("animations", animationsTitle, padding = 14.dp) {
-            row("animation-speed") {
+        section("animations", animationsTitle, padding = 14.dp, name = R.string.settings_animations_section) {
+            row(
+                "animation-speed",
+                searchAs(R.string.settings_animation_speed, R.string.settings_animation_speed_help, R.string.settings_animation_off, R.string.settings_animation_very_fast, R.string.settings_animation_fast, R.string.settings_animation_normal, R.string.settings_animation_slow, R.string.settings_animation_very_slow)
+            ) {
                 val names = listOf(
                     R.string.settings_animation_off, R.string.settings_animation_very_fast, R.string.settings_animation_fast,
                     R.string.settings_animation_normal, R.string.settings_animation_slow, R.string.settings_animation_very_slow
@@ -473,7 +529,10 @@ internal fun customizationBlocks(
                     }
                 }
             }
-            row("animation-separate") {
+            row(
+                "animation-separate",
+                searchAs(R.string.settings_animation_separate, R.string.settings_animation_screens, R.string.settings_animation_pages, R.string.settings_animation_windows, R.string.settings_animation_game_menu, R.string.settings_animation_decorations)
+            ) {
                 val changed = MotionKind.entries.count { speeds.of(it) != AnimationSpeeds.NORMAL }
                 FoldingListCard(
                     key = "animation-separate",
@@ -502,8 +561,8 @@ internal fun customizationBlocks(
                 }
             }
         }
-        section("reset", resetTitle, padding = 14.dp) {
-            row("reset") {
+        section("reset", resetTitle, padding = 14.dp, name = R.string.customization_reset_section) {
+            row("reset", searchAs(R.string.customization_reset, R.string.customization_reset_description)) {
                 CustomizationActionRow(
                     icon = Icons.Rounded.Restore,
                     title = stringResource(R.string.customization_reset),
@@ -549,6 +608,7 @@ private fun CoverCacheActionRow(busy: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .settingsJumpAnchor(label)
             .neonCornerAccent(accent = neonAccentColor(label.hashCode().mod(3)), markSize = 9.dp)
             .gamepadFocusableCard(
                 enabled = enabled,
@@ -759,7 +819,10 @@ private fun CustomizationSlider(
 ) {
     // Same layout as the other slider rows of Settings (SettingSliderRow): row inset, title, value.
     val sliderFocus = remember { SliderFocus() }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp).sliderGroup(sliderFocus)) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)
+            .settingsJumpAnchor(title).sliderGroup(sliderFocus)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.sbro.emucorev.ui.common.TitleWithHelp(
                 text = title,
@@ -818,6 +881,7 @@ private fun CustomizationActionRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .settingsJumpAnchor(title)
             .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = shape,

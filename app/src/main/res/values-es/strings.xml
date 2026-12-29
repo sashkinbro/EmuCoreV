@@ -2733,6 +2733,13 @@
     <string name="home_recent_clear_title">¿Borrar los juegos recientes?</string>
     <string name="home_recent_clear_text">Solo se vacía esta fila. Los juegos, las partidas y el tiempo de juego se conservan.</string>
     <string name="settings_search_recent_clear">Borrar</string>
+    <string name="settings_search">Buscar ajustes</string>
+    <string name="settings_search_placeholder">Buscar ajustes</string>
+    <string name="settings_search_no_results">No se encontraron ajustes coincidentes.</string>
+    <string name="settings_search_no_results_hint">Prueba con una palabra más corta u otro nombre de la opción.</string>
+    <string name="settings_search_recent">Encontrados hace poco</string>
+    <string name="settings_search_start_title">Encuentra cualquier opción</string>
+    <string name="settings_search_start_hint">Escribe una opción, un modo o una sección. También valen los nombres en inglés.</string>
     <string name="game_picker_all_filter">Todos</string>
     <string name="game_picker_change_game">Cambiar de juego</string>
     <string name="settings_animations_section">Animaciones</string>

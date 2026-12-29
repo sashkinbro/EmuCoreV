@@ -645,7 +645,7 @@ private fun KeyboardMouseToggleRow(
 ) {
     val aside = remember { HelpAside() }
     Surface(
-        modifier = (Modifier.fillMaxWidth().helpAside(aside, true)).controllerFocus(shape = neonShape(18.dp)),
+        modifier = (Modifier.fillMaxWidth().helpAside(aside, true)).settingsJumpAnchor(title).controllerFocus(shape = neonShape(18.dp)),
         shape = neonShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
@@ -689,7 +689,7 @@ private fun KeyboardMouseChoiceSection(
     onSelect: (Int) -> Unit,
     helpText: String
 ) {
-    NameAndChoices(8.dp) {
+    NameAndChoices(8.dp, Modifier.settingsJumpAnchor(title)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -731,7 +731,7 @@ private fun KeyboardMouseClickRow(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = (Modifier.fillMaxWidth()).controllerFocus(shape = neonChipShape()),
+        modifier = (Modifier.fillMaxWidth()).settingsJumpAnchor(label).controllerFocus(shape = neonChipShape()),
         shape = neonChipShape(),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
@@ -865,7 +865,7 @@ private fun KeyboardMouseSliderItem(
 ) {
     var sliderValue by remember(value) { mutableFloatStateOf(value.toFloat()) }
     val sliderFocus = remember { SliderFocus() }
-    Column(Modifier.sliderGroup(sliderFocus), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.settingsJumpAnchor(title).sliderGroup(sliderFocus), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

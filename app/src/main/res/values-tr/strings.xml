@@ -2728,6 +2728,13 @@
     <string name="home_recent_clear_title">Son oyunlar temizlensin mi?</string>
     <string name="home_recent_clear_text">Yalnızca bu satır temizlenir. Oyunlar, kayıtlar ve oynama süresi kalır.</string>
     <string name="settings_search_recent_clear">Temizle</string>
+    <string name="settings_search">Ayarlarda ara</string>
+    <string name="settings_search_placeholder">Ayarlarda ara</string>
+    <string name="settings_search_no_results">Böyle bir ayar bulunamadı.</string>
+    <string name="settings_search_no_results_hint">Daha kısa bir kelime veya seçeneğin başka bir adını deneyin.</string>
+    <string name="settings_search_recent">Son bulunanlar</string>
+    <string name="settings_search_start_title">İstediğiniz seçeneği bulun</string>
+    <string name="settings_search_start_hint">Bir seçenek, mod veya bölüm adı yazın. İngilizce adlar da olur.</string>
     <string name="game_picker_all_filter">Tümü</string>
     <string name="game_picker_change_game">Oyunu değiştir</string>
     <string name="settings_animations_section">Animasyonlar</string>

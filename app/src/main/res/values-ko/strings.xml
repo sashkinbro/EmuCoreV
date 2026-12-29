@@ -2723,6 +2723,13 @@
     <string name="home_recent_clear_title">최근 게임 목록을 지울까요?</string>
     <string name="home_recent_clear_text">이 목록만 지워집니다. 게임, 세이브, 플레이 시간은 그대로 남습니다.</string>
     <string name="settings_search_recent_clear">지우기</string>
+    <string name="settings_search">설정 검색</string>
+    <string name="settings_search_placeholder">설정 검색</string>
+    <string name="settings_search_no_results">일치하는 설정을 찾을 수 없습니다.</string>
+    <string name="settings_search_no_results_hint">더 짧은 단어나 다른 이름으로 검색해 보세요.</string>
+    <string name="settings_search_recent">최근 찾은 설정</string>
+    <string name="settings_search_start_title">원하는 옵션 찾기</string>
+    <string name="settings_search_start_hint">옵션, 모드 또는 섹션 이름을 입력하세요. 영어 이름도 됩니다.</string>
     <string name="game_picker_all_filter">전체</string>
     <string name="game_picker_change_game">게임 변경</string>
     <string name="settings_animations_section">애니메이션</string>

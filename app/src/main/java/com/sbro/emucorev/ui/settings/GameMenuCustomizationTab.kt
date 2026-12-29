@@ -46,7 +46,8 @@ internal fun GameMenuStyleSection(
             text = stringResource(R.string.settings_game_menu_layout),
             helpText = stringResource(R.string.settings_game_menu_layout_help),
             resetTip = false,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp)
+                .settingsJumpAnchor(stringResource(R.string.settings_game_menu_layout)),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
         FadingLazyRow(
