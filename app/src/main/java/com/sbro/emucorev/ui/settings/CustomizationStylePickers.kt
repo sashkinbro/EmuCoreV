@@ -138,7 +138,9 @@ internal fun TouchControlStyleSection(
 @Composable
 internal fun DrawerStyleSection(
     selected: DrawerVisualStyle,
-    onSelected: (DrawerVisualStyle) -> Unit
+    onSelected: (DrawerVisualStyle) -> Unit,
+    /** What the drawer's card holds under its look: which entries it shows. */
+    items: @Composable () -> Unit = {}
 ) {
     SectionCard(
         title = stringResource(R.string.settings_customization_drawer_section),
@@ -168,6 +170,7 @@ internal fun DrawerStyleSection(
                 }
             }
         }
+        items()
     }
 }
 

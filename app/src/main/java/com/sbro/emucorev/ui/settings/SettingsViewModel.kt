@@ -39,6 +39,7 @@ import com.sbro.emucorev.data.CustomizationPreferences
 import com.sbro.emucorev.data.CustomizationSettings
 import com.sbro.emucorev.data.CoverArtRepository
 import com.sbro.emucorev.data.CoverCacheClearResult
+import com.sbro.emucorev.data.DrawerItemId
 import com.sbro.emucorev.data.DrawerVisualStyle
 import com.sbro.emucorev.data.GameMenuLayoutStyle
 import com.sbro.emucorev.data.TouchControlPressEffect
@@ -493,6 +494,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun updateDrawerVisualStyle(style: DrawerVisualStyle) {
         customizationPreferences.setDrawerVisualStyle(style)
+    }
+
+    fun setDrawerItemVisible(item: DrawerItemId, visible: Boolean) {
+        customizationPreferences.setDrawerItemVisible(item, visible)
+    }
+
+    fun swapDrawerItems(item: DrawerItemId, other: DrawerItemId) {
+        customizationPreferences.swapDrawerItems(item, other)
     }
 
     fun importCustomizationBackground(uri: Uri, onComplete: (Result<Unit>) -> Unit) {

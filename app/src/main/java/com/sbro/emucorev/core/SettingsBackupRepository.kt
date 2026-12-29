@@ -10,6 +10,8 @@ import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.InputRemapRepository
 import com.sbro.emucorev.data.CoverArtRepository
 import com.sbro.emucorev.data.AppFont
+import com.sbro.emucorev.data.sanitizeDrawerItemOrder
+import com.sbro.emucorev.data.sanitizeHiddenDrawerItems
 import com.sbro.emucorev.data.CustomizationPreferences
 import com.sbro.emucorev.data.KeyboardMouseSettingsCodec
 import com.sbro.emucorev.data.StatsMode
@@ -74,6 +76,8 @@ class SettingsBackupRepository(
                     .put("touchControlPressEffect", customizationPreferences.current.touchControlPressEffect.name)
                     .put("gameMenuLayoutStyle", customizationPreferences.current.gameMenuLayoutStyle.name)
                     .put("drawerVisualStyle", customizationPreferences.current.drawerVisualStyle.name)
+                    .put("hiddenDrawerItems", customizationPreferences.current.hiddenDrawerItems.joinToString(",") { it.name })
+                    .put("drawerItemOrder", customizationPreferences.current.drawerItemOrder.joinToString(",") { it.name })
                     .putNullable("customFontPath", customizationPreferences.current.customFontPath)
                     .putNullable("backgroundPath", customizationPreferences.current.backgroundPath)
                     .putNullable("backgroundMimeType", customizationPreferences.current.backgroundMimeType)
@@ -217,6 +221,13 @@ class SettingsBackupRepository(
                     customizationPreferences.current.drawerVisualStyle
                 )
             )
+            // Absent from older backups: the drawer stays as it is.
+            if (customization.has("hiddenDrawerItems")) {
+                customizationPreferences.setHiddenDrawerItems(sanitizeHiddenDrawerItems(customization.optString("hiddenDrawerItems")))
+            }
+            if (customization.has("drawerItemOrder")) {
+                customizationPreferences.setDrawerItemOrder(sanitizeDrawerItemOrder(customization.optString("drawerItemOrder")))
+            }
         }
 
         // Optional visual domain: older format-1 backups leave the current HUD untouched.

@@ -1017,6 +1017,10 @@
     <string name="feedback_discard_action">دور انداختن</string>
 
     <string name="settings_customization_drawer_style">ظاهر منوی کناری</string>
+    <string name="settings_move_up">انتقال به بالا</string>
+    <string name="settings_move_down">انتقال به پایین</string>
+    <string name="settings_customization_drawer_summary">انتخاب کنید کدام میانبرها در منوی کناری باشند.</string>
+    <string name="settings_customization_drawer_required_note">«کتابخانه» و «تنظیمات برنامه» همیشه نمایش داده می‌شوند تا راه پیمایش بسته نشود.</string>
     <string name="settings_touch_haptics">لرزش دکمه‌های لمسی</string>
     <string name="settings_touch_haptics_desc">هنگام فشردن کنترل‌های روی صفحه، یک ویبره کوتاه پخش شود.</string>
     <string name="settings_help_touch_haptics">با اولین فشار روی دکمهٔ لمسی، جهت D-pad یا استیک آنالوگ، لرزش ملایمی می‌دهد. فقط بر حس کنترل اثر دارد و لرزش خود بازی را تغییر نمی‌دهد.</string>

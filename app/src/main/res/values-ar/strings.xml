@@ -1035,6 +1035,10 @@
     <string name="feedback_discard_action">تجاهل</string>
 
     <string name="settings_customization_drawer_style">مظهر القائمة الجانبية</string>
+    <string name="settings_move_up">نقل لأعلى</string>
+    <string name="settings_move_down">نقل لأسفل</string>
+    <string name="settings_customization_drawer_summary">اختر الاختصارات التي تظهر في القائمة الجانبية.</string>
+    <string name="settings_customization_drawer_required_note">«المكتبة» و«إعدادات التطبيق» ظاهرتان دائمًا كي لا تفقد طريق التنقل.</string>
     <string name="settings_touch_haptics">اهتزاز أزرار الشاشة</string>
     <string name="settings_touch_haptics_desc">تشغيل نبضة اهتزاز قصيرة عند الضغط على عناصر التحكم على الشاشة.</string>
     <string name="settings_help_touch_haptics">يضيف اهتزازًا خفيفًا عند بداية الضغط على زر في الشاشة أو اتجاه D-pad أو العصا. يؤثر في إحساس التحكم فقط ولا يغيّر اهتزاز اللعبة.</string>

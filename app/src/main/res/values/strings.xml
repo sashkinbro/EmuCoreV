@@ -1017,6 +1017,10 @@
     <string name="feedback_discard_action">Discard</string>
 
     <string name="settings_customization_drawer_style">Drawer appearance</string>
+    <string name="settings_move_up">Move up</string>
+    <string name="settings_move_down">Move down</string>
+    <string name="settings_customization_drawer_summary">Choose which shortcuts appear in the navigation drawer.</string>
+    <string name="settings_customization_drawer_required_note">Library and App settings are always available so navigation cannot become locked.</string>
     <string name="settings_touch_haptics">Touch control haptics</string>
     <string name="settings_touch_haptics_desc">Play a short haptic tick when pressing on-screen controls.</string>
     <string name="settings_help_touch_haptics">Adds light Android haptic feedback when an on-screen button, D-pad direction, or analog stick is first pressed. This affects control feel only and does not change in-game rumble.</string>

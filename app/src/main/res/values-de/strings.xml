@@ -1031,6 +1031,10 @@
     <string name="feedback_discard_action">Verwerfen</string>
 
     <string name="settings_customization_drawer_style">Aussehen des Seitenmenüs</string>
+    <string name="settings_move_up">Nach oben</string>
+    <string name="settings_move_down">Nach unten</string>
+    <string name="settings_customization_drawer_summary">Wähle, welche Einträge im Seitenmenü erscheinen.</string>
+    <string name="settings_customization_drawer_required_note">„Bibliothek“ und „App-Einstellungen“ sind immer verfügbar, damit du dich nicht aussperrst.</string>
     <string name="settings_touch_haptics">Vibration der Touch-Steuerung</string>
     <string name="settings_touch_haptics_desc">Spiele ein kurzes haptisches Ticken ab, wenn On-Screen-Bedienelemente gedrückt werden.</string>
     <string name="settings_help_touch_haptics">Leichtes Vibrieren, sobald du eine Bildschirmtaste, eine Richtung des D-pads oder einen Stick berührst. Betrifft nur das Gefühl der Steuerung, nicht die Vibration im Spiel.</string>

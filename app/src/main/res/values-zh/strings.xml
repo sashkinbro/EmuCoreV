@@ -1029,6 +1029,10 @@
     <string name="feedback_discard_action">放弃</string>
 
     <string name="settings_customization_drawer_style">侧边菜单外观</string>
+    <string name="settings_move_up">上移</string>
+    <string name="settings_move_down">下移</string>
+    <string name="settings_customization_drawer_summary">选择侧边菜单中显示的快捷入口。</string>
+    <string name="settings_customization_drawer_required_note">“游戏库”和“应用设置”始终显示，这样总能打开所需页面。</string>
     <string name="settings_touch_haptics">屏幕按键触感反馈</string>
     <string name="settings_touch_haptics_desc">按下屏幕控件时播放短促的触觉反馈。</string>
     <string name="settings_help_touch_haptics">刚按下屏幕按键、十字键或摇杆时，给出轻微的震动反馈。只影响操作手感，不会改变游戏中的震动。</string>

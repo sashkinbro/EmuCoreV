@@ -395,12 +395,27 @@ internal fun customizationBlocks(
         block(
             "drawer-style",
             searchAs(R.string.settings_customization_drawer_style, R.string.settings_customization_drawer_help),
+            searchAs(
+                R.string.settings_customization_drawer_section, R.string.nav_library, R.string.nav_vita_mode, R.string.nav_setup,
+                R.string.nav_catalog, R.string.hub_title, R.string.nav_achievements, R.string.nav_profile, R.string.discord_title,
+                R.string.shell_install_firmware, R.string.shell_install_content, R.string.library_refresh,
+                R.string.nav_game_manager, R.string.nav_play_time, R.string.nav_save_manager, R.string.nav_save_states,
+                R.string.nav_cheat_manager, R.string.translations_title, R.string.nav_settings, R.string.projects_title,
+                R.string.feedback_title, R.string.settings_customization_drawer_summary
+            ),
             name = R.string.settings_customization_drawer_section
         ) {
             DrawerStyleSection(
                 selected = settings.drawerVisualStyle,
                 onSelected = viewModel::updateDrawerVisualStyle
-            )
+            ) {
+                DrawerItemsEditor(
+                    hidden = settings.hiddenDrawerItems,
+                    order = settings.drawerItemOrder,
+                    onVisibleChange = viewModel::setDrawerItemVisible,
+                    onSwap = viewModel::swapDrawerItems
+                )
+            }
         }
         block(
             "game-menu-style",

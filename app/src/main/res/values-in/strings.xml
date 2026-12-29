@@ -1016,6 +1016,10 @@
     <string name="feedback_discard_action">Buang</string>
 
     <string name="settings_customization_drawer_style">Tampilan menu samping</string>
+    <string name="settings_move_up">Pindah ke atas</string>
+    <string name="settings_move_down">Pindah ke bawah</string>
+    <string name="settings_customization_drawer_summary">Pilih item yang tampil di menu samping.</string>
+    <string name="settings_customization_drawer_required_note">“Pustaka” dan “Pengaturan Aplikasi” selalu tersedia agar Anda tidak kehilangan akses ke bagian lain.</string>
     <string name="settings_touch_haptics">Getaran kontrol sentuh</string>
     <string name="settings_touch_haptics_desc">Mainkan getaran haptik singkat saat menekan kontrol di layar.</string>
     <string name="settings_help_touch_haptics">Memberi getaran ringan saat tombol layar, arah D-pad, atau stik analog pertama kali ditekan. Hanya memengaruhi rasa kontrol, tidak mengubah getaran dalam game.</string>

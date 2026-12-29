@@ -1032,6 +1032,10 @@
     <string name="feedback_discard_action">Abandonner</string>
 
     <string name="settings_customization_drawer_style">Apparence du menu latéral</string>
+    <string name="settings_move_up">Monter</string>
+    <string name="settings_move_down">Descendre</string>
+    <string name="settings_customization_drawer_summary">Choisissez les sections affichées dans le menu latéral.</string>
+    <string name="settings_customization_drawer_required_note">La bibliothèque et les paramètres de l\'application restent toujours accessibles, pour que vous puissiez revenir partout.</string>
     <string name="settings_touch_haptics">Retour haptique des commandes tactiles</string>
     <string name="settings_touch_haptics_desc">Émettre un bref retour haptique lors d\'une pression sur les commandes à l\'écran.</string>
     <string name="settings_help_touch_haptics">Vibre légèrement quand vous touchez un bouton à l\'écran, une direction du D-pad ou un stick. Cela sert seulement à sentir les commandes ; les vibrations du jeu ne changent pas.</string>

@@ -1016,6 +1016,10 @@
     <string name="feedback_discard_action">삭제</string>
 
     <string name="settings_customization_drawer_style">사이드 메뉴 모양</string>
+    <string name="settings_move_up">위로 이동</string>
+    <string name="settings_move_down">아래로 이동</string>
+    <string name="settings_customization_drawer_summary">사이드 메뉴에 표시할 바로가기를 선택하세요.</string>
+    <string name="settings_customization_drawer_required_note">“라이브러리”와 “앱 설정”은 항상 표시되므로 화면을 열지 못하게 되는 일이 없습니다.</string>
     <string name="settings_touch_haptics">화면 버튼 진동</string>
     <string name="settings_touch_haptics_desc">화면 컨트롤을 누를 때 짧은 햅틱 진동을 울립니다.</string>
     <string name="settings_help_touch_haptics">화면 버튼, 방향 키, 스틱을 처음 누를 때 가볍게 진동합니다. 조작감에만 영향을 주며 게임 속 진동은 바뀌지 않습니다.</string>

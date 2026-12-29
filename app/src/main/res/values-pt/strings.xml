@@ -1032,6 +1032,10 @@
     <string name="feedback_discard_action">Descartar</string>
 
     <string name="settings_customization_drawer_style">Aparência do menu lateral</string>
+    <string name="settings_move_up">Mover para cima</string>
+    <string name="settings_move_down">Mover para baixo</string>
+    <string name="settings_customization_drawer_summary">Escolha quais seções aparecem no menu lateral.</string>
+    <string name="settings_customization_drawer_required_note">A biblioteca e as configurações do aplicativo estão sempre disponíveis, para que você possa voltar a tudo.</string>
     <string name="settings_touch_haptics">Vibração dos controles na tela</string>
     <string name="settings_touch_haptics_desc">Reproduzir uma curta vibração ao pressionar os controles na tela.</string>
     <string name="settings_help_touch_haptics">Vibra de leve ao tocar em um botão na tela, uma direção do D-pad ou um analógico. Serve só para sentir os controles; a vibração do próprio jogo não muda.</string>

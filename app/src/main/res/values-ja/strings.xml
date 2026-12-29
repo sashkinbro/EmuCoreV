@@ -1016,6 +1016,10 @@
     <string name="feedback_discard_action">破棄</string>
 
     <string name="settings_customization_drawer_style">サイドメニューの見た目</string>
+    <string name="settings_move_up">上へ移動</string>
+    <string name="settings_move_down">下へ移動</string>
+    <string name="settings_customization_drawer_summary">サイドメニューに表示する項目を選びます。</string>
+    <string name="settings_customization_drawer_required_note">「ライブラリ」と「アプリの設定」は常に表示されるので、画面を開けなくなることはありません。</string>
     <string name="settings_touch_haptics">画面ボタンの振動</string>
     <string name="settings_touch_haptics_desc">画面上のコントロールを押すと、短い触覚フィードバックを再生します。</string>
     <string name="settings_help_touch_haptics">画面ボタン、方向キー、スティックに触れた瞬間に軽く振動します。操作の感触だけのもので、ゲーム内の振動は変わりません。</string>

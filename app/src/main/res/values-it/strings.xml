@@ -1032,6 +1032,10 @@
     <string name="feedback_discard_action">Elimina</string>
 
     <string name="settings_customization_drawer_style">Aspetto del menu laterale</string>
+    <string name="settings_move_up">Sposta su</string>
+    <string name="settings_move_down">Sposta giù</string>
+    <string name="settings_customization_drawer_summary">Scegli quali sezioni mostrare nel menu laterale.</string>
+    <string name="settings_customization_drawer_required_note">La libreria e le impostazioni dell\'app sono sempre disponibili, così puoi sempre tornare a tutto.</string>
     <string name="settings_touch_haptics">Feedback aptico dei controlli touch</string>
     <string name="settings_touch_haptics_desc">Riproduce un breve feedback aptico quando si premono i controlli sullo schermo.</string>
     <string name="settings_help_touch_haptics">Vibra leggermente quando premi un pulsante su schermo, una direzione del D-pad o uno stick. Serve solo a sentire i controlli; la vibrazione del gioco non cambia.</string>
