@@ -1271,7 +1271,7 @@
     <string name="profile_leaderboard_games_format">ゲーム: %1$d</string>
     <string name="profile_leaderboard_no_results">一致するプレイヤーがいません。</string>
     <string name="profile_leaderboard_refresh">ランキングを更新</string>
-    <string name="profile_leaderboard_search_help">2文字以上、または完全なID（例: EX-A7K4P2）を入力してください。</string>
+    <string name="profile_leaderboard_search_help">2文字以上、または完全なID（例: EV-A7C40F2）を入力してください。</string>
     <string name="profile_leaderboard_search_hint">名前またはID</string>
     <string name="profile_name_character_count">文字数: %1$d/32</string>
     <string name="profile_name_updated">表示名を更新しました。</string>

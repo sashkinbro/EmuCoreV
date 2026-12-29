@@ -2273,7 +2273,7 @@ private fun ProfileOverview(
                                     R.string.profile_rank_insights,
                                     rank.rank,
                                     rank.totalPlayers,
-                                    rank.percentile
+                                    rank.topPercent
                                 ),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 modifier = Modifier.weight(1f)
@@ -3121,7 +3121,7 @@ private fun AdvancedStatsContent(
 
         rankInsights?.let { rank ->
             Text(
-                text = stringResource(R.string.profile_rank_insights, rank.rank, rank.totalPlayers, rank.percentile),
+                text = stringResource(R.string.profile_rank_insights, rank.rank, rank.totalPlayers, rank.topPercent),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary
             )

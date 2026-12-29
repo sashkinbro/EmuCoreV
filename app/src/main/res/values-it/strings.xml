@@ -1287,7 +1287,7 @@
     <string name="profile_leaderboard_games_format">Giochi: %1$d</string>
     <string name="profile_leaderboard_no_results">Nessun giocatore trovato.</string>
     <string name="profile_leaderboard_refresh">Aggiorna classifica</string>
-    <string name="profile_leaderboard_search_help">Inserisci almeno 2 caratteri o un ID completo, per esempio EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Inserisci almeno 2 caratteri o un ID completo, per esempio EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Nome o ID</string>
     <string name="profile_name_character_count">%1$d/32 caratteri</string>
     <string name="profile_name_updated">Nome visualizzato aggiornato.</string>

@@ -1288,7 +1288,7 @@
     <string name="profile_leaderboard_games_format">Игр: %1$d</string>
     <string name="profile_leaderboard_no_results">Подходящих игроков не найдено.</string>
     <string name="profile_leaderboard_refresh">Обновить рейтинг</string>
-    <string name="profile_leaderboard_search_help">Введите не менее 2 символов или полный ID, например EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Введите не менее 2 символов или полный ID, например EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Имя или ID</string>
     <string name="profile_name_character_count">Символов: %1$d/32</string>
     <string name="profile_name_updated">Отображаемое имя обновлено.</string>

@@ -1274,7 +1274,7 @@
     <string name="profile_leaderboard_games_format">Gry: %1$d</string>
     <string name="profile_leaderboard_no_results">Nie znaleziono pasujących graczy.</string>
     <string name="profile_leaderboard_refresh">Odśwież ranking</string>
-    <string name="profile_leaderboard_search_help">Wpisz co najmniej 2 znaki lub pełne ID, np. EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Wpisz co najmniej 2 znaki lub pełne ID, np. EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Nazwa lub ID</string>
     <string name="profile_name_character_count">Znaki: %1$d/32</string>
     <string name="profile_name_updated">Zaktualizowano nazwę wyświetlaną.</string>

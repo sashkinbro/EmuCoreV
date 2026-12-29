@@ -123,7 +123,11 @@ data class PlayerRankInsights(
     val rank: Int,
     val totalPlayers: Int,
     val percentile: Int
-)
+) {
+    /** The share of players down to this rank, rounded up: rank 14 of 2135 is in the top 1%. */
+    val topPercent: Int
+        get() = ((rank * 100L + totalPlayers - 1) / totalPlayers.coerceAtLeast(1)).toInt().coerceIn(1, 100)
+}
 
 data class PlayerPlayTimeDelta(
     val titleId: String,
@@ -139,6 +143,8 @@ data class PlayerPlayTimeDelta(
 class PlayerProfileRepository(context: Context) {
 
     private val appContext = context.applicationContext
+    /** Accounts whose name was typed in by the player on this device. */
+    private val chosenNames = appContext.getSharedPreferences("player_chosen_names", Context.MODE_PRIVATE)
     private val auth = FirebaseAuth.getInstance()
     private val firestore = FirebaseFirestore.getInstance()
     private val catalogRepository = VitaCatalogRepository(appContext)
@@ -162,7 +168,7 @@ class PlayerProfileRepository(context: Context) {
             ensureUserProfile(
                 uid = user.uid,
                 email = user.email,
-                displayName = user.displayName.cleanDisplayName(user.email),
+                displayName = user.playerName(),
                 photoURL = user.bestPhotoUrl()
             )
         }
@@ -377,7 +383,7 @@ class PlayerProfileRepository(context: Context) {
     suspend fun signIn(email: String, password: String) {
         auth.signInWithEmailAndPassword(email.trim(), password).await()
         auth.currentUser?.let { user ->
-            ensureUserProfile(user.uid, user.email, user.displayName.cleanDisplayName(user.email), user.bestPhotoUrl())
+            ensureUserProfile(user.uid, user.email, user.playerName(), user.bestPhotoUrl())
         }
     }
 
@@ -393,7 +399,7 @@ class PlayerProfileRepository(context: Context) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 val result = auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
                 result.user?.let { user ->
-                    ensureUserProfile(user.uid, user.email, user.displayName.cleanDisplayName(user.email), user.bestPhotoUrl())
+                    ensureUserProfile(user.uid, user.email, user.playerName(), user.bestPhotoUrl())
                 }
                 return
             }
@@ -413,7 +419,7 @@ class PlayerProfileRepository(context: Context) {
             .build()
         val result = (auth.pendingAuthResult ?: auth.startActivityForSignInWithProvider(activity, provider)).await()
         result.user?.let { user ->
-            ensureUserProfile(user.uid, user.email, user.displayName.cleanDisplayName(user.email), user.bestPhotoUrl())
+            ensureUserProfile(user.uid, user.email, user.playerName(), user.bestPhotoUrl())
         }
     }
 
@@ -421,6 +427,7 @@ class PlayerProfileRepository(context: Context) {
         val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
         val user = result.user ?: throw IllegalStateException("Account creation returned no user")
         val cleanName = displayName.cleanDisplayName(user.email)
+        if (displayName.isNotBlank()) chosenNames.edit().putBoolean(user.uid, true).apply()
         // The auth profile name is cosmetic here (the Firestore profile is the source of truth), so a
         // failure must not leave a half-created account: keep going and still write the profile (B071).
         try {
@@ -446,6 +453,7 @@ class PlayerProfileRepository(context: Context) {
     suspend fun updateDisplayName(displayName: String) {
         val user = auth.currentUser ?: return
         val cleanName = displayName.cleanDisplayName(user.email)
+        if (displayName.isNotBlank()) chosenNames.edit().putBoolean(user.uid, true).apply()
         user.updateProfile(
             UserProfileChangeRequest.Builder()
                 .setDisplayName(cleanName)
@@ -569,7 +577,7 @@ class PlayerProfileRepository(context: Context) {
 
         val latestEntry = validEntries.maxBy { it.second.lastPlayedAtMs }.second
         val latestTitle = latestEntry.title.ifBlank { latestEntry.titleId }
-        val cleanName = user.displayName.cleanDisplayName(user.email)
+        val cleanName = user.playerName()
         val photoURL = user.bestPhotoUrl().orEmpty()
         val searchName = normalizeSearchName(cleanName)
         val playerTag = buildPlayerTag(user.uid)
@@ -636,12 +644,15 @@ class PlayerProfileRepository(context: Context) {
                 cap = ProfileDocLogic.MAX_GAMES_MAP_ENTRIES,
                 deleteMarker = FieldValue.delete()
             )
+            // The start of the e-mail is only a stand-in: it gives way to the account's real name.
+            val storedName = snapshot.getString(FIELD_DISPLAY_NAME)
+                ?.takeIf { it.isNotBlank() && !PlayerName.isFromEmail(it, user.email) }
             val userData = buildMap<String, Any?> {
                 put(FIELD_PROFILE_SCHEMA_VERSION, PROFILE_SCHEMA_VERSION)
                 put(FIELD_UID, user.uid)
                 put(FIELD_EMAIL, user.email ?: "")
-                put(FIELD_DISPLAY_NAME, snapshot.getString(FIELD_DISPLAY_NAME)?.takeIf { it.isNotBlank() } ?: cleanName)
-                put(FIELD_SEARCH_NAME, snapshot.getString(FIELD_SEARCH_NAME)?.takeIf { it.isNotBlank() } ?: searchName)
+                put(FIELD_DISPLAY_NAME, storedName ?: cleanName)
+                put(FIELD_SEARCH_NAME, snapshot.getString(FIELD_SEARCH_NAME)?.takeIf { storedName != null && it.isNotBlank() } ?: searchName)
                 put(FIELD_PLAYER_TAG, playerTag)
                 put(FIELD_PHOTO_URL, photoURL)
                 put(FIELD_TOTAL_PLAY_TIME_MS, totalPlayTimeMs)
@@ -662,12 +673,12 @@ class PlayerProfileRepository(context: Context) {
                 put(FIELD_UPDATED_AT, FieldValue.serverTimestamp())
                 put(FIELD_CREATED_AT, snapshot.getTimestamp(FIELD_CREATED_AT) ?: FieldValue.serverTimestamp())
             }
-            val storedName = userData.getValue(FIELD_DISPLAY_NAME)
+            val shownName = userData.getValue(FIELD_DISPLAY_NAME)
             val storedSearchName = userData.getValue(FIELD_SEARCH_NAME)
             val leaderboardData = mapOf(
                 FIELD_PROFILE_SCHEMA_VERSION to PROFILE_SCHEMA_VERSION,
                 FIELD_UID to user.uid,
-                FIELD_DISPLAY_NAME to storedName,
+                FIELD_DISPLAY_NAME to shownName,
                 FIELD_SEARCH_NAME to storedSearchName,
                 FIELD_PLAYER_TAG to playerTag,
                 FIELD_PHOTO_URL to photoURL,
@@ -680,7 +691,7 @@ class PlayerProfileRepository(context: Context) {
             val publicProfileData = mapOf(
                 FIELD_PROFILE_SCHEMA_VERSION to PROFILE_SCHEMA_VERSION,
                 FIELD_UID to user.uid,
-                FIELD_DISPLAY_NAME to storedName,
+                FIELD_DISPLAY_NAME to shownName,
                 FIELD_SEARCH_NAME to storedSearchName,
                 FIELD_PLAYER_TAG to playerTag,
                 FIELD_PHOTO_URL to photoURL,
@@ -966,7 +977,7 @@ class PlayerProfileRepository(context: Context) {
         return PlayerAccount(
             uid = uid,
             email = email,
-            displayName = displayName.cleanDisplayName(email),
+            displayName = playerName(),
             photoURL = bestPhotoUrl(),
             reauthMethod = reauthMethodFor(providerData.map { it.providerId })
         )
@@ -975,6 +986,12 @@ class PlayerProfileRepository(context: Context) {
     private fun com.google.firebase.auth.FirebaseUser.bestPhotoUrl(): String? {
         return photoUrl?.toString()
             ?: providerData.firstNotNullOfOrNull { it.photoUrl?.toString() }
+    }
+
+    /** The name to show for the account: see [PlayerName]. */
+    private fun com.google.firebase.auth.FirebaseUser.playerName(): String {
+        val googleName = providerData.firstOrNull { it.providerId == GoogleAuthProvider.PROVIDER_ID }?.displayName
+        return PlayerName.of(displayName, email, googleName, chosenNames.getBoolean(uid, false)).cleanDisplayName(email)
     }
 
     private fun String?.cleanDisplayName(email: String?): String {

@@ -1286,7 +1286,7 @@
     <string name="profile_leaderboard_games_format">गेम: %1$d</string>
     <string name="profile_leaderboard_no_results">ऐसा कोई प्लेयर नहीं मिला।</string>
     <string name="profile_leaderboard_refresh">रैंकिंग रिफ़्रेश करें</string>
-    <string name="profile_leaderboard_search_help">कम से कम 2 अक्षर या पूरी ID लिखें, जैसे EX-A7K4P2।</string>
+    <string name="profile_leaderboard_search_help">कम से कम 2 अक्षर या पूरी ID लिखें, जैसे EV-A7C40F2।</string>
     <string name="profile_leaderboard_search_hint">नाम या ID</string>
     <string name="profile_name_character_count">अक्षर: %1$d/32</string>
     <string name="profile_name_updated">दिखने वाला नाम बदल गया।</string>

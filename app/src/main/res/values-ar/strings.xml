@@ -1290,7 +1290,7 @@
     <string name="profile_leaderboard_games_format">الألعاب: %1$d</string>
     <string name="profile_leaderboard_no_results">لا يوجد لاعبون مطابقون.</string>
     <string name="profile_leaderboard_refresh">تحديث الترتيب</string>
-    <string name="profile_leaderboard_search_help">أدخل حرفين على الأقل، أو ID كاملًا مثل EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">أدخل حرفين على الأقل، أو ID كاملًا مثل EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">الاسم أو ID</string>
     <string name="profile_name_character_count">الأحرف: %1$d/32</string>
     <string name="profile_name_updated">تم تحديث الاسم الظاهر.</string>

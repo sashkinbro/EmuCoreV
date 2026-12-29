@@ -1274,7 +1274,7 @@
     <string name="profile_leaderboard_games_format">Ігор: %1$d</string>
     <string name="profile_leaderboard_no_results">Відповідних гравців не знайдено.</string>
     <string name="profile_leaderboard_refresh">Оновити рейтинг</string>
-    <string name="profile_leaderboard_search_help">Введіть щонайменше 2 символи або повний ID, наприклад EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Введіть щонайменше 2 символи або повний ID, наприклад EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Ім’я або ID</string>
     <string name="profile_name_character_count">Символів: %1$d/32</string>
     <string name="profile_name_updated">Ім’я для відображення оновлено.</string>

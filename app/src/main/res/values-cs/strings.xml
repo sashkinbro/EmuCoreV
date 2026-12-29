@@ -1274,7 +1274,7 @@
     <string name="profile_leaderboard_games_format">Hry: %1$d</string>
     <string name="profile_leaderboard_no_results">Nenalezeni žádní odpovídající hráči.</string>
     <string name="profile_leaderboard_refresh">Aktualizovat žebříček</string>
-    <string name="profile_leaderboard_search_help">Zadejte alespoň 2 znaky nebo celé ID, například EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Zadejte alespoň 2 znaky nebo celé ID, například EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Jméno nebo ID</string>
     <string name="profile_name_character_count">Znaky: %1$d/32</string>
     <string name="profile_name_updated">Zobrazované jméno bylo aktualizováno.</string>

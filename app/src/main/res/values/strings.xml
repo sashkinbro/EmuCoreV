@@ -1272,7 +1272,7 @@
     <string name="profile_leaderboard_games_format">%1$d games</string>
     <string name="profile_leaderboard_no_results">No matching players found.</string>
     <string name="profile_leaderboard_refresh">Refresh ranking</string>
-    <string name="profile_leaderboard_search_help">Enter at least 2 characters, or a full ID such as EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Enter at least 2 characters, or a full ID such as EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Name or ID</string>
     <string name="profile_name_character_count">%1$d/32 characters</string>
     <string name="profile_name_updated">Display name updated.</string>

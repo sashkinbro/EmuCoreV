@@ -1284,7 +1284,7 @@
     <string name="profile_leaderboard_games_format">游戏：%1$d</string>
     <string name="profile_leaderboard_no_results">未找到匹配的玩家。</string>
     <string name="profile_leaderboard_refresh">刷新排行榜</string>
-    <string name="profile_leaderboard_search_help">至少输入 2 个字符，或输入完整 ID，例如 EX-A7K4P2。</string>
+    <string name="profile_leaderboard_search_help">至少输入 2 个字符，或输入完整 ID，例如 EV-A7C40F2。</string>
     <string name="profile_leaderboard_search_hint">昵称或 ID</string>
     <string name="profile_name_character_count">字符：%1$d/32</string>
     <string name="profile_name_updated">已更新昵称。</string>

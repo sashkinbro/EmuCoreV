@@ -1272,7 +1272,7 @@
     <string name="profile_leaderboard_games_format">%1$d بازی</string>
     <string name="profile_leaderboard_no_results">بازیکنی با این مشخصات پیدا نشد.</string>
     <string name="profile_leaderboard_refresh">به‌روزرسانی رتبه‌بندی</string>
-    <string name="profile_leaderboard_search_help">دست‌کم 2 نویسه یا ID کامل را وارد کنید، مثل EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">دست‌کم 2 نویسه یا ID کامل را وارد کنید، مثل EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">نام یا ID</string>
     <string name="profile_name_character_count">%1$d/32 نویسه</string>
     <string name="profile_name_updated">نام نمایشی به‌روز شد.</string>

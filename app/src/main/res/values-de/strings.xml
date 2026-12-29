@@ -1286,7 +1286,7 @@
     <string name="profile_leaderboard_games_format">Spiele: %1$d</string>
     <string name="profile_leaderboard_no_results">Keine passenden Spieler gefunden.</string>
     <string name="profile_leaderboard_refresh">Bestenliste aktualisieren</string>
-    <string name="profile_leaderboard_search_help">Gib mindestens 2 Zeichen oder eine vollständige ID ein, zum Beispiel EX-A7K4P2.</string>
+    <string name="profile_leaderboard_search_help">Gib mindestens 2 Zeichen oder eine vollständige ID ein, zum Beispiel EV-A7C40F2.</string>
     <string name="profile_leaderboard_search_hint">Name oder ID</string>
     <string name="profile_name_character_count">Zeichen: %1$d/32</string>
     <string name="profile_name_updated">Anzeigename aktualisiert.</string>

@@ -148,7 +148,11 @@ internal object ProfileDocLogic {
         playerTag: String,
         serverTimestamp: Any
     ): EnsureProfilePatches {
-        val displayName = resolveDisplayName(existing.displayName.takeIf { existing.exists }, incomingName, forceName)
+        val displayName = resolveDisplayName(
+            existing.displayName.takeIf { existing.exists && !(it != null && PlayerName.isFromEmail(it, email)) },
+            incomingName,
+            forceName
+        )
         val searchName = normalizeSearchName(displayName)
         val photo = photoURL?.takeIf { it.isNotBlank() } ?: existing.photoURL.orEmpty()
         val gamesPlayed = if (existing.exists) existing.gamesPlayed ?: existing.gamesMapSize.toLong() else 0L
