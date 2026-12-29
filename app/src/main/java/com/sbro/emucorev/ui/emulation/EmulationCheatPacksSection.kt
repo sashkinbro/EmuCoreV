@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
+import com.sbro.emucorev.ui.common.premiumFilterChipColors
 import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
@@ -129,6 +130,7 @@ internal fun EmulationCheatPacksSection(
                     )
                     Text(stringResource(R.string.cheat_catalog_description), style = MaterialTheme.typography.bodySmall)
                     if (hasOtherVersions) FilterChip(
+                        colors = premiumFilterChipColors(),
                         shape = neonChipShape(),
                         selected = showOtherVersions,
                         onClick = { showOtherVersions = !showOtherVersions },

@@ -410,8 +410,8 @@ fun HubScreen(
                             } else if (uiState.fallbackLocale != null) {
                                 HubStatusBanner(
                                     text = stringResource(R.string.hub_language_fallback),
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }

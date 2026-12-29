@@ -539,15 +539,15 @@ private fun HubArticleBlock(
         "quote" -> Surface(
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).cardStop(neonShape(18.dp)),
             shape = neonShape(18.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) {
             Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Rounded.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                Icon(Icons.Rounded.FormatQuote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(block.string("text"), style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
                     block.stringOrNull("attribution")?.let {
-                        Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }

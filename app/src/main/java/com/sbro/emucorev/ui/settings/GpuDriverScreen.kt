@@ -769,7 +769,7 @@ private fun InstalledDriverRow(
     Surface(
         modifier = (Modifier.fillMaxWidth()).gamepadFocusableCard(enabled = selection.requestable, shape = neonShape(18.dp), interactionSource = interactionSource, addFocusTarget = false),
         shape = neonShape(18.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
         interactionSource = interactionSource,
         enabled = selection.requestable,
@@ -784,7 +784,7 @@ private fun InstalledDriverRow(
                 Text(
                     text = driver.name,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = driver.mainLibrary,

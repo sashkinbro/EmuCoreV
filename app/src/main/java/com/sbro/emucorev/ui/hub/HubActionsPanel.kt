@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import com.sbro.emucorev.ui.common.premiumFilterChipColors
 import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -213,6 +214,7 @@ internal fun BoxScope.HubActionsPanel(
                     ) {
                         HubSortOrder.entries.forEach { option ->
                             FilterChip(
+                                colors = premiumFilterChipColors(),
                                 modifier = Modifier.focusFrame(neonShape(12.dp), visibleSize = DpSize(Dp.Infinity, FilterChipDefaults.Height), outlined = actions.sortOrder == option),
                                 selected = actions.sortOrder == option,
                                 onClick = { actions.onSortOrderSelected(option) },
@@ -244,6 +246,7 @@ internal fun BoxScope.HubActionsPanel(
                     ) {
                         HubProductFilter.entries.forEach { option ->
                             FilterChip(
+                                colors = premiumFilterChipColors(),
                                 modifier = Modifier.focusFrame(neonShape(12.dp), visibleSize = DpSize(Dp.Infinity, FilterChipDefaults.Height), outlined = actions.productFilter == option),
                                 selected = actions.productFilter == option,
                                 onClick = { actions.onProductFilterSelected(option) },

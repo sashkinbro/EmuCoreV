@@ -295,8 +295,8 @@ private fun GameSelector(
                         selected = selectedTitleId == null,
                         onClick = { onSelect(null) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
                         label = { Text(stringResource(R.string.play_time_all_games)) },
                         leadingIcon = {
