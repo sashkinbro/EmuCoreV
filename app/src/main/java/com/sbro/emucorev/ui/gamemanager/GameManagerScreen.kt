@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.gamemanager
 
+import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
 import com.sbro.emucorev.ui.settings.settingsBlocks
 import com.sbro.emucorev.ui.settings.SettingsBlocksColumn
 import com.sbro.emucorev.ui.settings.SettingsBlock
@@ -258,6 +259,13 @@ fun GameManagerScreen(
         val tabFocus = remember { FocusRequester() }
         val rowHeights = remember { HashMap<String, Int>() }
         LaunchedEffect(tabbed) { snapshotFlow { tabbed.tabs.settled }.collect(tabbed.tabs::rewindOthers) }
+        fun step(by: Int) {
+            val at = tabs.indexOf(tabbed.tabs.aimedAt).coerceAtLeast(0)
+            // From inside a page the focus goes up first, to the tabs.
+            runCatching { tabFocus.requestFocus() }
+            tabbed.tabs.goTo(tabs[(at + by + tabs.size) % tabs.size], scope)
+        }
+        ProvideGamepadShoulderActions(everywhere = true, onPrevious = { step(-1) }, onNext = { step(1) })
         CollapsingHeaderLayout(
             state = tabbed.bar,
             list = { tabbed.tabs.list(tabbed.tabs.current) },

@@ -18,7 +18,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,7 +53,6 @@ import kotlin.time.Duration.Companion.milliseconds
 open class MainActivity : ComponentActivity() {
     /** Whether a TV launcher opened the app; see [TvActivity]. */
     protected open val launchedFromTv: Boolean = false
-    private var tvUiEnabled = false
     /** The window as Android describes it, without [InterfaceScale]. */
     private var windowConfiguration = Configuration()
     private lateinit var customizationPreferences: CustomizationPreferences
@@ -111,7 +109,6 @@ open class MainActivity : ComponentActivity() {
             val tvUiEnvironment = remember(tvInterfaceMode) {
                 TvUiPolicy.resolve(applicationContext, tvInterfaceMode, launchedFromTv)
             }
-            SideEffect { tvUiEnabled = tvUiEnvironment.enabled }
             CompositionLocalProvider(LocalTvUiEnvironment provides tvUiEnvironment) {
             EmuCoreVTheme(
                 themeMode = effectiveThemeMode,
@@ -191,7 +188,7 @@ open class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         return KeyboardMouseManager.handleKeyBindingCapture(event) ||
-            tvUiEnabled && ShoulderButtons.handle(event) ||
+            ShoulderButtons.handle(event) ||
             super.dispatchKeyEvent(event)
     }
 

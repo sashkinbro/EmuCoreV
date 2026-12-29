@@ -3,14 +3,16 @@
 
 package com.sbro.emucorev.ui.common
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 
-/** The shoulder buttons of a gamepad step through the tabs of a page in the TV interface; elsewhere they do nothing. */
+/** The shoulder buttons of a gamepad step through the tabs of a page: in the TV interface, and elsewhere where the page says so. */
 internal object ShoulderButtons {
     private val handlers = ArrayList<(next: Boolean) -> Unit>()
 
@@ -38,15 +40,23 @@ internal object ShoulderButtons {
 @Composable
 fun ProvideGamepadShoulderActions(
     enabled: Boolean = true,
+    /** On a phone or a handheld too, not in the TV interface alone. */
+    everywhere: Boolean = false,
     onPrevious: () -> Unit,
     onNext: () -> Unit
 ) {
-    if (!enabled || !LocalTvUiEnvironment.current.enabled) return
+    if (!enabled || !(everywhere || LocalTvUiEnvironment.current.enabled)) return
+    val inputModeManager = LocalInputModeManager.current
     val previous by rememberUpdatedState(onPrevious)
     val next by rememberUpdatedState(onNext)
-    DisposableEffect(Unit) {
-        val handler: (Boolean) -> Unit = { if (it) next() else previous() }
+    // Only while the screen is in front: a game over it keeps its own buttons.
+    LifecycleResumeEffect(Unit) {
+        val handler: (Boolean) -> Unit = {
+            // After a finger the focus would neither show nor move.
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            if (it) next() else previous()
+        }
         ShoulderButtons.add(handler)
-        onDispose { ShoulderButtons.remove(handler) }
+        onPauseOrDispose { ShoulderButtons.remove(handler) }
     }
 }

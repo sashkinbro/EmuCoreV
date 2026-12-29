@@ -226,9 +226,17 @@ fun SettingsScreen(
     }
     fun step(by: Int) {
         val at = tabs.indexOf(pages.tabs.aimedAt).coerceAtLeast(0)
+        // From inside a page the focus goes up first, to the tabs.
+        if (!tvUi && look == SettingsLook.TABS) runCatching { tabFocus.requestFocus() }
         openTab(tabs[(at + by + tabs.size) % tabs.size])
     }
-    ProvideGamepadShoulderActions(onPrevious = { step(-1) }, onNext = { step(1) })
+    // Over the list of sections there is nothing to turn.
+    ProvideGamepadShoulderActions(
+        enabled = look == SettingsLook.TABS || pages.sectionOpen,
+        everywhere = true,
+        onPrevious = { step(-1) },
+        onNext = { step(1) }
+    )
     DisposableEffect(viewModel) {
         onDispose { viewModel.stopTrophyPreview() }
     }
