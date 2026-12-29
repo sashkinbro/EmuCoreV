@@ -1034,7 +1034,7 @@
     <string name="settings_move_up">ऊपर ले जाएँ</string>
     <string name="settings_move_down">नीचे ले जाएँ</string>
     <string name="settings_customization_drawer_summary">चुनें कि साइड मेनू में कौन से शॉर्टकट दिखें।</string>
-    <string name="settings_customization_drawer_required_note">“लाइब्रेरी” और “ऐप सेटिंग्स” हमेशा दिखती हैं, ताकि मेनू से रास्ता बंद न हो।</string>
+    <string name="settings_customization_drawer_required_note">“लाइब्रेरी” और “सेटिंग्स” हमेशा दिखती हैं, ताकि मेनू से रास्ता बंद न हो।</string>
     <string name="settings_touch_haptics">टच बटन का वाइब्रेशन</string>
     <string name="settings_touch_haptics_desc">ऑन-स्क्रीन नियंत्रण दबाते समय एक छोटी हैप्टिक टिक प्ले करें।</string>
     <string name="settings_help_touch_haptics">स्क्रीन का बटन, D-pad की दिशा या एनालॉग स्टिक पहली बार दबाने पर हल्का वाइब्रेशन देता है। यह सिर्फ़ कंट्रोल के अहसास के लिए है और गेम के वाइब्रेशन को नहीं बदलता।</string>

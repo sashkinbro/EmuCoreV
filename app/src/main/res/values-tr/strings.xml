@@ -1034,7 +1034,7 @@
     <string name="settings_move_up">Yukarı taşı</string>
     <string name="settings_move_down">Aşağı taşı</string>
     <string name="settings_customization_drawer_summary">Yan menüde hangi öğelerin görüneceğini seçin.</string>
-    <string name="settings_customization_drawer_required_note">Bölümlere erişimi kaybetmemeniz için “Kitaplık” ve “Uygulama ayarları” her zaman görünür.</string>
+    <string name="settings_customization_drawer_required_note">Bölümlere erişimi kaybetmemeniz için “Kitaplık” ve “Ayarlar” her zaman görünür.</string>
     <string name="settings_touch_haptics">Dokunmatik kontrol titreşimi</string>
     <string name="settings_touch_haptics_desc">Ekrandaki kontrollere basıldığında kısa bir titreşim oynatır.</string>
     <string name="settings_help_touch_haptics">Ekrandaki bir tuşa, D-pad yönüne veya analog çubuğa ilk basışta hafif bir titreşim verir. Yalnızca kontrol hissini etkiler, oyun içi titreşimi değiştirmez.</string>

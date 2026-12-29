@@ -67,6 +67,9 @@ internal fun DrawerItemsEditor(
 ) {
     // What this build's menu never has is not offered.
     val absent = setOfNotNull(
+        // No screen of the app gives the menu these two.
+        DrawerItemId.INSTALL_FIRMWARE,
+        DrawerItemId.REFRESH_LIBRARY,
         DrawerItemId.VITA_MODE.takeIf { LocalOpenVitaMode.current == null },
         DrawerItemId.HUB.takeIf { LocalOpenHub.current == null },
         DrawerItemId.TRANSLATIONS.takeIf { LocalOpenTranslations.current == null },
@@ -80,6 +83,7 @@ internal fun DrawerItemsEditor(
         DrawerNote(stringResource(R.string.settings_customization_drawer_summary))
         DrawerGroupId.entries.forEach { group ->
             val items = group.ordered(order).filterNot(absent::contains)
+            if (items.isEmpty()) return@forEach
             key(group) {
                 FoldingListCard(
                     key = "drawer-${group.name}",

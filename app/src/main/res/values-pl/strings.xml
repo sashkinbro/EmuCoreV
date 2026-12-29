@@ -1022,7 +1022,7 @@
     <string name="settings_move_up">Przesuń w górę</string>
     <string name="settings_move_down">Przesuń w dół</string>
     <string name="settings_customization_drawer_summary">Wybierz, które pozycje pokazywać w menu bocznym.</string>
-    <string name="settings_customization_drawer_required_note">„Biblioteka” i „Ustawienia aplikacji” są zawsze dostępne, aby nie stracić dostępu do pozostałych sekcji.</string>
+    <string name="settings_customization_drawer_required_note">„Biblioteka” i „Ustawienia” są zawsze dostępne, aby nie stracić dostępu do pozostałych sekcji.</string>
     <string name="settings_touch_haptics">Wibracje sterowania dotykowego</string>
     <string name="settings_touch_haptics_desc">Odtwarzaj krótki impuls wibracji przy naciskaniu elementów sterujących na ekranie.</string>
     <string name="settings_help_touch_haptics">Dodaje lekką wibrację przy pierwszym naciśnięciu przycisku na ekranie, kierunku D-pada lub gałki. Zmienia tylko odczucie sterowania, nie wibracje w grze.</string>

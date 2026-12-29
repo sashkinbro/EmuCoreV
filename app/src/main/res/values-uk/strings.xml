@@ -1022,7 +1022,7 @@
     <string name="settings_move_up">Перемістити вгору</string>
     <string name="settings_move_down">Перемістити вниз</string>
     <string name="settings_customization_drawer_summary">Виберіть, які пункти показувати в бічному меню.</string>
-    <string name="settings_customization_drawer_required_note">«Бібліотека» та «Налаштування застосунку» доступні завжди, щоб ви не втратили доступ до розділів.</string>
+    <string name="settings_customization_drawer_required_note">«Бібліотека» та «Налаштування» доступні завжди, щоб ви не втратили доступ до розділів.</string>
     <string name="settings_touch_haptics">Тактильна віддача сенсорного керування</string>
     <string name="settings_touch_haptics_desc">Короткочасна тактильна віддача при натисканні на екранні елементи керування.</string>
     <string name="settings_help_touch_haptics">Додає легкий тактильний відгук Android на перше натискання екранної кнопки, напрямку хрестовини або аналогового стіка. Впливає лише на відчуття від керування й не змінює вібрацію в грі.</string>
