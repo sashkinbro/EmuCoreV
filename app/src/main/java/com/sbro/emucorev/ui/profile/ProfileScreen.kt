@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.profile
 
+import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import com.sbro.emucorev.ui.common.rememberTabbedScreen
@@ -385,6 +386,14 @@ fun ProfileScreen(
                 )
             } else {
                 val openTab: (ProfileTab) -> Unit = { tab -> if (tv) pages.tabs.snapTo(tab) else pages.tabs.goTo(tab, scope) }
+                val step: (Int) -> Unit = { by ->
+                    val tabs = pages.tabs.tabs
+                    val at = tabs.indexOf(pages.tabs.aimedAt).coerceAtLeast(0)
+                    // From inside a page the focus goes up first, to the tabs.
+                    runCatching { tabFocus.requestFocus() }
+                    openTab(tabs[(at + by + tabs.size) % tabs.size])
+                }
+                ProvideGamepadShoulderActions(enabled = !tv, everywhere = true, onPrevious = { step(-1) }, onNext = { step(1) })
                 val topBar: @Composable (Modifier) -> Unit = { barModifier ->
                     ScreenTopBar(
                         title = stringResource(R.string.profile_title),
