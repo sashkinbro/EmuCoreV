@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The processor's own sensors. Not every device lets an app read them; there what cannot be read is null. */
@@ -47,16 +48,30 @@ internal object ChipSensors {
     }
     private val cpuZones by lazy { named.filter { isCpu(it.first) }.map { it.second } }
     private val gpuZones by lazy { named.filter { isGpu(it.first) }.map { it.second } }
+    private val batteryZones by lazy { named.filter { isBattery(it.first) }.map { it.second } }
     private val caseZones by lazy { caseSensors(named.map { it.first }).map { index -> named[index].second } }
 
-    fun cpu(): Int? = hottest(cpuZones)
+    /** Once the case has shown a temperature of its own, it is not taken for a copy when they meet by chance. */
+    @Volatile
+    private var caseIsOwn = false
 
-    fun gpu(): Int? = hottest(gpuZones)
+    fun cpu(): Int? = hottest(cpuZones)?.roundToInt()
 
-    /** What the hands feel. */
-    fun case(): Int? = hottest(caseZones)
+    fun gpu(): Int? = hottest(gpuZones)?.roundToInt()
 
-    /** Where among [types] the sensors of the case are: the ones on it, else the one of the board nearest to it. */
+    /** What the hands feel. Null as well where the maker only repeats another sensor here, mostly the [battery]'s. */
+    fun case(battery: Float?): Int? {
+        val degrees = hottest(caseZones) ?: return null
+        if (!caseIsOwn) {
+            caseIsOwn = isOwn(degrees, listOf(battery, hottest(batteryZones), hottest(cpuZones), hottest(gpuZones)))
+        }
+        return degrees.roundToInt().takeIf { caseIsOwn }
+    }
+
+    /** Whether [degrees] are not what one of the [others] says. */
+    internal fun isOwn(degrees: Float, others: List<Float?>): Boolean = others.all { it == null || abs(degrees - it) >= 1f }
+
+    /** Where among [types] the sensors of the case are. Those of the board are not: they follow the processor. */
     internal fun caseSensors(types: List<String>): List<Int> = CASE.firstNotNullOfOrNull { kind ->
         types.indices.filter { kind.containsMatchIn(types[it]) }.takeIf(List<Int>::isNotEmpty)
     }.orEmpty()
@@ -65,24 +80,27 @@ internal object ChipSensors {
 
     internal fun isGpu(type: String): Boolean = GPU.containsMatchIn(type)
 
+    internal fun isBattery(type: String): Boolean = BATTERY.containsMatchIn(type)
+
     /** Degrees of what a sensor says: thousandths of a degree, tenths or whole ones, by the maker's taste. */
-    internal fun degrees(raw: String?): Int? {
+    internal fun degrees(raw: String?): Float? {
         val value = raw?.trim()?.toFloatOrNull() ?: return null
         val degrees = when {
             value >= 1_000f -> value / 1_000f
             value >= 200f -> value / 10f
             else -> value
         }
-        return degrees.takeIf { it in 5f..125f }?.roundToInt()
+        return degrees.takeIf { it in 5f..125f }
     }
 
-    private fun hottest(files: List<File>): Int? = files.mapNotNull { degrees(read(it)) }.maxOrNull()
+    private fun hottest(files: List<File>): Float? = files.mapNotNull { degrees(read(it)) }.maxOrNull()
 
     private fun read(file: File): String? = runCatching { file.readText().trim() }.getOrNull()?.takeIf(String::isNotEmpty)
 
     private val CPU = Regex("^(cpu|mtktscpu|ap[-_]?therm|big|mid|little|lit[-_]|prime|soc[-_]?therm|cluster)", RegexOption.IGNORE_CASE)
     private val GPU = Regex("^(gpu|mtktsgpu|g3d)", RegexOption.IGNORE_CASE)
-    private val CASE = listOf("^(shell|skin|case|surface|back)([-_]|$)", "^quiet[-_]therm", "^(mtktsap|xo[-_]therm)")
+    private val BATTERY = Regex("^(batt|bat[-_]|mtktsbattery)", RegexOption.IGNORE_CASE)
+    private val CASE = listOf("^(shell|skin|case|surface|back)([-_]|$)", "^quiet[-_]therm")
         .map { Regex(it, RegexOption.IGNORE_CASE) }
 }
 
@@ -95,9 +113,10 @@ internal fun DeviceHealthBadges(modifier: Modifier = Modifier) {
     val health by produceState<DeviceHealth?>(null, context) {
         while (true) {
             value = withContext(Dispatchers.IO) {
+                val battery = runCatching { readBattery(context) }.getOrNull()
                 DeviceHealth(
-                    runCatching { readBattery(context) }.getOrNull(),
-                    ChipSensors.case(), ChipSensors.cpu(), ChipSensors.gpu()
+                    battery,
+                    ChipSensors.case(battery?.celsius), ChipSensors.cpu(), ChipSensors.gpu()
                 )
             }
             delay(3_000)

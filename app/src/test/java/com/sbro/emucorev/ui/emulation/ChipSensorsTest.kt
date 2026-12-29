@@ -20,17 +20,28 @@ class ChipSensorsTest {
 
     @Test
     fun readsEveryWayOfWritingDegrees() {
-        assertEquals(37, ChipSensors.degrees("37000"))
-        assertEquals(37, ChipSensors.degrees("370\n"))
-        assertEquals(37, ChipSensors.degrees("37"))
+        assertEquals(37f, ChipSensors.degrees("37000"))
+        assertEquals(37f, ChipSensors.degrees("370\n"))
+        assertEquals(37f, ChipSensors.degrees("37"))
         listOf("-273000", "0", "", "none", null).forEach { assertNull(it, ChipSensors.degrees(it)) }
     }
 
     @Test
-    fun takesTheCaseBeforeTheBoard() {
+    fun takesTheCaseAndNotTheBoard() {
         assertEquals(listOf(1, 2), ChipSensors.caseSensors(listOf("xo-therm", "shell_front", "shell_back", "quiet-therm")))
         assertEquals(listOf(1), ChipSensors.caseSensors(listOf("xo-therm", "quiet-therm", "battery")))
-        assertTrue(ChipSensors.caseSensors(listOf("cpu-0", "camera-therm")).isEmpty())
+        assertTrue(ChipSensors.caseSensors(listOf("cpu-0", "camera-therm", "xo-therm", "mtktsAP")).isEmpty())
+    }
+
+    @Test
+    fun aCopyOfAnotherSensorIsNotTheCase() {
+        // What a OnePlus says: shell_front, shell_frame and shell_back are the battery.
+        assertFalse(ChipSensors.isOwn(30.8f, listOf(30.8f, 30.8f, 43f, 35f)))
+        assertFalse(ChipSensors.isOwn(43.2f, listOf(31f, null, 43f, 35f)))
+        assertTrue(ChipSensors.isOwn(33f, listOf(30.8f, null, 43f, 35f)))
+        assertTrue(ChipSensors.isOwn(33f, listOf(null, null, null, null)))
+        listOf("battery", "batt_therm", "mtktsbattery").forEach { assertTrue(it, ChipSensors.isBattery(it)) }
+        assertFalse(ChipSensors.isBattery("shell_back"))
     }
 
     @Test
