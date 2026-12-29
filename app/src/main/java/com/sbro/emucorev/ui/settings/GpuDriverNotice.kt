@@ -5,6 +5,8 @@ package com.sbro.emucorev.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +52,15 @@ internal fun GpuDriverNotice() {
             }
         },
         confirmButton = {
-            FilledTonalButton(shape = neonButtonShape(), onClick = ::close) {
+            FilledTonalButton(
+                shape = neonButtonShape(),
+                // The blue of a chosen tab.
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                onClick = ::close
+            ) {
                 Text(stringResource(R.string.settings_gpu_driver_notice_button))
             }
         }
