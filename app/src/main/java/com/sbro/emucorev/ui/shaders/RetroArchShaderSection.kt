@@ -34,8 +34,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.BorderStroke
 import com.sbro.emucorev.ui.theme.style.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import com.sbro.emucorev.ui.common.SyncedSlider
 import com.sbro.emucorev.ui.theme.style.Switch

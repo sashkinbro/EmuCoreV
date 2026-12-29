@@ -36,9 +36,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -86,9 +84,11 @@ import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.FilledTonalButton
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import com.sbro.emucorev.ui.theme.style.IconButton
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import com.sbro.emucorev.ui.theme.style.Surface
 import com.sbro.emucorev.ui.theme.style.Switch

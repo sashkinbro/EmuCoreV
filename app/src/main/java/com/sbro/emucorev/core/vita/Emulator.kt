@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.core.vita
 
+import com.sbro.emucorev.core.AppMotion
 import android.content.res.Configuration
 import com.sbro.emucorev.core.InterfaceScale
 import com.sbro.emucorev.tv.TvPickerActivity
@@ -630,6 +631,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         }
         super.onCreate(savedInstanceState)
         if (isFinishing) return
+        // The game's window has an older theme than the app's, so at the usual speed its dialogs are left as they are.
+        if (AppMotion.speeds.all * AppMotion.speeds.windows !in 0.9f..1.25f) AppMotion.applyToDialogs(this)
         keepScreenOn(true)
         if (shellCatalogBootstrap) {
             surfaceView.alpha = 0f

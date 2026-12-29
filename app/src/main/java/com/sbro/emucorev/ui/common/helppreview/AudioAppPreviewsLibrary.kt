@@ -339,6 +339,77 @@ internal val aaInterfaceScale = PreviewDrawer { c, w, h, t, after, _, d ->
     c.restore()
 }
 
+/** What a preview of the animation speed shows; the movement on the right side lasts four times as long. */
+private enum class AaMotion { ALL, SCREENS, PAGES, WINDOWS, GAME_MENU, DECORATIONS }
+
+/** Animation speed: the same movement on both sides, quick on the left and slow on the right. */
+private fun aaAnimationSpeed(what: AaMotion) = PreviewDrawer { c, w, h, t, after, _, d ->
+    AudioAppKit.backdrop(c, w, h, d)
+    val left = w * 0.1f; val top = h * 0.12f; val right = w * 0.9f; val bottom = h * 0.92f
+    val width = right - left; val height = bottom - top
+    val duration = if (after) 1.6f else 0.4f
+    // There, a pause, back, a pause: both sides start together.
+    val time = t % 4f
+    val way = (if (time < 2f) time / duration else 1f - (time - 2f) / duration).coerceIn(0f, 1f)
+    val part = way * way * (3f - 2f * way)
+    rr(c, left, top, right, bottom, h * 0.06f, 0xCC131B26.toInt())
+    c.save()
+    c.clipRect(left, top, right, bottom)
+    fun rows(x: Float, color: Int, strength: Float) {
+        for (i in 0 until 4) {
+            val y = top + height * (0.2f + 0.2f * i)
+            dot(c, x + width * 0.12f, y, h * 0.03f, alpha(color, strength))
+            bar(c, x + width * 0.2f, y, width * (0.55f - 0.08f * (i % 2)), h * 0.03f, alpha(INK, strength * 0.8f))
+        }
+    }
+    when (what) {
+        AaMotion.ALL, AaMotion.PAGES -> {
+            // Two pages side by side and the mark of the open tab under them.
+            rows(left - width * part, TEAL, 1f)
+            rows(left + width * (1f - part), MUTED, 1f)
+            bar(c, left + width * 0.08f, bottom - h * 0.05f, width * 0.84f, h * 0.012f, FAINT)
+            bar(c, left + width * (0.08f + 0.42f * part), bottom - h * 0.05f, width * 0.42f, h * 0.025f, TEAL)
+        }
+        AaMotion.SCREENS -> {
+            rows(left, MUTED, 1f - part)
+            c.save()
+            val size = 0.8f + 0.2f * part
+            c.scale(size, size, w / 2f, h / 2f)
+            rr(c, left, top, right, bottom, h * 0.06f, alpha(0xFF1D2A3A.toInt(), part))
+            rows(left, TEAL, part)
+            c.restore()
+        }
+        AaMotion.WINDOWS -> {
+            rows(left, MUTED, 1f - 0.6f * part)
+            val hw = width * 0.32f * (0.8f + 0.2f * part); val hh = height * 0.27f * (0.8f + 0.2f * part)
+            val cx = w / 2f; val cy = h * 0.52f
+            rr(c, cx - hw, cy - hh, cx + hw, cy + hh, h * 0.05f, alpha(0xFF26364A.toInt(), part))
+            bar(c, cx - hw * 0.75f, cy - hh * 0.45f, hw, h * 0.035f, alpha(INK, part))
+            bar(c, cx - hw * 0.75f, cy, hw * 1.4f, h * 0.022f, alpha(MUTED, part))
+            rr(c, cx + hw * 0.15f, cy + hh * 0.35f, cx + hw * 0.8f, cy + hh * 0.75f, h * 0.03f, alpha(TEAL, part))
+        }
+        AaMotion.GAME_MENU -> {
+            dot(c, left + width * 0.3f, h * 0.45f, h * 0.12f, alpha(TEAL, 0.25f))
+            bar(c, left, h * 0.75f, width, h * 0.02f, FAINT)
+            val x = right - width * 0.45f * part
+            rr(c, x, top, x + width * 0.45f, bottom, h * 0.03f, 0xFF26364A.toInt())
+            for (i in 0 until 4) bar(c, x + width * 0.05f, top + height * (0.2f + 0.2f * i), width * 0.33f, h * 0.035f, if (i == 0) TEAL else MUTED)
+        }
+        AaMotion.DECORATIONS -> {
+            // Lights drifting behind a card.
+            for (i in 0 until 9) {
+                val pace = (if (after) 0.05f else 0.2f) * (0.7f + 0.1f * (i % 4))
+                val y = ((i * 0.37f + 1f - (t * pace) % 1f) % 1f)
+                dot(c, left + width * ((i * 0.23f + 0.08f) % 1f), top + height * y, h * (0.018f + 0.008f * (i % 3)), alpha(if (i % 2 == 0) TEAL else INK, 0.75f))
+            }
+            rr(c, left + width * 0.2f, h * 0.36f, right - width * 0.2f, h * 0.68f, h * 0.05f, alpha(0xFF26364A.toInt(), 0.9f))
+            bar(c, left + width * 0.27f, h * 0.47f, width * 0.34f, h * 0.035f, INK)
+            bar(c, left + width * 0.27f, h * 0.57f, width * 0.24f, h * 0.022f, MUTED)
+        }
+    }
+    c.restore()
+}
+
 /** Text size: the app scale multiplies Android's own font scale; the text grows or shrinks everywhere. */
 internal val aaFontSize = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)
@@ -1063,7 +1134,18 @@ internal val audioAppLibraryEntries: List<Pair<Int, CustomPreview>> by lazy {
             labels = R.string.settings_cover_art_style_flat to R.string.settings_cover_art_style_3d
         ),
         R.string.settings_live_theme_background_help to CustomPreview(aaLiveThemeBackground, labels = offOn),
+        R.string.settings_animation_speed_help to aaSpeedPreview(AaMotion.ALL),
+        R.string.settings_animation_screens_help to aaSpeedPreview(AaMotion.SCREENS),
+        R.string.settings_animation_pages_help to aaSpeedPreview(AaMotion.PAGES),
+        R.string.settings_animation_windows_help to aaSpeedPreview(AaMotion.WINDOWS),
+        R.string.settings_animation_game_menu_help to aaSpeedPreview(AaMotion.GAME_MENU),
+        R.string.settings_animation_decorations_help to aaSpeedPreview(AaMotion.DECORATIONS),
         R.string.profile_customize_pro_accent_help to CustomPreview(aaProAccent),
         R.string.profile_customize_pro_games_help to CustomPreview(aaProGames)
     )
 }
+
+private fun aaSpeedPreview(what: AaMotion) = CustomPreview(
+    aaAnimationSpeed(what), layout = PreviewLayout.SideBySide,
+    labels = R.string.settings_animation_very_fast to R.string.settings_animation_very_slow
+)

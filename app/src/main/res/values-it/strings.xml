@@ -2735,4 +2735,26 @@
     <string name="settings_search_recent_clear">Cancella</string>
     <string name="game_picker_all_filter">Tutti</string>
     <string name="game_picker_change_game">Cambia gioco</string>
+    <string name="settings_animations_section">Animazioni</string>
+    <string name="settings_animation_speed">Velocità delle animazioni</string>
+    <string name="settings_animation_speed_help">Quanto velocemente si muove tutto nell\'app: schermate, schede, finestre, menu e pulsanti. Con «Disattivata» tutto cambia subito e senza movimento; gli indicatori di caricamento continuano a girare. Se le animazioni sono disattivate nelle impostazioni di Android, lo sono anche qui. La velocità dei giochi non cambia.</string>
+    <string name="settings_animation_off">Disattivata</string>
+    <string name="settings_animation_very_fast">Molto veloce</string>
+    <string name="settings_animation_fast">Veloce</string>
+    <string name="settings_animation_normal">Normale</string>
+    <string name="settings_animation_slow">Lenta</string>
+    <string name="settings_animation_very_slow">Molto lenta</string>
+    <string name="settings_animation_separate">Ogni tipo separatamente</string>
+    <string name="settings_animation_separate_none">Tutto si muove alla velocità scelta</string>
+    <string name="settings_animation_separate_changed">Modificati: %1$d</string>
+    <string name="settings_animation_screens">Schermate</string>
+    <string name="settings_animation_screens_help">Quanto dura il passaggio da una schermata all\'altra. Si aggiunge alla velocità generale: 0.5x dura la metà, 2x il doppio.</string>
+    <string name="settings_animation_pages">Schede e pagine</string>
+    <string name="settings_animation_pages_help">Quanto impiega una scheda o una pagina a scorrere al suo posto dopo uno swipe o un tocco. Finché il dito è sullo schermo, la pagina lo segue come prima.</string>
+    <string name="settings_animation_windows">Finestre e menu</string>
+    <string name="settings_animation_windows_help">Quanto durano i movimenti di finestre di dialogo, menu a discesa, pannelli inferiori, menu laterale e interruttori. Le finestre di dialogo hanno quattro velocità: nessuna, veloce, normale e lenta.</string>
+    <string name="settings_animation_game_menu">Menu di gioco e pannelli</string>
+    <string name="settings_animation_game_menu_help">Quanto impiegano ad apparire e a sparire il menu sopra il gioco, la sua maniglia e il pannello delle azioni rapide. Il gioco riprende quando il menu è sparito: con un tempo più breve torni prima.</string>
+    <string name="settings_animation_decorations">Sfondi e decorazioni</string>
+    <string name="settings_animation_decorations_help">Il ritmo degli sfondi animati, degli effetti del tema e delle immagini che si muovono da sole. Con 2x sono due volte più lenti; disattivati restano fermi, compresi gli sfondi in movimento, e si risparmia anche un po\' di batteria.</string>
 </resources>

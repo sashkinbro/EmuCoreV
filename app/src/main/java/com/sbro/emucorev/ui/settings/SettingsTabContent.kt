@@ -12,7 +12,6 @@ import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.core.TvInterfaceMode
 import com.sbro.emucorev.core.GameFrameRate
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.clickable
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
@@ -68,12 +67,13 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.common.SyncedSlider
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
 import com.sbro.emucorev.ui.theme.style.TextButton

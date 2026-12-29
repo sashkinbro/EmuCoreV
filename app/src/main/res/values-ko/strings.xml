@@ -2725,4 +2725,26 @@
     <string name="settings_search_recent_clear">지우기</string>
     <string name="game_picker_all_filter">전체</string>
     <string name="game_picker_change_game">게임 변경</string>
+    <string name="settings_animations_section">애니메이션</string>
+    <string name="settings_animation_speed">애니메이션 속도</string>
+    <string name="settings_animation_speed_help">화면, 탭, 창, 메뉴, 버튼 등 앱의 모든 요소가 움직이는 속도입니다. ‘끄기’를 선택하면 움직임 없이 바로 바뀌며, 로딩 표시는 계속 돌아갑니다. Android 설정에서 애니메이션이 꺼져 있으면 여기서도 꺼진 상태로 유지됩니다. 게임 속도는 바뀌지 않습니다.</string>
+    <string name="settings_animation_off">끄기</string>
+    <string name="settings_animation_very_fast">매우 빠르게</string>
+    <string name="settings_animation_fast">빠르게</string>
+    <string name="settings_animation_normal">보통</string>
+    <string name="settings_animation_slow">느리게</string>
+    <string name="settings_animation_very_slow">매우 느리게</string>
+    <string name="settings_animation_separate">종류별로 따로</string>
+    <string name="settings_animation_separate_none">모두 선택한 속도로 움직입니다</string>
+    <string name="settings_animation_separate_changed">변경됨: %1$d</string>
+    <string name="settings_animation_screens">화면</string>
+    <string name="settings_animation_screens_help">한 화면에서 다른 화면으로 넘어가는 시간입니다. 전체 속도에 곱해지며, 0.5x는 절반, 2x는 두 배입니다.</string>
+    <string name="settings_animation_pages">탭과 페이지</string>
+    <string name="settings_animation_pages_help">스와이프하거나 누른 뒤 탭이나 페이지가 제자리로 미끄러지는 시간입니다. 손가락이 화면에 닿아 있는 동안에는 전처럼 손가락을 따라갑니다.</string>
+    <string name="settings_animation_windows">창과 메뉴</string>
+    <string name="settings_animation_windows_help">대화상자, 드롭다운 메뉴, 하단 시트, 사이드 메뉴, 스위치가 움직이는 시간입니다. 대화상자의 속도는 없음, 빠름, 보통, 느림의 네 단계입니다.</string>
+    <string name="settings_animation_game_menu">게임 메뉴와 패널</string>
+    <string name="settings_animation_game_menu_help">게임 위의 메뉴와 손잡이, 빠른 작업 패널이 나타나고 사라지는 시간입니다. 메뉴가 사라진 뒤 게임이 이어지므로 짧을수록 더 빨리 돌아갑니다.</string>
+    <string name="settings_animation_decorations">배경과 장식</string>
+    <string name="settings_animation_decorations_help">라이브 배경, 테마 효과, 스스로 움직이는 그림의 속도입니다. 2x에서는 두 배 느려지고, 끄면 움직이는 배경화면까지 멈춰 배터리도 조금 절약됩니다.</string>
 </resources>

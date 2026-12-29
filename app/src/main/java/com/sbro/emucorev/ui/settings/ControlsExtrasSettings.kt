@@ -1032,7 +1032,7 @@ private fun QuickDockActionsEditor(
 
 /** A card with a list that would take a whole screen: a press unfolds it, and it stays as it was left. */
 @Composable
-private fun FoldingListCard(
+internal fun FoldingListCard(
     key: String,
     icon: ImageVector,
     title: String,

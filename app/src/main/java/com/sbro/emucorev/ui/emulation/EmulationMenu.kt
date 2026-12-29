@@ -88,14 +88,14 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.common.SyncedSlider
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Surface
 import com.sbro.emucorev.ui.theme.style.Switch
 import com.sbro.emucorev.ui.theme.style.themePattern

@@ -5,6 +5,9 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.motionDelay
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.core.InterfaceScale
 import com.sbro.emucorev.core.inOwnSize
 import com.sbro.emucorev.core.ownSizeDensity
@@ -1315,8 +1318,8 @@ fun EmulationOverlayHost(
         AnimatedVisibility(
             visible = showQuickBar && !activity.exitInProgress && !nativeImeActive && !controlsEditMode && menuButtonVisible &&
                 !saveStateBusy && !waitingForStateFrame && pendingSaveStateAction == null,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(140)),
+            enter = fadeIn(tween(AppMotion.millis(MotionKind.GAME_MENU, 180))),
+            exit = fadeOut(tween(AppMotion.millis(MotionKind.GAME_MENU, 140))),
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             EmulationQuickBar(
@@ -1379,7 +1382,7 @@ fun EmulationOverlayHost(
             val surface = HostActivity.mSurface
             overlayScope.launch {
                 // Let the dock fade first; PixelCopy reads only the game surface, never the overlay.
-                kotlinx.coroutines.delay(160)
+                motionDelay(MotionKind.GAME_MENU, 160)
                 val saved = (surface != null && captureGameScreenshot(activity, surface, gameTitle)) ||
                     withContext(Dispatchers.IO) { ScreenshotPublisher.capture(activity, activity) }
                 Toast.makeText(
@@ -1423,8 +1426,8 @@ fun EmulationOverlayHost(
         }
         AnimatedVisibility(
             visible = handleAvailable,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(140)),
+            enter = fadeIn(tween(AppMotion.millis(MotionKind.GAME_MENU, 220))),
+            exit = fadeOut(tween(AppMotion.millis(MotionKind.GAME_MENU, 140))),
             modifier = Modifier.fillMaxSize()
         ) {
             GameMenuEdgeHandleHost(

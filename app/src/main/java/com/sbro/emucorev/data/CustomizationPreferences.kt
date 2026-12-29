@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.data
 
+import com.sbro.emucorev.core.AnimationSpeeds
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Typeface
@@ -96,6 +97,7 @@ class CustomizationPreferences(context: Context) : Closeable {
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in CUSTOMIZATION_KEYS) {
             _settings.value = readSettings()
+            _animationSpeeds.value = readAnimationSpeeds()
         }
     }
     private val _settings = MutableStateFlow(readSettings())
@@ -103,6 +105,10 @@ class CustomizationPreferences(context: Context) : Closeable {
     val settings: StateFlow<CustomizationSettings> = _settings.asStateFlow()
     val current: CustomizationSettings
         get() = _settings.value
+
+    // Apart from [settings]: only the window and the rows that set it care.
+    private val _animationSpeeds = MutableStateFlow(readAnimationSpeeds())
+    val animationSpeeds: StateFlow<AnimationSpeeds> = _animationSpeeds.asStateFlow()
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -174,6 +180,11 @@ class CustomizationPreferences(context: Context) : Closeable {
         }
     }
 
+    fun setAnimationSpeeds(speeds: AnimationSpeeds) {
+        prefs.edit { putString(KEY_ANIMATION_SPEEDS, speeds.encode()) }
+        _animationSpeeds.value = readAnimationSpeeds()
+    }
+
     fun setTouchControlVisualStyle(style: TouchControlVisualStyle) {
         prefs.edit { putString(KEY_TOUCH_CONTROL_VISUAL_STYLE, style.name) }
     }
@@ -203,6 +214,9 @@ class CustomizationPreferences(context: Context) : Closeable {
     override fun close() {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
     }
+
+    private fun readAnimationSpeeds(): AnimationSpeeds =
+        AnimationSpeeds.decode(prefs.getString(KEY_ANIMATION_SPEEDS, null))
 
     private fun readSettings(): CustomizationSettings {
         val customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, null)
@@ -282,6 +296,7 @@ class CustomizationPreferences(context: Context) : Closeable {
         const val KEY_GAME_MENU_LAYOUT_STYLE = "game_menu_layout_style"
         const val KEY_DRAWER_VISUAL_STYLE = "drawer_visual_style"
         const val KEY_EXPERIMENTAL_CHEATS = "experimental_cheats"
+        const val KEY_ANIMATION_SPEEDS = "animation_speeds"
         val CUSTOMIZATION_KEYS = setOf(
             KEY_BACKGROUND_PATH,
             KEY_BACKGROUND_MIME_TYPE,
@@ -294,7 +309,8 @@ class CustomizationPreferences(context: Context) : Closeable {
             KEY_TOUCH_CONTROL_PRESS_EFFECT,
             KEY_GAME_MENU_LAYOUT_STYLE,
             KEY_DRAWER_VISUAL_STYLE,
-            KEY_EXPERIMENTAL_CHEATS
+            KEY_EXPERIMENTAL_CHEATS,
+            KEY_ANIMATION_SPEEDS
         )
     }
 }

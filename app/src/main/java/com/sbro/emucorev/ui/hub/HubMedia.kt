@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.hub
 
+import com.sbro.emucorev.core.motionPageFling
+import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.ui.common.tvFocusText
 import com.sbro.emucorev.ui.common.focusText
 import com.sbro.emucorev.tv.TvVideoPlayer
@@ -65,8 +67,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
@@ -153,7 +155,7 @@ fun HubImage(
     AsyncImage(
         model = ImageRequest.Builder(context)
             .data(model)
-            .crossfade(true)
+            .crossfade((200 * AppMotion.scaleFactor).toInt())
             .build(),
         contentDescription = spec.contentDescription,
         contentScale = contentScale,
@@ -212,7 +214,7 @@ fun HubImageViewer(
                 }
                 .focusable()
         ) {
-            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            HorizontalPager(state = pagerState, flingBehavior = motionPageFling(pagerState), modifier = Modifier.fillMaxSize()) { page ->
                 ZoomableHubImage(images[page])
             }
             Row(

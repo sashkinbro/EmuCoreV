@@ -5,7 +5,6 @@ package com.sbro.emucorev.ui.onboarding
 
 import androidx.compose.material.icons.rounded.CloudDownload
 import com.sbro.emucorev.core.FirmwareKind
-import androidx.compose.material3.LinearProgressIndicator
 import com.sbro.emucorev.ui.pro.ProPurchasePanel
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
@@ -82,6 +81,7 @@ import com.sbro.emucorev.ui.common.tvChosen
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.style.Button
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import com.sbro.emucorev.ui.theme.style.Surface
 import com.sbro.emucorev.ui.theme.style.TextButton

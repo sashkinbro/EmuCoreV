@@ -2730,4 +2730,26 @@
     <string name="settings_search_recent_clear">साफ़ करें</string>
     <string name="game_picker_all_filter">सभी</string>
     <string name="game_picker_change_game">गेम बदलें</string>
+    <string name="settings_animations_section">ऐनिमेशन</string>
+    <string name="settings_animation_speed">ऐनिमेशन की गति</string>
+    <string name="settings_animation_speed_help">ऐप में सब कुछ कितनी तेज़ी से हिलता है: स्क्रीन, टैब, विंडो, मेनू और बटन। «बंद» चुनने पर सब कुछ बिना हलचल के तुरंत बदलता है, पर लोडिंग के निशान घूमते रहते हैं। अगर Android की सेटिंग में ऐनिमेशन बंद हैं, तो यहाँ भी बंद रहेंगे। गेम की गति नहीं बदलती।</string>
+    <string name="settings_animation_off">बंद</string>
+    <string name="settings_animation_very_fast">बहुत तेज़</string>
+    <string name="settings_animation_fast">तेज़</string>
+    <string name="settings_animation_normal">सामान्य</string>
+    <string name="settings_animation_slow">धीमी</string>
+    <string name="settings_animation_very_slow">बहुत धीमी</string>
+    <string name="settings_animation_separate">हर प्रकार अलग से</string>
+    <string name="settings_animation_separate_none">सब कुछ चुनी हुई गति से चलता है</string>
+    <string name="settings_animation_separate_changed">बदले गए: %1$d</string>
+    <string name="settings_animation_screens">स्क्रीन</string>
+    <string name="settings_animation_screens_help">एक स्क्रीन से दूसरी पर जाने में लगने वाला समय। यह कुल गति के ऊपर गिना जाता है: 0.5x में आधा समय, 2x में दोगुना।</string>
+    <string name="settings_animation_pages">टैब और पेज</string>
+    <string name="settings_animation_pages_help">स्वाइप करने या दबाने के बाद टैब या पेज को अपनी जगह पर आने में लगने वाला समय। जब तक उँगली स्क्रीन पर है, पेज पहले की तरह उसके साथ चलता है।</string>
+    <string name="settings_animation_windows">विंडो और मेनू</string>
+    <string name="settings_animation_windows_help">डायलॉग, ड्रॉप-डाउन मेनू, नीचे की शीट, साइड मेनू और स्विच के हिलने में लगने वाला समय। डायलॉग की चार गतियाँ हैं: कोई नहीं, तेज़, सामान्य और धीमी।</string>
+    <string name="settings_animation_game_menu">गेम मेनू और पैनल</string>
+    <string name="settings_animation_game_menu_help">गेम के ऊपर का मेनू, उसका हैंडल और त्वरित कार्रवाई पैनल दिखने और छिपने में लगने वाला समय। मेनू हटने के बाद गेम आगे चलता है, इसलिए कम समय में आप जल्दी लौटते हैं।</string>
+    <string name="settings_animation_decorations">बैकग्राउंड और सजावट</string>
+    <string name="settings_animation_decorations_help">लाइव बैकग्राउंड, थीम के प्रभावों और अपने आप हिलने वाली तस्वीरों की रफ़्तार। 2x पर वे दोगुने धीमे चलते हैं; बंद करने पर चलते वॉलपेपर समेत सब रुक जाते हैं, जिससे थोड़ी बैटरी भी बचती है।</string>
 </resources>

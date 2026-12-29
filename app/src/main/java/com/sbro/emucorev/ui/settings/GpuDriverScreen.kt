@@ -62,8 +62,8 @@ import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
 import com.sbro.emucorev.ui.theme.style.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField

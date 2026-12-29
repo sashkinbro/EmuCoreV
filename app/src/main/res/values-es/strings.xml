@@ -2735,4 +2735,26 @@
     <string name="settings_search_recent_clear">Borrar</string>
     <string name="game_picker_all_filter">Todos</string>
     <string name="game_picker_change_game">Cambiar de juego</string>
+    <string name="settings_animations_section">Animaciones</string>
+    <string name="settings_animation_speed">Velocidad de las animaciones</string>
+    <string name="settings_animation_speed_help">La rapidez con la que se mueve todo en la aplicación: pantallas, pestañas, ventanas, menús y botones. Con «Desactivado» todo cambia al instante y sin movimiento; los indicadores de carga siguen girando. Si las animaciones están desactivadas en los ajustes de Android, aquí también lo estarán. La velocidad de los juegos no cambia.</string>
+    <string name="settings_animation_off">Desactivado</string>
+    <string name="settings_animation_very_fast">Muy rápido</string>
+    <string name="settings_animation_fast">Rápido</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_slow">Lento</string>
+    <string name="settings_animation_very_slow">Muy lento</string>
+    <string name="settings_animation_separate">Cada tipo por separado</string>
+    <string name="settings_animation_separate_none">Todo se mueve a la velocidad elegida</string>
+    <string name="settings_animation_separate_changed">Cambios: %1$d</string>
+    <string name="settings_animation_screens">Pantallas</string>
+    <string name="settings_animation_screens_help">Cuánto tarda el paso de una pantalla a otra. Se suma a la velocidad general: 0.5x dura la mitad y 2x, el doble.</string>
+    <string name="settings_animation_pages">Pestañas y páginas</string>
+    <string name="settings_animation_pages_help">Cuánto tarda una pestaña o página en deslizarse hasta su sitio tras un gesto o una pulsación. Mientras el dedo está en la pantalla, la página lo sigue como antes.</string>
+    <string name="settings_animation_windows">Ventanas y menús</string>
+    <string name="settings_animation_windows_help">Cuánto tardan en moverse los diálogos, los menús desplegables, los paneles inferiores, el menú lateral y los interruptores. Los diálogos tienen cuatro velocidades: ninguna, rápida, normal y lenta.</string>
+    <string name="settings_animation_game_menu">Menú del juego y paneles</string>
+    <string name="settings_animation_game_menu_help">Cuánto tardan en aparecer y ocultarse el menú sobre el juego, su tirador y el panel de acciones rápidas. El juego sigue cuando el menú desaparece, así que con menos tiempo vuelves antes.</string>
+    <string name="settings_animation_decorations">Fondos y decoración</string>
+    <string name="settings_animation_decorations_help">El ritmo de los fondos animados, los efectos del tema y las imágenes que se mueven solas. Con 2x van el doble de lentos; desactivados, se quedan quietos, también los fondos de pantalla en movimiento, y así se ahorra algo de batería.</string>
 </resources>

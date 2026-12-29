@@ -3,7 +3,6 @@
 
 package com.sbro.emucorev.ui.saves
 
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.rounded.MoreVert
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.AppMenuItem
@@ -56,9 +55,10 @@ import androidx.compose.material.icons.rounded.Search
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.Icon
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults

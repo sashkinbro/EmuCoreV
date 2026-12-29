@@ -2766,4 +2766,26 @@
     <string name="settings_search_recent_clear">Clear</string>
     <string name="game_picker_all_filter">All</string>
     <string name="game_picker_change_game">Change game</string>
+    <string name="settings_animations_section">Animations</string>
+    <string name="settings_animation_speed">Animation speed</string>
+    <string name="settings_animation_speed_help">How fast everything in the app moves: screens, tabs, windows, menus and buttons. "Off" changes everything at once, without movement; loading signs keep turning. If animations are switched off in the Android settings, they stay off here too. The speed of games does not change.</string>
+    <string name="settings_animation_off">Off</string>
+    <string name="settings_animation_very_fast">Very fast</string>
+    <string name="settings_animation_fast">Fast</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_slow">Slow</string>
+    <string name="settings_animation_very_slow">Very slow</string>
+    <string name="settings_animation_separate">Each kind separately</string>
+    <string name="settings_animation_separate_none">Everything moves at the chosen speed</string>
+    <string name="settings_animation_separate_changed">Changed: %1$d</string>
+    <string name="settings_animation_screens">Screens</string>
+    <string name="settings_animation_screens_help">How long the change from one screen to another takes. It is counted on top of the overall speed: 0.5x is twice as short, 2x is twice as long.</string>
+    <string name="settings_animation_pages">Tabs and pages</string>
+    <string name="settings_animation_pages_help">How long a tab or a page slides into place after a swipe or a press. While your finger is on the screen, the page follows the finger as before.</string>
+    <string name="settings_animation_windows">Windows and menus</string>
+    <string name="settings_animation_windows_help">How long dialogs, drop-down menus, bottom sheets, the side menu and switches take to move. Dialogs have four speeds: none, fast, usual and slow.</string>
+    <string name="settings_animation_game_menu">Game menu and panels</string>
+    <string name="settings_animation_game_menu_help">How long the menu over a game, its handle and the quick actions panel take to appear and hide. The game goes on once the menu is gone, so a shorter time brings you back sooner.</string>
+    <string name="settings_animation_decorations">Backgrounds and decorations</string>
+    <string name="settings_animation_decorations_help">The pace of live backgrounds, theme effects and pictures that move by themselves. 2x makes them twice as slow; switched off, they stand still, moving wallpapers too, which also saves some battery.</string>
 </resources>

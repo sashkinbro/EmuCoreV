@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.store
 
+import com.sbro.emucorev.core.motionPageFling
 import com.sbro.emucorev.ui.common.tvFocusFrame
 import com.sbro.emucorev.ui.common.controllerFocus
 import androidx.compose.ui.focus.focusRequester
@@ -59,12 +60,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.themePattern
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -413,6 +414,7 @@ private fun StoreGallery(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HorizontalPager(
                 state = pagerState,
+                flingBehavior = motionPageFling(pagerState),
                 pageSpacing = 10.dp,
                 modifier = Modifier.fillMaxWidth().height(height)
             ) { page ->

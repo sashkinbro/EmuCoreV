@@ -2735,4 +2735,26 @@
     <string name="settings_search_recent_clear">Effacer</string>
     <string name="game_picker_all_filter">Tous</string>
     <string name="game_picker_change_game">Changer de jeu</string>
+    <string name="settings_animations_section">Animations</string>
+    <string name="settings_animation_speed">Vitesse des animations</string>
+    <string name="settings_animation_speed_help">La vitesse à laquelle tout bouge dans l’application : écrans, onglets, fenêtres, menus et boutons. Avec « Désactivé », tout change aussitôt, sans mouvement ; les indicateurs de chargement continuent de tourner. Si les animations sont désactivées dans les réglages d’Android, elles le restent ici aussi. La vitesse des jeux ne change pas.</string>
+    <string name="settings_animation_off">Désactivé</string>
+    <string name="settings_animation_very_fast">Très rapide</string>
+    <string name="settings_animation_fast">Rapide</string>
+    <string name="settings_animation_normal">Normale</string>
+    <string name="settings_animation_slow">Lente</string>
+    <string name="settings_animation_very_slow">Très lente</string>
+    <string name="settings_animation_separate">Chaque type séparément</string>
+    <string name="settings_animation_separate_none">Tout bouge à la vitesse choisie</string>
+    <string name="settings_animation_separate_changed">Modifiés : %1$d</string>
+    <string name="settings_animation_screens">Écrans</string>
+    <string name="settings_animation_screens_help">La durée du passage d’un écran à l’autre. Elle s’ajoute à la vitesse générale : 0.5x dure deux fois moins, 2x deux fois plus.</string>
+    <string name="settings_animation_pages">Onglets et pages</string>
+    <string name="settings_animation_pages_help">Le temps que met un onglet ou une page à glisser en place après un balayage ou un appui. Tant que le doigt est sur l’écran, la page le suit comme avant.</string>
+    <string name="settings_animation_windows">Fenêtres et menus</string>
+    <string name="settings_animation_windows_help">La durée du mouvement des boîtes de dialogue, des menus déroulants, des panneaux du bas, du menu latéral et des interrupteurs. Les boîtes de dialogue ont quatre vitesses : aucune, rapide, normale et lente.</string>
+    <string name="settings_animation_game_menu">Menu de jeu et panneaux</string>
+    <string name="settings_animation_game_menu_help">Le temps que mettent le menu affiché sur le jeu, sa poignée et le panneau d’actions rapides à apparaître et à disparaître. Le jeu reprend une fois le menu parti : une durée plus courte vous y ramène plus vite.</string>
+    <string name="settings_animation_decorations">Arrière-plans et décors</string>
+    <string name="settings_animation_decorations_help">Le rythme des arrière-plans animés, des effets du thème et des images qui bougent d’elles-mêmes. Avec 2x, ils sont deux fois plus lents ; désactivés, ils restent immobiles, fonds d’écran animés compris, ce qui économise aussi un peu de batterie.</string>
 </resources>

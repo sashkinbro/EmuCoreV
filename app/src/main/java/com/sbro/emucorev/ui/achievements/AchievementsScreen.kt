@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.achievements
 
+import com.sbro.emucorev.ui.theme.style.rememberWaitingClock
+import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
@@ -53,8 +55,8 @@ import androidx.compose.material.icons.rounded.WorkspacePremium
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
 import com.sbro.emucorev.ui.theme.style.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -545,6 +547,8 @@ private fun TranslateIconButton(
         ),
         label = "achievement-translate-rotation"
     )
+    // With the animations off the sign of work still has to turn.
+    val waiting = if (loading && AppMotion.off) rememberWaitingClock(0.95f) else null
     val pulse by transition.animateFloat(
         initialValue = 0.92f,
         targetValue = if (loading) 1.08f else 0.92f,
@@ -575,7 +579,7 @@ private fun TranslateIconButton(
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .size(18.dp)
-                    .rotate(if (loading) rotation else 0f)
+                    .rotate(if (!loading) 0f else waiting?.let { it.value / 0.95f * 360f } ?: rotation)
             )
         }
     }
@@ -702,7 +706,7 @@ private fun ShimmerLine(
         initialValue = 0f,
         targetValue = 900f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100),
+            animation = tween(AppMotion.loopMillis(1100)),
             repeatMode = RepeatMode.Restart
         ),
         label = "achievement-assist-shimmer-shift"

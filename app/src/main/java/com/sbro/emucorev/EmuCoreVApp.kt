@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev
 
+import com.sbro.emucorev.data.CustomizationPreferences
+import com.sbro.emucorev.core.AppMotion
 import android.app.Application
 import com.sbro.emucorev.core.AppAnalytics
 import com.sbro.emucorev.core.AppStartup
@@ -29,6 +31,8 @@ class EmuCoreVApp : Application() {
         // are not initialized, and the Discord SDK runs in its own isolated process; neither
         // helper may build the emulator-side graph.
         if (skipsAppStartup(getProcessName())) return
+        // Before the first window, which takes its speed from here.
+        AppMotion.install(this, CustomizationPreferences(this).use { it.animationSpeeds.value })
         AppAnalytics.initialize(this)
         TrophyCloudRepository.resumePending(this)
         recoverPendingDriveRestore()

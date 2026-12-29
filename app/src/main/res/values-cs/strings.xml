@@ -2741,4 +2741,26 @@
     <string name="settings_search_recent_clear">Vymazat</string>
     <string name="game_picker_all_filter">Vše</string>
     <string name="game_picker_change_game">Změnit hru</string>
+    <string name="settings_animations_section">Animace</string>
+    <string name="settings_animation_speed">Rychlost animací</string>
+    <string name="settings_animation_speed_help">Jak rychle se v aplikaci všechno pohybuje: obrazovky, karty, okna, nabídky i tlačítka. Při volbě „Vypnuto“ se vše mění hned a bez pohybu, ukazatele načítání se točí dál. Pokud jsou animace vypnuté v nastavení Androidu, zůstanou vypnuté i zde. Rychlost her se nemění.</string>
+    <string name="settings_animation_off">Vypnuto</string>
+    <string name="settings_animation_very_fast">Velmi rychle</string>
+    <string name="settings_animation_fast">Rychle</string>
+    <string name="settings_animation_normal">Normálně</string>
+    <string name="settings_animation_slow">Pomalu</string>
+    <string name="settings_animation_very_slow">Velmi pomalu</string>
+    <string name="settings_animation_separate">Každý druh zvlášť</string>
+    <string name="settings_animation_separate_none">Vše se pohybuje zvolenou rychlostí</string>
+    <string name="settings_animation_separate_changed">Změněno: %1$d</string>
+    <string name="settings_animation_screens">Obrazovky</string>
+    <string name="settings_animation_screens_help">Jak dlouho trvá přechod z jedné obrazovky na druhou. Počítá se navíc k celkové rychlosti: 0.5x je dvakrát kratší, 2x dvakrát delší.</string>
+    <string name="settings_animation_pages">Karty a stránky</string>
+    <string name="settings_animation_pages_help">Jak dlouho karta nebo stránka po přejetí či stisku dojíždí na své místo. Dokud je prst na obrazovce, stránka ho sleduje jako dřív.</string>
+    <string name="settings_animation_windows">Okna a nabídky</string>
+    <string name="settings_animation_windows_help">Jak dlouho trvá pohyb dialogů, rozbalovacích nabídek, spodních panelů, boční nabídky a přepínačů. Dialogy mají čtyři rychlosti: žádnou, rychlou, běžnou a pomalou.</string>
+    <string name="settings_animation_game_menu">Herní nabídka a panely</string>
+    <string name="settings_animation_game_menu_help">Jak dlouho se objevuje a skrývá nabídka nad hrou, její úchyt a panel rychlých akcí. Hra pokračuje, až nabídka zmizí, takže kratší čas vás vrátí dřív.</string>
+    <string name="settings_animation_decorations">Pozadí a ozdoby</string>
+    <string name="settings_animation_decorations_help">Tempo živých pozadí, efektů motivu a obrázků, které se hýbou samy. S 2x jsou dvakrát pomalejší; vypnuté stojí, i pohyblivé tapety, což také šetří baterii.</string>
 </resources>

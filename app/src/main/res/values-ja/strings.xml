@@ -2726,4 +2726,26 @@
     <string name="settings_search_recent_clear">消去</string>
     <string name="game_picker_all_filter">すべて</string>
     <string name="game_picker_change_game">ゲームを変更</string>
+    <string name="settings_animations_section">アニメーション</string>
+    <string name="settings_animation_speed">アニメーションの速度</string>
+    <string name="settings_animation_speed_help">画面、タブ、ウィンドウ、メニュー、ボタンなど、アプリ内のすべての動きの速さです。「オフ」にすると動きなしですぐに切り替わりますが、読み込み中の表示は回り続けます。Androidの設定でアニメーションがオフの場合は、ここでもオフのままです。ゲームの速度は変わりません。</string>
+    <string name="settings_animation_off">オフ</string>
+    <string name="settings_animation_very_fast">とても速い</string>
+    <string name="settings_animation_fast">速い</string>
+    <string name="settings_animation_normal">標準</string>
+    <string name="settings_animation_slow">遅い</string>
+    <string name="settings_animation_very_slow">とても遅い</string>
+    <string name="settings_animation_separate">種類ごとに設定</string>
+    <string name="settings_animation_separate_none">すべて選択した速度で動きます</string>
+    <string name="settings_animation_separate_changed">変更済み: %1$d</string>
+    <string name="settings_animation_screens">画面</string>
+    <string name="settings_animation_screens_help">画面が切り替わるのにかかる時間です。全体の速度に掛け合わされ、0.5xで半分、2xで2倍の長さになります。</string>
+    <string name="settings_animation_pages">タブとページ</string>
+    <string name="settings_animation_pages_help">スワイプやタップの後、タブやページが所定の位置に収まるまでの時間です。指が画面に触れている間は、これまでどおり指に追従します。</string>
+    <string name="settings_animation_windows">ウィンドウとメニュー</string>
+    <string name="settings_animation_windows_help">ダイアログ、ドロップダウンメニュー、下部シート、サイドメニュー、スイッチが動く時間です。ダイアログの速度は「なし」「速い」「標準」「遅い」の4段階です。</string>
+    <string name="settings_animation_game_menu">ゲームメニューとパネル</string>
+    <string name="settings_animation_game_menu_help">ゲーム上のメニュー、そのハンドル、クイック操作パネルが表示されたり消えたりする時間です。メニューが消えてからゲームが再開するため、短いほど早く戻れます。</string>
+    <string name="settings_animation_decorations">背景と装飾</string>
+    <string name="settings_animation_decorations_help">ライブ背景、テーマの効果、自動で動く絵の速さです。2xで半分の速さになり、オフにすると動く壁紙も含めて静止し、バッテリーの節約にもなります。</string>
 </resources>

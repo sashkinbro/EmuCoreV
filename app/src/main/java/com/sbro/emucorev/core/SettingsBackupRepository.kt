@@ -69,6 +69,7 @@ class SettingsBackupRepository(
                     )
                     .put("textSizePercent", customizationPreferences.current.textSizePercent)
                     .put("interfaceScalePercent", customizationPreferences.current.interfaceScalePercent)
+                    .put("animationSpeeds", customizationPreferences.animationSpeeds.value.encode())
                     .put("touchControlVisualStyle", customizationPreferences.current.touchControlVisualStyle.name)
                     .put("touchControlPressEffect", customizationPreferences.current.touchControlPressEffect.name)
                     .put("gameMenuLayoutStyle", customizationPreferences.current.gameMenuLayoutStyle.name)
@@ -188,6 +189,10 @@ class SettingsBackupRepository(
                     customizationPreferences.current.interfaceScalePercent
                 )
             )
+            // A backup made before the setting existed leaves the speeds as they are.
+            customization.optNullableString("animationSpeeds")?.let {
+                customizationPreferences.setAnimationSpeeds(AnimationSpeeds.decode(it))
+            }
             customizationPreferences.setTouchControlVisualStyle(
                 customization.optEnum(
                     "touchControlVisualStyle",

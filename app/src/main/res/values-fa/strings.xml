@@ -2731,4 +2731,26 @@
     <string name="settings_search_recent_clear">پاک کردن</string>
     <string name="game_picker_all_filter">همه</string>
     <string name="game_picker_change_game">تغییر بازی</string>
+    <string name="settings_animations_section">پویانمایی‌ها</string>
+    <string name="settings_animation_speed">سرعت پویانمایی‌ها</string>
+    <string name="settings_animation_speed_help">سرعت حرکت همه چیز در برنامه: صفحه‌ها، زبانه‌ها، پنجره‌ها، منوها و دکمه‌ها. با «خاموش» همه چیز فوراً و بدون حرکت عوض می‌شود و نشانگرهای بارگذاری همچنان می‌چرخند. اگر پویانمایی‌ها در تنظیمات Android خاموش باشند، اینجا هم خاموش می‌مانند. سرعت بازی‌ها تغییر نمی‌کند.</string>
+    <string name="settings_animation_off">خاموش</string>
+    <string name="settings_animation_very_fast">خیلی سریع</string>
+    <string name="settings_animation_fast">سریع</string>
+    <string name="settings_animation_normal">معمولی</string>
+    <string name="settings_animation_slow">آهسته</string>
+    <string name="settings_animation_very_slow">خیلی آهسته</string>
+    <string name="settings_animation_separate">هر نوع جداگانه</string>
+    <string name="settings_animation_separate_none">همه چیز با سرعت انتخاب‌شده حرکت می‌کند</string>
+    <string name="settings_animation_separate_changed">تغییر یافته: %1$d</string>
+    <string name="settings_animation_screens">صفحه‌ها</string>
+    <string name="settings_animation_screens_help">مدت رفتن از یک صفحه به صفحهٔ دیگر. روی سرعت کلی حساب می‌شود: 0.5x نصف زمان و 2x دو برابر آن است.</string>
+    <string name="settings_animation_pages">زبانه‌ها و برگه‌ها</string>
+    <string name="settings_animation_pages_help">مدتی که یک زبانه یا برگه پس از کشیدن یا لمس سر جای خود می‌لغزد. تا وقتی انگشت روی صفحه است، برگه مثل قبل آن را دنبال می‌کند.</string>
+    <string name="settings_animation_windows">پنجره‌ها و منوها</string>
+    <string name="settings_animation_windows_help">مدت حرکت پنجره‌های گفتگو، منوهای کشویی، برگه‌های پایین صفحه، منوی کناری و کلیدها. پنجره‌های گفتگو چهار سرعت دارند: بدون حرکت، سریع، معمولی و آهسته.</string>
+    <string name="settings_animation_game_menu">منوی بازی و پنل‌ها</string>
+    <string name="settings_animation_game_menu_help">مدت پیدا و پنهان شدن منوی روی بازی، دستگیرهٔ آن و پنل کارهای سریع. بازی پس از رفتن منو ادامه می‌یابد، پس زمان کوتاه‌تر زودتر شما را برمی‌گرداند.</string>
+    <string name="settings_animation_decorations">پس‌زمینه‌ها و تزئینات</string>
+    <string name="settings_animation_decorations_help">آهنگ پس‌زمینه‌های زنده، جلوه‌های پوسته و تصویرهایی که خودشان حرکت می‌کنند. با 2x دو برابر آهسته‌تر می‌شوند؛ در حالت خاموش بی‌حرکت می‌مانند، تصویرهای زمینهٔ متحرک هم همین‌طور، و کمی از باتری صرفه‌جویی می‌شود.</string>
 </resources>

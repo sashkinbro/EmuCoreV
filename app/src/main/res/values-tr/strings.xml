@@ -2730,4 +2730,26 @@
     <string name="settings_search_recent_clear">Temizle</string>
     <string name="game_picker_all_filter">Tümü</string>
     <string name="game_picker_change_game">Oyunu değiştir</string>
+    <string name="settings_animations_section">Animasyonlar</string>
+    <string name="settings_animation_speed">Animasyon hızı</string>
+    <string name="settings_animation_speed_help">Uygulamadaki her şeyin ne kadar hızlı hareket ettiği: ekranlar, sekmeler, pencereler, menüler ve düğmeler. "Kapalı" seçildiğinde her şey hareketsiz, anında değişir; yükleme işaretleri dönmeye devam eder. Animasyonlar Android ayarlarında kapalıysa burada da kapalı kalır. Oyunların hızı değişmez.</string>
+    <string name="settings_animation_off">Kapalı</string>
+    <string name="settings_animation_very_fast">Çok hızlı</string>
+    <string name="settings_animation_fast">Hızlı</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_slow">Yavaş</string>
+    <string name="settings_animation_very_slow">Çok yavaş</string>
+    <string name="settings_animation_separate">Her tür ayrı ayrı</string>
+    <string name="settings_animation_separate_none">Her şey seçilen hızda hareket eder</string>
+    <string name="settings_animation_separate_changed">Değiştirilen: %1$d</string>
+    <string name="settings_animation_screens">Ekranlar</string>
+    <string name="settings_animation_screens_help">Bir ekrandan diğerine geçişin ne kadar sürdüğü. Genel hızın üzerine eklenir: 0.5x yarı süre, 2x iki kat süre demektir.</string>
+    <string name="settings_animation_pages">Sekmeler ve sayfalar</string>
+    <string name="settings_animation_pages_help">Bir sekmenin veya sayfanın kaydırma ya da dokunma sonrasında yerine kayma süresi. Parmağınız ekrandayken sayfa eskisi gibi parmağı izler.</string>
+    <string name="settings_animation_windows">Pencereler ve menüler</string>
+    <string name="settings_animation_windows_help">İletişim kutularının, açılır menülerin, alt panellerin, yan menünün ve anahtarların hareket süresi. İletişim kutularının dört hızı vardır: hareketsiz, hızlı, normal ve yavaş.</string>
+    <string name="settings_animation_game_menu">Oyun menüsü ve paneller</string>
+    <string name="settings_animation_game_menu_help">Oyunun üzerindeki menünün, tutamağının ve hızlı işlemler panelinin görünme ve gizlenme süresi. Oyun, menü gittikten sonra devam eder; süre kısaldıkça oyuna daha çabuk dönersiniz.</string>
+    <string name="settings_animation_decorations">Arka planlar ve süslemeler</string>
+    <string name="settings_animation_decorations_help">Canlı arka planların, tema efektlerinin ve kendi kendine hareket eden resimlerin temposu. 2x ile iki kat yavaşlar; kapatıldığında hareketli duvar kağıtları dahil hepsi durur, bu da biraz pil tasarrufu sağlar.</string>
 </resources>

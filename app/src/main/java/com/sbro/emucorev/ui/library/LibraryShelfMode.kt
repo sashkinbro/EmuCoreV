@@ -3,6 +3,12 @@
 
 package com.sbro.emucorev.ui.library
 
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AppMotion
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -115,9 +121,15 @@ internal fun LibraryShelfMode(
     // Backdrop uses the settled game so it only crossfades once per navigation, not on every
     // interpolated page offset update.
     val backdropGame = games[settledPage]
+    // Compose leaves the settling of a page at its usual speed, so the speed goes into the spring.
+    val pageSpeed = AppMotion.total(MotionKind.PAGES)
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
-        pagerSnapDistance = PagerSnapDistance.atMost(4)
+        pagerSnapDistance = PagerSnapDistance.atMost(4),
+        snapAnimationSpec = if (pageSpeed == 0f) snap() else spring(
+            stiffness = Spring.StiffnessMediumLow / (pageSpeed * pageSpeed),
+            visibilityThreshold = Int.VisibilityThreshold.toFloat()
+        )
     )
 
     LaunchedEffect(games.size) {

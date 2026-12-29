@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.theme
 
+import com.sbro.emucorev.core.rememberMotionScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -302,6 +303,7 @@ fun EmuCoreVTheme(
         else -> baseTypography
     }.withTitleLetterSpacing(if (effectiveMode == ThemeMode.PACKAGE) extras.titleLetterSpacingSp else 0f)
     MaterialTheme(
+        motionScheme = rememberMotionScheme(),
         colorScheme = colorScheme,
         typography = typography,
         shapes = shapes

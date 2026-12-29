@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AppMotion
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -68,6 +70,7 @@ internal fun EmulationMenuWindow(
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        if (AppMotion.total(MotionKind.GAME_MENU) == 0f) window.setWindowAnimations(0)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val host = ComposeView(anchor.context).apply {
             setParentCompositionContext(compositionContext)

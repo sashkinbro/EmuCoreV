@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.tv
 
+import com.sbro.emucorev.core.motionPageFling
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +71,7 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTube
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
+import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 
 /** Pictures over the whole screen for a remote: left and right turn them, Back closes. */
 @Composable
@@ -100,7 +101,7 @@ internal fun TvImageViewer(
             }
         }
     ) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), flingBehavior = motionPageFling(pager)) { page ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { image(page) }
         }
         ViewerCaption(visible = shownFor(presses)) {

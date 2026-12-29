@@ -2730,4 +2730,26 @@
     <string name="settings_search_recent_clear">Leeren</string>
     <string name="game_picker_all_filter">Alle</string>
     <string name="game_picker_change_game">Spiel wechseln</string>
+    <string name="settings_animations_section">Animationen</string>
+    <string name="settings_animation_speed">Animationsgeschwindigkeit</string>
+    <string name="settings_animation_speed_help">Wie schnell sich alles in der App bewegt: Bildschirme, Tabs, Fenster, Menüs und Tasten. Bei „Aus“ ändert sich alles sofort und ohne Bewegung, Ladeanzeigen drehen sich weiter. Sind Animationen in den Android-Einstellungen ausgeschaltet, bleiben sie es auch hier. Das Tempo der Spiele ändert sich nicht.</string>
+    <string name="settings_animation_off">Aus</string>
+    <string name="settings_animation_very_fast">Sehr schnell</string>
+    <string name="settings_animation_fast">Schnell</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_slow">Langsam</string>
+    <string name="settings_animation_very_slow">Sehr langsam</string>
+    <string name="settings_animation_separate">Jede Art einzeln</string>
+    <string name="settings_animation_separate_none">Alles bewegt sich im gewählten Tempo</string>
+    <string name="settings_animation_separate_changed">Geändert: %1$d</string>
+    <string name="settings_animation_screens">Bildschirme</string>
+    <string name="settings_animation_screens_help">Wie lange der Wechsel von einem Bildschirm zum anderen dauert. Kommt zur allgemeinen Geschwindigkeit hinzu: 0.5x ist halb so lang, 2x doppelt so lang.</string>
+    <string name="settings_animation_pages">Tabs und Seiten</string>
+    <string name="settings_animation_pages_help">Wie lange ein Tab oder eine Seite nach dem Wischen oder Tippen an ihren Platz gleitet. Solange der Finger auf dem Bildschirm liegt, folgt die Seite ihm wie bisher.</string>
+    <string name="settings_animation_windows">Fenster und Menüs</string>
+    <string name="settings_animation_windows_help">Wie lange sich Dialoge, Aufklappmenüs, untere Blätter, das Seitenmenü und Schalter bewegen. Dialoge haben vier Stufen: keine, schnell, normal und langsam.</string>
+    <string name="settings_animation_game_menu">Spielmenü und Leisten</string>
+    <string name="settings_animation_game_menu_help">Wie lange das Menü über dem Spiel, sein Griff und die Schnellaktionen zum Ein- und Ausblenden brauchen. Das Spiel läuft weiter, sobald das Menü weg ist: Eine kürzere Zeit bringt dich schneller zurück.</string>
+    <string name="settings_animation_decorations">Hintergründe und Dekor</string>
+    <string name="settings_animation_decorations_help">Das Tempo von Live-Hintergründen, Design-Effekten und Bildern, die sich von selbst bewegen. Bei 2x sind sie halb so schnell; ausgeschaltet stehen sie still, auch bewegte Hintergrundbilder, was zudem Akku spart.</string>
 </resources>

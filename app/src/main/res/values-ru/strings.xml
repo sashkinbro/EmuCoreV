@@ -2740,4 +2740,26 @@
     <string name="settings_search_recent_clear">Очистить</string>
     <string name="game_picker_all_filter">Все</string>
     <string name="game_picker_change_game">Сменить игру</string>
+    <string name="settings_animations_section">Анимации</string>
+    <string name="settings_animation_speed">Скорость анимаций</string>
+    <string name="settings_animation_speed_help">Насколько быстро движется всё в приложении: экраны, вкладки, окна, меню и кнопки. С «Выключено» всё меняется сразу, без движения, а значки загрузки продолжают крутиться. Если анимации выключены в настройках Android, здесь они тоже не работают. Скорость игр не меняется.</string>
+    <string name="settings_animation_off">Выключено</string>
+    <string name="settings_animation_very_fast">Очень быстро</string>
+    <string name="settings_animation_fast">Быстро</string>
+    <string name="settings_animation_normal">Обычно</string>
+    <string name="settings_animation_slow">Медленно</string>
+    <string name="settings_animation_very_slow">Очень медленно</string>
+    <string name="settings_animation_separate">Каждый вид отдельно</string>
+    <string name="settings_animation_separate_none">Всё движется с выбранной скоростью</string>
+    <string name="settings_animation_separate_changed">Изменено: %1$d</string>
+    <string name="settings_animation_screens">Экраны</string>
+    <string name="settings_animation_screens_help">Сколько длится переход с одного экрана на другой. Считается поверх общей скорости: 0.5x вдвое короче, 2x вдвое дольше.</string>
+    <string name="settings_animation_pages">Вкладки и страницы</string>
+    <string name="settings_animation_pages_help">Сколько вкладка или страница становится на место после смахивания или нажатия. Пока палец на экране, страница идёт за ним, как и раньше.</string>
+    <string name="settings_animation_windows">Окна и меню</string>
+    <string name="settings_animation_windows_help">Сколько двигаются диалоги, выпадающие меню, нижние панели, боковое меню и переключатели. У диалогов четыре скорости: без движения, быстрая, обычная и медленная.</string>
+    <string name="settings_animation_game_menu">Меню игры и панели</string>
+    <string name="settings_animation_game_menu_help">Сколько появляются и прячутся меню поверх игры, его ручка и панель быстрых действий. Игра продолжается, когда меню исчезло, поэтому с меньшим временем вы вернётесь быстрее.</string>
+    <string name="settings_animation_decorations">Фоны и украшения</string>
+    <string name="settings_animation_decorations_help">Темп живых фонов, эффектов темы и картинок, которые движутся сами. С 2x они вдвое медленнее; выключенные стоят на месте, подвижные обои тоже, и это немного экономит заряд.</string>
 </resources>

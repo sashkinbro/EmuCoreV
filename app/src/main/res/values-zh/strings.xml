@@ -2724,4 +2724,26 @@
     <string name="settings_search_recent_clear">清除</string>
     <string name="game_picker_all_filter">全部</string>
     <string name="game_picker_change_game">更换游戏</string>
+    <string name="settings_animations_section">动画</string>
+    <string name="settings_animation_speed">动画速度</string>
+    <string name="settings_animation_speed_help">应用中一切动态的快慢：界面、标签页、窗口、菜单和按钮。选择“关闭”后，一切都会立即切换，没有动画，但加载标志仍会转动。如果在 Android 设置中关闭了动画，这里也会保持关闭。游戏速度不变。</string>
+    <string name="settings_animation_off">关闭</string>
+    <string name="settings_animation_very_fast">很快</string>
+    <string name="settings_animation_fast">快</string>
+    <string name="settings_animation_normal">正常</string>
+    <string name="settings_animation_slow">慢</string>
+    <string name="settings_animation_very_slow">很慢</string>
+    <string name="settings_animation_separate">分别设置</string>
+    <string name="settings_animation_separate_none">全部按所选速度运行</string>
+    <string name="settings_animation_separate_changed">已更改：%1$d</string>
+    <string name="settings_animation_screens">界面</string>
+    <string name="settings_animation_screens_help">从一个界面切换到另一个界面所用的时间。在总体速度的基础上计算：0.5x 时间减半，2x 时间加倍。</string>
+    <string name="settings_animation_pages">标签页和页面</string>
+    <string name="settings_animation_pages_help">滑动或点按后，标签页或页面滑到位所用的时间。手指在屏幕上时，页面仍会像以前一样跟随手指。</string>
+    <string name="settings_animation_windows">窗口和菜单</string>
+    <string name="settings_animation_windows_help">对话框、下拉菜单、底部面板、侧边菜单和开关的动画时间。对话框有四档速度：无、快、正常和慢。</string>
+    <string name="settings_animation_game_menu">游戏菜单和面板</string>
+    <string name="settings_animation_game_menu_help">游戏上方的菜单、其拉手和快捷操作面板出现和隐藏所用的时间。菜单消失后游戏才会继续，因此时间越短，返回游戏越快。</string>
+    <string name="settings_animation_decorations">背景和装饰</string>
+    <string name="settings_animation_decorations_help">动态背景、主题特效和自动播放的图片的节奏。设为 2x 时速度减半；关闭后全部静止，动态壁纸也一样，还能省一点电。</string>
 </resources>

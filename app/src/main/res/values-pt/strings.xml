@@ -2735,4 +2735,26 @@
     <string name="settings_search_recent_clear">Limpar</string>
     <string name="game_picker_all_filter">Todos</string>
     <string name="game_picker_change_game">Trocar de jogo</string>
+    <string name="settings_animations_section">Animações</string>
+    <string name="settings_animation_speed">Velocidade das animações</string>
+    <string name="settings_animation_speed_help">A rapidez com que tudo se move no app: telas, abas, janelas, menus e botões. Com "Desativada", tudo muda na hora, sem movimento; os indicadores de carregamento continuam girando. Se as animações estiverem desativadas nas configurações do Android, aqui também ficarão. A velocidade dos jogos não muda.</string>
+    <string name="settings_animation_off">Desativada</string>
+    <string name="settings_animation_very_fast">Muito rápida</string>
+    <string name="settings_animation_fast">Rápida</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_slow">Lenta</string>
+    <string name="settings_animation_very_slow">Muito lenta</string>
+    <string name="settings_animation_separate">Cada tipo separadamente</string>
+    <string name="settings_animation_separate_none">Tudo se move na velocidade escolhida</string>
+    <string name="settings_animation_separate_changed">Alterados: %1$d</string>
+    <string name="settings_animation_screens">Telas</string>
+    <string name="settings_animation_screens_help">Quanto dura a passagem de uma tela para outra. Soma-se à velocidade geral: 0.5x leva metade do tempo, 2x leva o dobro.</string>
+    <string name="settings_animation_pages">Abas e páginas</string>
+    <string name="settings_animation_pages_help">Quanto tempo uma aba ou página leva para deslizar até o lugar depois de um gesto ou toque. Enquanto o dedo está na tela, a página o segue como antes.</string>
+    <string name="settings_animation_windows">Janelas e menus</string>
+    <string name="settings_animation_windows_help">Quanto duram os movimentos de caixas de diálogo, menus suspensos, painéis inferiores, menu lateral e chaves. As caixas de diálogo têm quatro velocidades: nenhuma, rápida, normal e lenta.</string>
+    <string name="settings_animation_game_menu">Menu do jogo e painéis</string>
+    <string name="settings_animation_game_menu_help">Quanto tempo o menu sobre o jogo, sua alça e o painel de ações rápidas levam para aparecer e sumir. O jogo continua quando o menu some, então um tempo menor traz você de volta antes.</string>
+    <string name="settings_animation_decorations">Fundos e decorações</string>
+    <string name="settings_animation_decorations_help">O ritmo dos fundos animados, dos efeitos do tema e das imagens que se movem sozinhas. Com 2x ficam duas vezes mais lentos; desativados, ficam parados, inclusive os papéis de parede em movimento, o que também poupa um pouco de bateria.</string>
 </resources>

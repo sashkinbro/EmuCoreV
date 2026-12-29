@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.tvFocusFrame
 import com.sbro.emucorev.data.store.StoreMotions
@@ -133,9 +135,9 @@ private fun MotionPreview(spec: GameMenuMotionSpec, label: String, selected: Boo
     LaunchedEffect(spec) {
         while (true) {
             open = true
-            delay(1500)
+            delay(1000 + (500 * AppMotion.total(MotionKind.GAME_MENU)).toLong())
             open = false
-            delay(900)
+            delay(500 + (400 * AppMotion.total(MotionKind.GAME_MENU)).toLong())
         }
     }
     Column(

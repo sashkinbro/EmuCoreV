@@ -2740,4 +2740,26 @@
     <string name="settings_search_recent_clear">Очистити</string>
     <string name="game_picker_all_filter">Усі</string>
     <string name="game_picker_change_game">Змінити гру</string>
+    <string name="settings_animations_section">Анімації</string>
+    <string name="settings_animation_speed">Швидкість анімацій</string>
+    <string name="settings_animation_speed_help">Наскільки швидко рухається все в застосунку: екрани, вкладки, вікна, меню й кнопки. З «Вимкнено» все змінюється одразу, без руху, а значки завантаження крутяться далі. Якщо анімації вимкнено в налаштуваннях Android, тут вони теж не працюють. Швидкість ігор не змінюється.</string>
+    <string name="settings_animation_off">Вимкнено</string>
+    <string name="settings_animation_very_fast">Дуже швидко</string>
+    <string name="settings_animation_fast">Швидко</string>
+    <string name="settings_animation_normal">Звичайно</string>
+    <string name="settings_animation_slow">Повільно</string>
+    <string name="settings_animation_very_slow">Дуже повільно</string>
+    <string name="settings_animation_separate">Кожен вид окремо</string>
+    <string name="settings_animation_separate_none">Усе рухається з вибраною швидкістю</string>
+    <string name="settings_animation_separate_changed">Змінено: %1$d</string>
+    <string name="settings_animation_screens">Екрани</string>
+    <string name="settings_animation_screens_help">Скільки триває перехід з одного екрана на інший. Рахується поверх загальної швидкості: 0.5x удвічі коротше, 2x удвічі довше.</string>
+    <string name="settings_animation_pages">Вкладки й сторінки</string>
+    <string name="settings_animation_pages_help">Скільки вкладка чи сторінка стає на місце після свайпу або натискання. Поки палець на екрані, сторінка йде за ним, як і раніше.</string>
+    <string name="settings_animation_windows">Вікна й меню</string>
+    <string name="settings_animation_windows_help">Скільки рухаються діалоги, випадні меню, нижні панелі, бічне меню та перемикачі. Діалоги мають чотири швидкості: без руху, швидка, звичайна й повільна.</string>
+    <string name="settings_animation_game_menu">Ігрове меню та панелі</string>
+    <string name="settings_animation_game_menu_help">Скільки з’являються та ховаються меню поверх гри, його ручка й панель швидких дій. Гра продовжується, коли меню зникло, тож із меншим часом ви повернетеся швидше.</string>
+    <string name="settings_animation_decorations">Фони та прикраси</string>
+    <string name="settings_animation_decorations_help">Темп живих фонів, ефектів теми та картинок, що рухаються самі. З 2x вони вдвічі повільніші; вимкнені стоять на місці, рухомі шпалери теж, і це трохи заощаджує заряд.</string>
 </resources>

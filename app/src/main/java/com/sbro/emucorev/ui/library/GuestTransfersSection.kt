@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import com.sbro.emucorev.ui.theme.style.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +66,7 @@ import com.sbro.emucorev.core.downloads.GuestDownloads
 import com.sbro.emucorev.core.downloads.GuestTransfer
 import com.sbro.emucorev.core.downloads.GuestTransferPhase
 import com.sbro.emucorev.ui.theme.neon.neonShape
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Surface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How fast dialogs open and close, see AppMotion.applyToDialogs. -->
+<resources>
+    <style name="DialogMotion.Normal" parent="">
+        <item name="android:dialogTheme">@android:style/ThemeOverlay.Material.Dialog</item>
+    </style>
+    <style name="DialogMotion.Off" parent="">
+        <item name="android:dialogTheme">@style/DialogMotion.Off.Dialog</item>
+    </style>
+    <style name="DialogMotion.Fast" parent="">
+        <item name="android:dialogTheme">@style/DialogMotion.Fast.Dialog</item>
+    </style>
+    <style name="DialogMotion.Slow" parent="">
+        <item name="android:dialogTheme">@style/DialogMotion.Slow.Dialog</item>
+    </style>
+
+    <style name="DialogMotion.Off.Dialog" parent="android:ThemeOverlay.Material.Dialog">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <style name="DialogMotion.Fast.Dialog" parent="android:ThemeOverlay.Material.Dialog">
+        <item name="android:windowAnimationStyle">@style/DialogMotion.Fast.Window</item>
+    </style>
+    <style name="DialogMotion.Slow.Dialog" parent="android:ThemeOverlay.Material.Dialog">
+        <item name="android:windowAnimationStyle">@style/DialogMotion.Slow.Window</item>
+    </style>
+
+    <style name="DialogMotion.Fast.Window" parent="">
+        <item name="android:windowEnterAnimation">@anim/dialog_in_fast</item>
+        <item name="android:windowExitAnimation">@anim/dialog_out_fast</item>
+    </style>
+    <style name="DialogMotion.Slow.Window" parent="">
+        <item name="android:windowEnterAnimation">@anim/dialog_in_slow</item>
+        <item name="android:windowExitAnimation">@anim/dialog_out_slow</item>
+    </style>
+</resources>

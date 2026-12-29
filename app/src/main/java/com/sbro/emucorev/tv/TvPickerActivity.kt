@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.tv
 
+import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.core.InterfaceScale
 import android.app.Activity
 import android.content.ClipData
@@ -39,6 +40,7 @@ class TvPickerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ImmersiveMode.apply(window)
+        AppMotion.applyToDialogs(this)
         setResult(RESULT_CANCELED)
         val preferences = AppPreferences(this)
         setContent {

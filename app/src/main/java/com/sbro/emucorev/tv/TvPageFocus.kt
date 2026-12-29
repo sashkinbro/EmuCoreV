@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.tv
 
+import com.sbro.emucorev.core.AppMotion
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalFocusManager
@@ -111,7 +112,7 @@ internal fun tvBackToTop(scrolled: Boolean, onTop: () -> Unit): Boolean {
     LaunchedEffect(scrolled) {
         if (scrolled || !going) return@LaunchedEffect
         going = false
-        delay(TOP_REACHED)
+        delay(TOP_REACHED * AppMotion.scaleFactor.toDouble().coerceAtLeast(1.0))
         page.goThere()
     }
     return true

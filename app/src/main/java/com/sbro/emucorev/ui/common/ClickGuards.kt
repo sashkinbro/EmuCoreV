@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.common
 
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AppMotion
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -29,7 +31,9 @@ private class ClickGate(
 
     fun tryAcquire(): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastClickTimestamp < debounceMillis) return false
+        // A slower screen change needs the second press held back for as long as it runs.
+        val pause = maxOf(debounceMillis, (debounceMillis * AppMotion.total(MotionKind.SCREENS)).toLong())
+        if (now - lastClickTimestamp < pause) return false
         lastClickTimestamp = now
         return true
     }

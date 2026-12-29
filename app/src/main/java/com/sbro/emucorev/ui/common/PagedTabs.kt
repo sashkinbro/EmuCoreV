@@ -3,6 +3,9 @@
 
 package com.sbro.emucorev.ui.common
 
+import com.sbro.emucorev.core.motionPageFling
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.ui.theme.style.PassingChip
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import androidx.compose.animation.core.Animatable
@@ -187,7 +190,7 @@ internal class PagedTabsState<T : Any>(tabs: List<T>, open: T, scroll: IntArray?
         if (jump == null && abs(distance) <= 1f + AT_REST) {
             moving = scope.launch {
                 before?.cancelAndJoin()
-                pager.animateScrollToPage(index, animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing))
+                pager.animateScrollToPage(index, animationSpec = tween(AppMotion.millis(MotionKind.PAGES, SLIDE_MS), easing = FastOutSlowInEasing))
             }
             return
         }
@@ -200,7 +203,7 @@ internal class PagedTabsState<T : Any>(tabs: List<T>, open: T, scroll: IntArray?
             try {
                 pager.scroll(MutatePriority.PreventUserInput) {
                     val clock = Animatable(0f)
-                    clock.animateTo(1f, tween(JUMP_MS, easing = LinearEasing)) {
+                    clock.animateTo(1f, tween(AppMotion.millis(MotionKind.PAGES, JUMP_MS), easing = LinearEasing)) {
                         next.time = value
                         if (!there && value >= 0.5f) {
                             there = true
@@ -327,6 +330,7 @@ internal fun <T : Any> SwipedPages(
         key = { state.tabs[it].toString() },
         beyondViewportPageCount = if (swipe) 1 else 0,
         userScrollEnabled = swipe,
+        flingBehavior = motionPageFling(state.pager),
         verticalAlignment = Alignment.Top
     ) { index ->
         val tab = state.tabs.getOrNull(index) ?: return@HorizontalPager

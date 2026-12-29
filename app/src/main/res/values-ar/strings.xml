@@ -2750,4 +2750,26 @@
     <string name="settings_search_recent_clear">مسح</string>
     <string name="game_picker_all_filter">الكل</string>
     <string name="game_picker_change_game">تغيير اللعبة</string>
+    <string name="settings_animations_section">الحركات</string>
+    <string name="settings_animation_speed">سرعة الحركات</string>
+    <string name="settings_animation_speed_help">مدى سرعة حركة كل شيء في التطبيق: الشاشات وعلامات التبويب والنوافذ والقوائم والأزرار. مع «إيقاف» يتغير كل شيء فورًا دون حركة، وتبقى علامات التحميل تدور. إذا كانت الحركات متوقفة في إعدادات Android فستبقى متوقفة هنا أيضًا. سرعة الألعاب لا تتغير.</string>
+    <string name="settings_animation_off">إيقاف</string>
+    <string name="settings_animation_very_fast">سريعة جدًا</string>
+    <string name="settings_animation_fast">سريعة</string>
+    <string name="settings_animation_normal">عادية</string>
+    <string name="settings_animation_slow">بطيئة</string>
+    <string name="settings_animation_very_slow">بطيئة جدًا</string>
+    <string name="settings_animation_separate">كل نوع على حدة</string>
+    <string name="settings_animation_separate_none">كل شيء يتحرك بالسرعة المختارة</string>
+    <string name="settings_animation_separate_changed">تم التغيير: %1$d</string>
+    <string name="settings_animation_screens">الشاشات</string>
+    <string name="settings_animation_screens_help">مدة الانتقال من شاشة إلى أخرى. تُحسب فوق السرعة العامة: 0.5x أقصر بمرتين، و2x أطول بمرتين.</string>
+    <string name="settings_animation_pages">علامات التبويب والصفحات</string>
+    <string name="settings_animation_pages_help">المدة التي تستغرقها علامة تبويب أو صفحة لتنزلق إلى مكانها بعد السحب أو الضغط. ما دام إصبعك على الشاشة تتبعه الصفحة كما في السابق.</string>
+    <string name="settings_animation_windows">النوافذ والقوائم</string>
+    <string name="settings_animation_windows_help">مدة حركة مربعات الحوار والقوائم المنسدلة والأوراق السفلية والقائمة الجانبية ومفاتيح التبديل. لمربعات الحوار أربع سرعات: بلا حركة وسريعة وعادية وبطيئة.</string>
+    <string name="settings_animation_game_menu">قائمة اللعبة ولوحاتها</string>
+    <string name="settings_animation_game_menu_help">المدة التي تستغرقها القائمة فوق اللعبة ومقبضها ولوحة الإجراءات السريعة للظهور والاختفاء. تستمر اللعبة بعد اختفاء القائمة، فكلما قصر الوقت عدت أسرع.</string>
+    <string name="settings_animation_decorations">الخلفيات والزينة</string>
+    <string name="settings_animation_decorations_help">وتيرة الخلفيات الحية وتأثيرات السمات والصور التي تتحرك من تلقاء نفسها. مع 2x تصبح أبطأ بمرتين، وعند الإيقاف تثبت في مكانها هي والخلفيات المتحركة، وهذا يوفر بعض طاقة البطارية.</string>
 </resources>

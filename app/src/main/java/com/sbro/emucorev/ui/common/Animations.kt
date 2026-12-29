@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.common
 
+import com.sbro.emucorev.ui.theme.style.rememberWaitingClock
+import com.sbro.emucorev.core.AppMotion
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -57,9 +59,8 @@ fun PremiumLoadingAnimation(
     size: Dp = 64.dp,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
-    val transition = rememberInfiniteTransition(label = "EmuCoreVLoading")
     // One master clock in seconds; every part derives its motion from it.
-    val clock = transition.animateFloat(
+    val clock = if (AppMotion.off) rememberWaitingClock(12f) else rememberInfiniteTransition(label = "EmuCoreVLoading").animateFloat(
         initialValue = 0f,
         targetValue = 12f,
         animationSpec = infiniteRepeatable(tween(12_000, easing = LinearEasing), RepeatMode.Restart),
@@ -234,7 +235,7 @@ fun Modifier.shimmer(
         initialValue = -800f,
         targetValue = 1600f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = LinearEasing),
+            animation = tween(AppMotion.loopMillis(1500), easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmerTranslate"

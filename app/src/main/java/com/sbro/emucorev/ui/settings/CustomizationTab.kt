@@ -3,6 +3,10 @@
 
 package com.sbro.emucorev.ui.settings
 
+import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.Speed
+import com.sbro.emucorev.core.MotionKind
+import com.sbro.emucorev.core.AnimationSpeeds
 import com.sbro.emucorev.ui.common.sliderHelp
 import com.sbro.emucorev.ui.common.sliderGroup
 import com.sbro.emucorev.ui.common.SliderFocus
@@ -50,8 +54,8 @@ import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LinearProgressIndicator
 import com.sbro.emucorev.ui.common.SyncedSlider
+import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
 import com.sbro.emucorev.ui.theme.style.TextButton
@@ -205,6 +209,8 @@ internal fun customizationBlocks(
     val edgeHandle = stringResource(R.string.game_menu_edge_handle)
     val textAndFonts = stringResource(R.string.customization_text_and_fonts)
     val resetTitle = stringResource(R.string.customization_reset_section)
+    val animationsTitle = stringResource(R.string.settings_animations_section)
+    val speeds by viewModel.animationSpeeds.collectAsState()
     return settingsBlocks {
         block("pro-promo") {
             com.sbro.emucorev.ui.common.ProPromoCard(
@@ -447,6 +453,55 @@ internal fun customizationBlocks(
                 InterfaceScaleSlider(settings.interfaceScalePercent, viewModel::updateInterfaceScalePercent)
             }
         }
+        section("animations", animationsTitle, padding = 14.dp) {
+            row("animation-speed") {
+                val names = listOf(
+                    R.string.settings_animation_off, R.string.settings_animation_very_fast, R.string.settings_animation_fast,
+                    R.string.settings_animation_normal, R.string.settings_animation_slow, R.string.settings_animation_very_slow
+                )
+                SettingChoiceRow(
+                    title = stringResource(R.string.settings_animation_speed),
+                    description = stringResource(R.string.settings_animation_speed_help),
+                    onResetDefault = { viewModel.setAnimationSpeed(AnimationSpeeds.NORMAL) }
+                ) {
+                    AnimationSpeeds.PRESETS.forEachIndexed { index, preset ->
+                        FontChip(
+                            selected = speeds.all == preset,
+                            label = stringResource(names[index]),
+                            onClick = { viewModel.setAnimationSpeed(preset) }
+                        )
+                    }
+                }
+            }
+            row("animation-separate") {
+                val changed = MotionKind.entries.count { speeds.of(it) != AnimationSpeeds.NORMAL }
+                FoldingListCard(
+                    key = "animation-separate",
+                    icon = Icons.Rounded.Speed,
+                    title = stringResource(R.string.settings_animation_separate),
+                    summary = if (changed == 0) stringResource(R.string.settings_animation_separate_none)
+                    else stringResource(R.string.settings_animation_separate_changed, changed)
+                ) {
+                    val off = stringResource(R.string.settings_animation_off)
+                    MotionKind.entries.forEach { kind ->
+                        val speed = speeds.of(kind)
+                        SettingSliderRow(
+                            title = stringResource(kind.title),
+                            description = stringResource(kind.help),
+                            valueText = if (speed == 0f) off else "${formatTimes(speed)}x",
+                            onResetDefault = { viewModel.setAnimationSpeed(kind, AnimationSpeeds.NORMAL) }
+                        ) {
+                            SyncedSlider(
+                                value = speed,
+                                onValueChange = { viewModel.setAnimationSpeed(kind, it) },
+                                valueRange = 0f..AnimationSpeeds.MAX,
+                                steps = 11
+                            )
+                        }
+                    }
+                }
+            }
+        }
         section("reset", resetTitle, padding = 14.dp) {
             row("reset") {
                 CustomizationActionRow(
@@ -459,6 +514,28 @@ internal fun customizationBlocks(
         }
     }
 }
+
+private val MotionKind.title: Int
+    get() = when (this) {
+        MotionKind.SCREENS -> R.string.settings_animation_screens
+        MotionKind.PAGES -> R.string.settings_animation_pages
+        MotionKind.WINDOWS -> R.string.settings_animation_windows
+        MotionKind.GAME_MENU -> R.string.settings_animation_game_menu
+        MotionKind.DECORATIONS -> R.string.settings_animation_decorations
+    }
+
+private val MotionKind.help: Int
+    get() = when (this) {
+        MotionKind.SCREENS -> R.string.settings_animation_screens_help
+        MotionKind.PAGES -> R.string.settings_animation_pages_help
+        MotionKind.WINDOWS -> R.string.settings_animation_windows_help
+        MotionKind.GAME_MENU -> R.string.settings_animation_game_menu_help
+        MotionKind.DECORATIONS -> R.string.settings_animation_decorations_help
+    }
+
+/** 0.5, 1, 1.25: the number without the zeros a float would carry. */
+private fun formatTimes(value: Float): String =
+    ((value * 100).roundToInt() / 100.0).toBigDecimal().stripTrailingZeros().toPlainString()
 
 /** X SettingsItem cover action, hosted in V's existing Customization section. */
 @Composable

@@ -2726,4 +2726,26 @@
     <string name="settings_search_recent_clear">Hapus</string>
     <string name="game_picker_all_filter">Semua</string>
     <string name="game_picker_change_game">Ganti game</string>
+    <string name="settings_animations_section">Animasi</string>
+    <string name="settings_animation_speed">Kecepatan animasi</string>
+    <string name="settings_animation_speed_help">Seberapa cepat semua hal di aplikasi bergerak: layar, tab, jendela, menu, dan tombol. Dengan "Nonaktif" semuanya langsung berganti tanpa gerakan, sedangkan tanda pemuatan tetap berputar. Jika animasi dimatikan di setelan Android, di sini pun tetap mati. Kecepatan game tidak berubah.</string>
+    <string name="settings_animation_off">Nonaktif</string>
+    <string name="settings_animation_very_fast">Sangat cepat</string>
+    <string name="settings_animation_fast">Cepat</string>
+    <string name="settings_animation_normal">Normal</string>
+    <string name="settings_animation_slow">Lambat</string>
+    <string name="settings_animation_very_slow">Sangat lambat</string>
+    <string name="settings_animation_separate">Setiap jenis terpisah</string>
+    <string name="settings_animation_separate_none">Semua bergerak dengan kecepatan yang dipilih</string>
+    <string name="settings_animation_separate_changed">Diubah: %1$d</string>
+    <string name="settings_animation_screens">Layar</string>
+    <string name="settings_animation_screens_help">Lama perpindahan dari satu layar ke layar lain. Dihitung di atas kecepatan umum: 0.5x setengahnya, 2x dua kali lebih lama.</string>
+    <string name="settings_animation_pages">Tab dan halaman</string>
+    <string name="settings_animation_pages_help">Lama tab atau halaman bergeser ke tempatnya setelah diusap atau ditekan. Selama jari di layar, halaman mengikuti jari seperti biasa.</string>
+    <string name="settings_animation_windows">Jendela dan menu</string>
+    <string name="settings_animation_windows_help">Lama gerakan dialog, menu tarik-turun, lembar bawah, menu samping, dan sakelar. Dialog punya empat kecepatan: tanpa gerakan, cepat, biasa, dan lambat.</string>
+    <string name="settings_animation_game_menu">Menu game dan panel</string>
+    <string name="settings_animation_game_menu_help">Lama menu di atas game, pegangannya, dan panel tindakan cepat muncul dan menghilang. Game berlanjut setelah menu hilang, jadi waktu yang lebih singkat membuat Anda kembali lebih cepat.</string>
+    <string name="settings_animation_decorations">Latar belakang dan hiasan</string>
+    <string name="settings_animation_decorations_help">Laju latar belakang hidup, efek tema, dan gambar yang bergerak sendiri. Dengan 2x menjadi dua kali lebih lambat; jika dimatikan semuanya diam, termasuk wallpaper bergerak, sehingga baterai juga sedikit lebih hemat.</string>
 </resources>

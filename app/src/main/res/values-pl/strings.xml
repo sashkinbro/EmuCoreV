@@ -2740,4 +2740,26 @@
     <string name="settings_search_recent_clear">Wyczyść</string>
     <string name="game_picker_all_filter">Wszystkie</string>
     <string name="game_picker_change_game">Zmień grę</string>
+    <string name="settings_animations_section">Animacje</string>
+    <string name="settings_animation_speed">Szybkość animacji</string>
+    <string name="settings_animation_speed_help">Jak szybko porusza się wszystko w aplikacji: ekrany, karty, okna, menu i przyciski. Po wybraniu „Wyłączone” wszystko zmienia się od razu, bez ruchu, a wskaźniki ładowania nadal się obracają. Jeśli animacje są wyłączone w ustawieniach Androida, tutaj też pozostaną wyłączone. Szybkość gier się nie zmienia.</string>
+    <string name="settings_animation_off">Wyłączone</string>
+    <string name="settings_animation_very_fast">Bardzo szybko</string>
+    <string name="settings_animation_fast">Szybko</string>
+    <string name="settings_animation_normal">Normalnie</string>
+    <string name="settings_animation_slow">Wolno</string>
+    <string name="settings_animation_very_slow">Bardzo wolno</string>
+    <string name="settings_animation_separate">Każdy rodzaj osobno</string>
+    <string name="settings_animation_separate_none">Wszystko porusza się z wybraną szybkością</string>
+    <string name="settings_animation_separate_changed">Zmieniono: %1$d</string>
+    <string name="settings_animation_screens">Ekrany</string>
+    <string name="settings_animation_screens_help">Jak długo trwa przejście z jednego ekranu na drugi. Liczy się dodatkowo do ogólnej szybkości: 0.5x to połowa czasu, 2x to dwa razy dłużej.</string>
+    <string name="settings_animation_pages">Karty i strony</string>
+    <string name="settings_animation_pages_help">Jak długo karta lub strona wsuwa się na miejsce po przesunięciu lub naciśnięciu. Dopóki palec jest na ekranie, strona podąża za nim jak dotąd.</string>
+    <string name="settings_animation_windows">Okna i menu</string>
+    <string name="settings_animation_windows_help">Jak długo poruszają się okna dialogowe, menu rozwijane, panele dolne, menu boczne i przełączniki. Okna dialogowe mają cztery szybkości: brak, szybka, zwykła i wolna.</string>
+    <string name="settings_animation_game_menu">Menu gry i panele</string>
+    <string name="settings_animation_game_menu_help">Jak długo pojawia się i znika menu nad grą, jego uchwyt i panel szybkich akcji. Gra rusza dalej, gdy menu zniknie, więc krótszy czas oznacza szybszy powrót.</string>
+    <string name="settings_animation_decorations">Tła i ozdoby</string>
+    <string name="settings_animation_decorations_help">Tempo żywych teł, efektów motywu i obrazków, które ruszają się same. Przy 2x są dwa razy wolniejsze; wyłączone stoją w miejscu, także ruchome tapety, co oszczędza też trochę baterii.</string>
 </resources>

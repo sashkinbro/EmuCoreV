@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev
 
+import com.sbro.emucorev.core.AppMotion
 import android.content.Context
 import com.sbro.emucorev.core.InterfaceScale
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,6 +83,13 @@ open class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             customizationPreferences.settings.map { it.interfaceScalePercent }.distinctUntilChanged().collect { percent ->
                 InterfaceScale.apply(this@MainActivity, windowConfiguration, percent / 100f)
+            }
+        }
+        AppMotion.applyToDialogs(this)
+        lifecycleScope.launch {
+            customizationPreferences.animationSpeeds.collect { speeds ->
+                AppMotion.apply(speeds)
+                AppMotion.applyToDialogs(this@MainActivity)
             }
         }
         window.setBackgroundDrawable(ColorDrawable(resolveWindowBackground(preferences.themeMode)))
