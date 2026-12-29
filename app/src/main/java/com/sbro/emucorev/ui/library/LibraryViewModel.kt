@@ -86,8 +86,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 folderState = repository.stateOfFolder(context)
                 val games = repository.loadInstalledGames(context)
                 val metadata = games.associate { it.titleId to readInstalledGameSortMetadata(it, includeSize = false) }
+                val clearedAt = appPreferences.recentClearedAt
                 val recent = (appPreferences.recentGameIds +
-                    playTimeRepository.loadSessions().sortedByDescending { it.startedAt }.map { it.titleId })
+                    playTimeRepository.loadSessions().filter { it.startedAt > clearedAt }
+                        .sortedByDescending { it.startedAt }.map { it.titleId })
                     .distinctBy { it.lowercase() }
                 Triple(games, metadata, recent)
             }
@@ -168,6 +170,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
             onComplete(deleted)
         }
+    }
+
+    fun clearRecentGames() {
+        appPreferences.clearRecentGames()
+        recentTitleIds = emptyList()
+        publishState()
     }
 
     fun updateQuery(query: String) {

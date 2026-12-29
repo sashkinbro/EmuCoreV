@@ -3,6 +3,9 @@
 
 package com.sbro.emucorev.ui.detail
 
+import com.sbro.emucorev.ui.common.AppMenuDivider
+import com.sbro.emucorev.ui.common.AppMenuItem
+import com.sbro.emucorev.ui.common.AppMenu
 import androidx.compose.ui.focus.FocusRequester
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import androidx.compose.ui.focus.focusRequester
@@ -81,8 +84,6 @@ import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideoLibrary
 import com.sbro.emucorev.ui.theme.style.Button
-import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.Icon
 import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -244,68 +245,50 @@ fun GameDetailScreen(
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    DropdownMenu(
+                    AppMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false }
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(manageSaveDataLabel) },
+                        AppMenuItem(
+                            text = manageSaveDataLabel,
+                            icon = Icons.Rounded.Save,
                             onClick = {
                                 showOverflowMenu = false
                                 onOpenSaveManager(game.titleId)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Save,
-                                    contentDescription = null
-                                )
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.translations_title)) },
+                        AppMenuItem(
+                            text = stringResource(R.string.translations_title),
+                            icon = Icons.Rounded.Translate,
                             onClick = {
                                 showOverflowMenu = false
                                 onOpenTranslations(game.titleId)
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Translate, contentDescription = null) }
+                            }
                         )
-                        DropdownMenuItem(
-                            text = { Text(manageSaveStatesLabel) },
+                        AppMenuItem(
+                            text = manageSaveStatesLabel,
+                            icon = Icons.Rounded.History,
                             onClick = {
                                 showOverflowMenu = false
                                 onOpenSaveStates(game.titleId)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null
-                                )
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(installDlcLabel) },
+                        AppMenuItem(
+                            text = installDlcLabel,
+                            icon = Icons.Rounded.Extension,
                             onClick = {
                                 showOverflowMenu = false
                                 onInstallDlc(game.titleId)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Extension,
-                                    contentDescription = null
-                                )
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(deleteGameLabel) },
+                        AppMenuDivider()
+                        AppMenuItem(
+                            text = deleteGameLabel,
+                            icon = Icons.Rounded.Delete,
+                            danger = true,
                             onClick = {
                                 showOverflowMenu = false
                                 showDeleteDialog = true
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = null
-                                )
                             }
                         )
                     }

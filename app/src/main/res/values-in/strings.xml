@@ -2704,4 +2704,26 @@
     <string name="files_place_cheats">Cheat</string>
     <string name="files_place_patches">Patch</string>
     <string name="files_place_service">File sistem aplikasi</string>
+    <string name="settings_look_tabs">Tampilkan sebagai tab</string>
+    <string name="settings_look_sections">Tampilkan sebagai bagian</string>
+    <string name="settings_sections_hint">Pilih bagian</string>
+    <string name="settings_section_general_desc">Bahasa, tombol konfirmasi, mode PS TV, dan opsi dasar lainnya</string>
+    <string name="settings_section_customization_desc">Tema, tampilan pustaka, latar beranda, dan font</string>
+    <string name="settings_section_graphics_desc">Driver GPU, resolusi, filter, tekstur, dan shader</string>
+    <string name="settings_section_audio_desc">Volume, pemrosesan suara, suara trofi, dan mikrofon</string>
+    <string name="settings_section_overlay_desc">Statistik performa dan kontroler di layar</string>
+    <string name="settings_section_controls_desc">Tombol di layar, kontroler, dan pemetaan tombol</string>
+    <string name="settings_section_camera_desc">Apa yang dilihat kamera depan dan belakang konsol</string>
+    <string name="settings_section_system_desc">Firmware, batas frame, fitur jaringan, dan PSN</string>
+    <string name="settings_section_advanced_desc">Format tangkapan layar dan opsi pengembang</string>
+    <string name="settings_section_storage_desc">Folder data, cadangan, Google Drive, dan cache</string>
+    <string name="settings_section_dual_screen_desc">Apa yang ditampilkan di layar kedua</string>
+    <string name="settings_section_updates_desc">Versi aplikasi dan pemeriksaan pembaruan</string>
+    <string name="settings_section_pro_desc">Kelebihan Pro dan cara mendukung proyek</string>
+    <string name="settings_section_about_desc">Versi, tautan, dan kebijakan privasi</string>
+    <string name="home_recent_clear_title">Bersihkan game terbaru?</string>
+    <string name="home_recent_clear_text">Hanya baris ini yang dibersihkan. Game, simpanan, dan waktu bermain tetap ada.</string>
+    <string name="settings_search_recent_clear">Hapus</string>
+    <string name="game_picker_all_filter">Semua</string>
+    <string name="game_picker_change_game">Ganti game</string>
 </resources>

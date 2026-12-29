@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.profile
 
+import com.sbro.emucorev.ui.common.AppMenuItem
+import com.sbro.emucorev.ui.common.AppMenu
 import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.tvDialogContent
@@ -98,8 +100,6 @@ import androidx.compose.material.icons.rounded.WorkspacePremium
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -1498,14 +1498,15 @@ private fun ProfileFriendsDialog(
                             IconButton(enabled = !isLoading, onClick = { menuOpen = true }) {
                                 Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.profile_friend_remove_action))
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.profile_friend_remove_action)) },
+                            AppMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, minWidth = 200.dp) {
+                                AppMenuItem(
+                                    text = stringResource(R.string.profile_friend_remove_action),
+                                    icon = Icons.Rounded.Delete,
+                                    danger = true,
                                     onClick = {
                                         menuOpen = false
                                         pendingRemove = friendship
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) }
+                                    }
                                 )
                             }
                         }
@@ -2048,10 +2049,11 @@ private fun ProfileOverview(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            DropdownMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.profile_delete_account), color = MaterialTheme.colorScheme.error) },
-                                    leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                            AppMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }, minWidth = 200.dp) {
+                                AppMenuItem(
+                                    text = stringResource(R.string.profile_delete_account),
+                                    icon = Icons.Rounded.Delete,
+                                    danger = true,
                                     onClick = {
                                         accountMenuOpen = false
                                         showDeleteAccount = true

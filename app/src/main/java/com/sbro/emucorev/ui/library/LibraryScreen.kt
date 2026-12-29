@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.library
 
+import com.sbro.emucorev.ui.common.AppAlertDialog
 import com.sbro.emucorev.ui.theme.style.FilledTonalButton
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.compose.material.icons.rounded.Archive
@@ -578,7 +579,8 @@ fun LibraryScreen(
                             coverScale = customization.coverSizePercent / 100f,
                             onLaunchGame = onLaunchGame,
                             contextMenu = gameContextMenu,
-                            startFocus = startFocus
+                            startFocus = startFocus,
+                            onClear = viewModel::clearRecentGames
                         )
                     }
                 }
@@ -1037,16 +1039,26 @@ private fun LibraryRecentRow(
     coverScale: Float,
     onLaunchGame: (String) -> Unit,
     contextMenu: @Composable (com.sbro.emucorev.data.InstalledVitaGame, Boolean, () -> Unit) -> Unit,
-    startFocus: FocusRequester
+    startFocus: FocusRequester,
+    onClear: () -> Unit
 ) {
     val tv = LocalTvUiEnvironment.current.enabled
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.library_recent_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.library_recent_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!tv) {
+                RecentDivider(Modifier.weight(1f))
+                ClearRecentGames(onClear)
+            }
+        }
         FadingLazyRow(
             modifier = Modifier
                 .horizontalBleed(ScreenHorizontalPadding)
@@ -1102,7 +1114,44 @@ private fun LibraryRecentRow(
                 }
             }
         }
+        // Where the recent games end and the library begins.
+        if (!tv) RecentDivider(Modifier.padding(top = 10.dp, bottom = 2.dp))
     }
+}
+
+@Composable
+private fun RecentDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(modifier = modifier, thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+}
+
+/** The button at the end of the "Recently opened" line; it asks first. */
+@Composable
+private fun ClearRecentGames(onClear: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    TextButton(
+        onClick = { asking = true },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+        modifier = Modifier.heightIn(min = 36.dp)
+    ) {
+        Text(stringResource(R.string.settings_search_recent_clear), style = MaterialTheme.typography.labelLarge)
+    }
+    if (!asking) return
+    AppAlertDialog(
+        onDismissRequest = { asking = false },
+        icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+        title = { Text(stringResource(R.string.home_recent_clear_title)) },
+        text = { Text(stringResource(R.string.home_recent_clear_text)) },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            FilledTonalButton(
+                shape = neonButtonShape(),
+                onClick = {
+                    asking = false
+                    onClear()
+                }
+            ) { Text(stringResource(R.string.settings_search_recent_clear)) }
+        }
+    )
 }
 
 @Composable

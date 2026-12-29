@@ -3,6 +3,21 @@
 
 package com.sbro.emucorev.ui.gamemanager
 
+import com.sbro.emucorev.ui.settings.settingsBlocks
+import com.sbro.emucorev.ui.settings.SettingsBlocksColumn
+import com.sbro.emucorev.ui.settings.SettingsBlock
+import com.sbro.emucorev.ui.common.rememberTabbedScreen
+import com.sbro.emucorev.ui.common.SwipedPages
+import com.sbro.emucorev.ui.common.SwipedPageList
+import com.sbro.emucorev.ui.common.PagedTabStrip
+import com.sbro.emucorev.ui.common.GamePickerButton
+import com.sbro.emucorev.ui.common.CollapsingHeaderLayout
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.annotation.StringRes
 import com.sbro.emucorev.ui.common.helpAside
 import com.sbro.emucorev.ui.common.HelpAside
 import com.sbro.emucorev.ui.settings.touchSettingsShown
@@ -153,7 +168,11 @@ fun GameManagerScreen(
     val stickyInset = stickyTabTopInset()
     val screenListState = rememberLazyListState()
     val tabsPinned = rememberStickyTabHeaderPinned(screenListState, "pinned-tabs")
-    var selectedTab by remember { mutableStateOf(GameManagerTab.Graphics) }
+    val tvUi = LocalTvUiEnvironment.current.enabled
+    val touch = touchSettingsShown()
+    val tabs = remember(touch) { GameManagerTab.entries.filter { touch || it != GameManagerTab.Controls } }
+    val tabbed = rememberTabbedScreen(tabs, GameManagerTab.Graphics)
+    remember(tabbed, tabs) { tabbed.tabs.update(tabs) }
 
     androidx.compose.runtime.LaunchedEffect(initialTitleId) {
         initialTitleId?.takeIf(String::isNotBlank)?.let(viewModel::selectGame)
@@ -174,7 +193,136 @@ fun GameManagerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    FadingLazyColumn(
+    /** What [tab] holds; its cards are lists of rows. */
+    val profileBlocks: @Composable (GameManagerTab) -> List<SettingsBlock> = { tab ->
+        when (tab) {
+            GameManagerTab.Graphics -> graphicsProfileBlocks(
+                titleId = uiState.selectedTitleId,
+                config = uiState.config,
+                device = device,
+                defaults = uiState.defaults,
+                installedGpuDrivers = uiState.installedGpuDrivers,
+                customDriverOverride = uiState.customDriverOverride,
+                onOpenGpuDriverManager = { onOpenGpuDriverManager(uiState.selectedTitleId) },
+                onUpdate = viewModel::updateSelected,
+                onDriverOverrideSelected = viewModel::selectCustomDriverOverride
+            )
+            GameManagerTab.Performance -> performanceProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected)
+            GameManagerTab.Audio -> audioProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected)
+            GameManagerTab.Overlay -> overlayProfileBlocks(uiState.selectedTitleId, uiState.config, uiState.defaults, viewModel::updateSelected)
+            GameManagerTab.Gamepad -> gamepadProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected) + settingsBlocks {
+                block("gm-mapping") {
+                    key(uiState.selectedTitleId) {
+                        PerGameGamepadMappingSection(uiState.config, uiState.defaults.gamepadBindings) { bindings ->
+                            viewModel.updateSelected { it.copy(gamepadBindings = bindings) }
+                        }
+                    }
+                }
+                block("gm-keyboard") {
+                    PerGameKeyboardMouseSettingsSection(
+                        override = uiState.keyboardMouse,
+                        globalSettings = uiState.globalKeyboardMouse,
+                        onOverrideChange = viewModel::updateSelectedKeyboardMouse
+                    )
+                }
+            }
+            GameManagerTab.Controls -> settingsBlocks {
+                block("gm-touch-layout") {
+                    GameManagerTouchLayoutSection(
+                        hasOverride = hasTouchLayoutOverride,
+                        onEdit = { onOpenTouchLayoutEditor(uiState.selectedTitleId) },
+                        onUseGlobal = {
+                            uiState.selectedTitleId?.let(touchLayoutRepository::clearForGame)
+                            hasTouchLayoutOverride = false
+                        }
+                    )
+                }
+                uiState.selectedTitleId?.takeIf { it.isNotBlank() }?.let { titleId ->
+                    block("gm-remap") {
+                        // The game's own button remap and on-screen stick feel (input-remap.json).
+                        SectionCard(title = stringResource(R.string.controls_remap_section)) {
+                            key(titleId) {
+                                PerGameInputRemapItem(titleId)
+                                PerGameControlFeelItem(titleId)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A phone or a tablet: the bar with the chosen game scrolls away, the tabs stay and their pages are swiped.
+    if (!tvUi && !uiState.isLoading && uiState.games.isNotEmpty()) {
+        val scope = rememberCoroutineScope()
+        val tabFocus = remember { FocusRequester() }
+        val rowHeights = remember { HashMap<String, Int>() }
+        LaunchedEffect(tabbed) { snapshotFlow { tabbed.tabs.settled }.collect(tabbed.tabs::rewindOthers) }
+        CollapsingHeaderLayout(
+            state = tabbed.bar,
+            list = { tabbed.tabs.list(tabbed.tabs.current) },
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()
+                .padding(top = stickyInset),
+            bar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = (topInset - stickyInset).coerceAtLeast(0.dp), bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ScreenTopBar(
+                        title = stringResource(R.string.game_manager_title),
+                        onBackClick = onBackClick,
+                        onMenuClick = onMenuClick,
+                        modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GamePickerButton(
+                            games = uiState.games,
+                            selectedTitleId = uiState.selectedTitleId,
+                            onSelected = { viewModel.selectGame(it.titleId) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = viewModel::resetSelectedToGlobal, enabled = uiState.hasCustomProfile) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = stringResource(R.string.game_manager_reset_global)
+                            )
+                        }
+                    }
+                }
+            },
+            strip = {
+                StickyTabHeader(showDivider = tabbed.bar.pinned) {
+                    PagedTabStrip(
+                        state = tabbed.tabs,
+                        onSelected = { tabbed.tabs.goTo(it, scope) },
+                        label = { stringResource(it.title) },
+                        icon = null,
+                        selectedTabFocusRequester = tabFocus,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                }
+            },
+            pages = {
+                SwipedPages(tabbed.tabs) { tab, pageModifier ->
+                    val blocks = profileBlocks(tab)
+                    SwipedPageList(tabbed.tabs.list(tab), pageModifier) {
+                        item(key = "top") { Spacer(Modifier.height(8.dp)) }
+                        settingsBlocks(blocks, rowHeights, 14.dp)
+                        item(key = "bottom") { Spacer(Modifier.imePadding().height(ScreenContentBottomPadding)) }
+                    }
+                }
+            }
+        )
+    } else FadingLazyColumn(
         state = screenListState,
         modifier = Modifier
             .fillMaxSize()
@@ -224,79 +372,36 @@ fun GameManagerScreen(
             }
             stickyHeader(key = "pinned-tabs") {
                 StickyTabHeader(showDivider = tabsPinned) {
-                    GameManagerTabs(selectedTab = selectedTab, onSelected = { selectedTab = it })
+                    GameManagerTabs(tabs = tabs, selectedTab = tabbed.tabs.current, onSelected = tabbed.tabs::snapTo)
                 }
             }
             item {
-                when (selectedTab) {
-                    GameManagerTab.Graphics -> GraphicsProfileSection(
-                        titleId = uiState.selectedTitleId,
-                        config = uiState.config,
-                        device = device,
-                        defaults = uiState.defaults,
-                        installedGpuDrivers = uiState.installedGpuDrivers,
-                        customDriverOverride = uiState.customDriverOverride,
-                        onOpenGpuDriverManager = { onOpenGpuDriverManager(uiState.selectedTitleId) },
-                        onUpdate = viewModel::updateSelected,
-                        onDriverOverrideSelected = viewModel::selectCustomDriverOverride
-                    )
-                    GameManagerTab.Performance -> PerformanceProfileSection(uiState.config, uiState.defaults, viewModel::updateSelected)
-                    GameManagerTab.Audio -> AudioProfileSection(uiState.config, uiState.defaults, viewModel::updateSelected)
-                    GameManagerTab.Overlay -> OverlayProfileSection(uiState.selectedTitleId, uiState.config, uiState.defaults, viewModel::updateSelected)
-                    GameManagerTab.Gamepad -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        GamepadProfileSection(uiState.config, uiState.defaults, viewModel::updateSelected)
-                        key(uiState.selectedTitleId) {
-                            PerGameGamepadMappingSection(uiState.config, uiState.defaults.gamepadBindings) { bindings ->
-                                viewModel.updateSelected { it.copy(gamepadBindings = bindings) }
-                            }
-                        }
-                        PerGameKeyboardMouseSettingsSection(
-                            override = uiState.keyboardMouse,
-                            globalSettings = uiState.globalKeyboardMouse,
-                            onOverrideChange = viewModel::updateSelectedKeyboardMouse
-                        )
-                    }
-                    GameManagerTab.Controls -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        GameManagerTouchLayoutSection(
-                            hasOverride = hasTouchLayoutOverride,
-                            onEdit = { onOpenTouchLayoutEditor(uiState.selectedTitleId) },
-                            onUseGlobal = {
-                                uiState.selectedTitleId?.let(touchLayoutRepository::clearForGame)
-                                hasTouchLayoutOverride = false
-                            }
-                        )
-                        uiState.selectedTitleId?.takeIf { it.isNotBlank() }?.let { titleId ->
-                            // The game's own button remap and on-screen stick feel (input-remap.json).
-                            SectionCard(title = stringResource(R.string.controls_remap_section)) {
-                                key(titleId) {
-                                    PerGameInputRemapItem(titleId)
-                                    PerGameControlFeelItem(titleId)
-                                }
-                            }
-                        }
-                    }
+                val selectedTab = tabbed.tabs.current
+                if (selectedTab == GameManagerTab.Gamepad || selectedTab == GameManagerTab.Controls) {
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { SettingsBlocksColumn(profileBlocks(selectedTab)) }
+                } else {
+                    SettingsBlocksColumn(profileBlocks(selectedTab))
                 }
             }
         }
     }
 }
 
-private enum class GameManagerTab {
-    Graphics,
-    Performance,
-    Audio,
-    Overlay,
-    Gamepad,
-    Controls
+private enum class GameManagerTab(@param:StringRes val title: Int) {
+    Graphics(R.string.settings_tab_graphics),
+    Performance(R.string.game_manager_system_performance),
+    Audio(R.string.settings_core_audio_title),
+    Overlay(R.string.settings_tab_overlay),
+    Gamepad(R.string.settings_gamepad_section),
+    Controls(R.string.touch_layout_settings_title)
 }
 
 @Composable
 private fun GameManagerTabs(
+    tabs: List<GameManagerTab>,
     selectedTab: GameManagerTab,
     onSelected: (GameManagerTab) -> Unit
 ) {
-    val touch = touchSettingsShown()
-    val tabs = remember(touch) { GameManagerTab.entries.filter { touch || it != GameManagerTab.Controls } }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedTab) {
         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -325,18 +430,7 @@ private fun GameManagerTabs(
                 selected = selectedTab == tab,
                 onClick = { onSelected(tab) },
                 colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                label = {
-                    Text(
-                        text = when (tab) {
-                            GameManagerTab.Graphics -> stringResource(R.string.settings_tab_graphics)
-                            GameManagerTab.Performance -> stringResource(R.string.game_manager_system_performance)
-                            GameManagerTab.Audio -> stringResource(R.string.settings_core_audio_title)
-                            GameManagerTab.Overlay -> stringResource(R.string.settings_tab_overlay)
-                            GameManagerTab.Gamepad -> stringResource(R.string.settings_gamepad_section)
-                            GameManagerTab.Controls -> stringResource(R.string.touch_layout_settings_title)
-                        }
-                    )
-                }
+                label = { Text(stringResource(tab.title)) }
             )
         }
     }
@@ -524,7 +618,7 @@ private fun GamePicker(
 }
 
 @Composable
-private fun GraphicsProfileSection(
+private fun graphicsProfileBlocks(
     titleId: String?,
     config: VitaCoreConfig,
     device: DeviceGpuSnapshot,
@@ -534,87 +628,126 @@ private fun GraphicsProfileSection(
     onOpenGpuDriverManager: () -> Unit,
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit,
     onDriverOverrideSelected: (String?) -> Unit
-) {
-    SectionCard(title = stringResource(R.string.settings_tab_graphics)) {
-        GpuDriverChoiceRow(
-            device = device,
-            globalDriverName = defaults.customDriverName,
-            customDriverOverride = customDriverOverride,
-            installedGpuDrivers = installedGpuDrivers,
-            onOpenGpuDriverManager = onOpenGpuDriverManager,
-            onReset = { onDriverOverrideSelected(null) }
-        )
-        SliderRow(
-            title = stringResource(R.string.settings_core_resolution_label),
-            description = stringResource(R.string.settings_help_resolution),
-            valueText = LiveGraphicsSettings.formatResolution(config.resolutionMultiplier),
-            value = config.resolutionMultiplier,
-            valueRange = LiveGraphicsSettings.resolutionRange,
-            steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS,
-            onReset = { onUpdate { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } },
-            onChange = { value -> onUpdate { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }
-        )
-        IntChoiceRow(
-            title = stringResource(R.string.settings_core_msaa),
-            description = stringResource(R.string.settings_help_msaa),
-            selected = config.msaaSamples,
-            options = msaaOptions(),
-            onReset = { onUpdate { it.copy(msaaSamples = defaults.msaaSamples) } }
-        ) { samples -> onUpdate { it.copy(msaaSamples = samples) } }
-        SliderRow(
-            title = stringResource(R.string.settings_core_anisotropic_label),
-            description = stringResource(R.string.settings_help_anisotropic),
-            valueText = stringResource(R.string.settings_core_anisotropic_value, config.anisotropicFiltering),
-            value = listOf(1, 2, 4, 8, 16).indexOf(config.anisotropicFiltering).coerceAtLeast(0).toFloat(),
-            valueRange = 0f..4f,
-            steps = 3,
-            onReset = { onUpdate { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } },
-            onChange = { value -> onUpdate { cfg -> cfg.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16)[value.roundToInt().coerceIn(0, 4)]) } }
-        )
-        ChoiceRow(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), config.screenFilter, LiveGraphicsSettings.screenFilters, { onUpdate { it.copy(screenFilter = defaults.screenFilter) } }) {
-            onUpdate { cfg -> cfg.copy(screenFilter = it) }
-        }
-        ChoiceContainer(
-            stringResource(R.string.settings_gpu_memory_mapping),
-            stringResource(R.string.settings_help_gpu_memory_mapping),
-            onReset = { onUpdate { it.copy(memoryMapping = defaults.memoryMapping) } }
-        ) {
-            for ((value, label) in GpuMemoryMapping.options) {
-                FilterChip(
-                    shape = neonChipShape(),
-                    selected = config.memoryMapping == value,
-                    onClick = { onUpdate { it.copy(memoryMapping = value) } },
-                    colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                    label = { Text(label) }
+
+): List<SettingsBlock> {
+    val title = stringResource(R.string.settings_tab_graphics)
+    // Outlives its row, so that scrolling away does not stop a download of the patch list.
+    val frameRateScope = rememberCoroutineScope()
+    val frameRateTitle = titleId?.takeIf(GameFrameRate::isValidTitleId)
+    return settingsBlocks {
+        section("gm-graphics", title, padding = CardContentPadding) {
+            row("driver") {
+                GpuDriverChoiceRow(
+                    device = device,
+                    globalDriverName = defaults.customDriverName,
+                    customDriverOverride = customDriverOverride,
+                    installedGpuDrivers = installedGpuDrivers,
+                    onOpenGpuDriverManager = onOpenGpuDriverManager,
+                    onReset = { onDriverOverrideSelected(null) }
                 )
             }
+            row("resolution") {
+                SliderRow(
+                    title = stringResource(R.string.settings_core_resolution_label),
+                    description = stringResource(R.string.settings_help_resolution),
+                    valueText = LiveGraphicsSettings.formatResolution(config.resolutionMultiplier),
+                    value = config.resolutionMultiplier,
+                    valueRange = LiveGraphicsSettings.resolutionRange,
+                    steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS,
+                    onReset = { onUpdate { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } },
+                    onChange = { value -> onUpdate { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }
+                )
+            }
+            row("msaa") {
+                IntChoiceRow(
+                    title = stringResource(R.string.settings_core_msaa),
+                    description = stringResource(R.string.settings_help_msaa),
+                    selected = config.msaaSamples,
+                    options = msaaOptions(),
+                    onReset = { onUpdate { it.copy(msaaSamples = defaults.msaaSamples) } }
+                ) { samples -> onUpdate { it.copy(msaaSamples = samples) } }
+            }
+            row("anisotropic") {
+                SliderRow(
+                    title = stringResource(R.string.settings_core_anisotropic_label),
+                    description = stringResource(R.string.settings_help_anisotropic),
+                    valueText = stringResource(R.string.settings_core_anisotropic_value, config.anisotropicFiltering),
+                    value = listOf(1, 2, 4, 8, 16).indexOf(config.anisotropicFiltering).coerceAtLeast(0).toFloat(),
+                    valueRange = 0f..4f,
+                    steps = 3,
+                    onReset = { onUpdate { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } },
+                    onChange = { value -> onUpdate { cfg -> cfg.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16)[value.roundToInt().coerceIn(0, 4)]) } }
+                )
+            }
+            row("screen-filter") {
+                ChoiceRow(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), config.screenFilter, LiveGraphicsSettings.screenFilters, { onUpdate { it.copy(screenFilter = defaults.screenFilter) } }) {
+                    onUpdate { cfg -> cfg.copy(screenFilter = it) }
+                }
+            }
+            row("memory-mapping") {
+                ChoiceContainer(
+                    stringResource(R.string.settings_gpu_memory_mapping),
+                    stringResource(R.string.settings_help_gpu_memory_mapping),
+                    onReset = { onUpdate { it.copy(memoryMapping = defaults.memoryMapping) } }
+                ) {
+                    for ((value, label) in GpuMemoryMapping.options) {
+                        FilterChip(
+                            shape = neonChipShape(),
+                            selected = config.memoryMapping == value,
+                            onClick = { onUpdate { it.copy(memoryMapping = value) } },
+                            colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+            row("high-accuracy") {
+                ToggleRow(stringResource(R.string.settings_core_high_accuracy), config.highAccuracy, stringResource(R.string.settings_help_high_accuracy), { onUpdate { it.copy(highAccuracy = defaults.highAccuracy) } }) { onUpdate { cfg -> cfg.copy(highAccuracy = it) } }
+            }
+            row("vsync") {
+                ToggleRow(stringResource(R.string.settings_core_vsync), config.vSync, stringResource(R.string.settings_help_vsync), { onUpdate { it.copy(vSync = defaults.vSync) } }) { onUpdate { cfg -> cfg.copy(vSync = it) } }
+            }
+            row("stretch") {
+                ToggleRow(stringResource(R.string.settings_core_stretch_display), config.stretchDisplayArea, stringResource(R.string.settings_help_stretch_display), { onUpdate { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } }) { onUpdate { cfg -> cfg.copy(stretchDisplayArea = it) } }
+            }
+            row("frame-limit") {
+                SliderRow(
+                    title = stringResource(R.string.settings_frame_limit),
+                    description = stringResource(R.string.settings_help_frame_limit),
+                    valueText = if (config.frameLimit == FrameLimit.AUTO) {
+                        stringResource(R.string.settings_frame_limit_auto)
+                    } else {
+                        stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(config.frameLimit))
+                    },
+                    value = FrameLimit.toSlider(config.frameLimit),
+                    valueRange = FrameLimit.sliderRange,
+                    steps = FrameLimit.SLIDER_STEPS,
+                    onReset = { onUpdate { it.copy(frameLimit = defaults.frameLimit) } },
+                    onChange = { value -> onUpdate { cfg -> cfg.copy(frameLimit = FrameLimit.fromSlider(value)) } }
+                )
+            }
+            if (frameRateTitle != null) {
+                row("frame-rate") {
+                    key(frameRateTitle) { PerGameFrameRateItem(frameRateTitle, frameRateScope) }
+                }
+            }
+            row("async-pipeline") {
+                ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
+            }
+            row("shader-cache") {
+                ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
+            }
+            row("shader-notice") {
+                ToggleRow(stringResource(R.string.settings_core_shader_compilation_notice), config.showCompileShaders, stringResource(R.string.settings_help_shader_compilation_notice), { onUpdate { it.copy(showCompileShaders = defaults.showCompileShaders) } }) { onUpdate { cfg -> cfg.copy(showCompileShaders = it) } }
+            }
         }
-        ToggleRow(stringResource(R.string.settings_core_high_accuracy), config.highAccuracy, stringResource(R.string.settings_help_high_accuracy), { onUpdate { it.copy(highAccuracy = defaults.highAccuracy) } }) { onUpdate { cfg -> cfg.copy(highAccuracy = it) } }
-        ToggleRow(stringResource(R.string.settings_core_vsync), config.vSync, stringResource(R.string.settings_help_vsync), { onUpdate { it.copy(vSync = defaults.vSync) } }) { onUpdate { cfg -> cfg.copy(vSync = it) } }
-        ToggleRow(stringResource(R.string.settings_core_stretch_display), config.stretchDisplayArea, stringResource(R.string.settings_help_stretch_display), { onUpdate { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } }) { onUpdate { cfg -> cfg.copy(stretchDisplayArea = it) } }
-        SliderRow(
-            title = stringResource(R.string.settings_frame_limit),
-            description = stringResource(R.string.settings_help_frame_limit),
-            valueText = if (config.frameLimit == FrameLimit.AUTO) {
-                stringResource(R.string.settings_frame_limit_auto)
-            } else {
-                stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(config.frameLimit))
-            },
-            value = FrameLimit.toSlider(config.frameLimit),
-            valueRange = FrameLimit.sliderRange,
-            steps = FrameLimit.SLIDER_STEPS,
-            onReset = { onUpdate { it.copy(frameLimit = defaults.frameLimit) } },
-            onChange = { value -> onUpdate { cfg -> cfg.copy(frameLimit = FrameLimit.fromSlider(value)) } }
-        )
-        titleId?.takeIf(GameFrameRate::isValidTitleId)?.let { id -> key(id) { PerGameFrameRateItem(id) } }
-        ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
-        ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
-        ToggleRow(stringResource(R.string.settings_core_shader_compilation_notice), config.showCompileShaders, stringResource(R.string.settings_help_shader_compilation_notice), { onUpdate { it.copy(showCompileShaders = defaults.showCompileShaders) } }) { onUpdate { cfg -> cfg.copy(showCompileShaders = it) } }
+        block("gm-shaders") {
+            RetroArchShaderFeaturePanel(
+                context = RetroArchShaderUiContext.PER_GAME,
+                titleId = titleId,
+            )
+        }
     }
-    RetroArchShaderFeaturePanel(
-        context = RetroArchShaderUiContext.PER_GAME,
-        titleId = titleId,
-    )
 }
 
 @Composable
@@ -678,243 +811,328 @@ private fun GpuDriverChoiceRow(
 }
 
 @Composable
-private fun PerformanceProfileSection(
+private fun performanceProfileBlocks(
     config: VitaCoreConfig,
     defaults: VitaCoreConfig,
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
-) {
-    SectionCard(title = stringResource(R.string.game_manager_system_performance)) {
-        SliderRow(
-            title = stringResource(R.string.settings_file_loading_delay),
-            description = stringResource(R.string.settings_help_file_loading_delay),
-            valueText = stringResource(R.string.settings_file_loading_delay_value, config.fileLoadingDelay),
-            value = config.fileLoadingDelay.toFloat(),
-            valueRange = 0f..500f,
-            steps = 0,
-            onReset = { onUpdate { it.copy(fileLoadingDelay = defaults.fileLoadingDelay) } },
-            onChange = { value -> onUpdate { it.copy(fileLoadingDelay = value.roundToInt()) } }
-        )
-        ToggleRow(stringResource(R.string.settings_core_pstv_mode), config.pstvMode, stringResource(R.string.settings_help_pstv_mode), { onUpdate { it.copy(pstvMode = defaults.pstvMode) } }) { onUpdate { cfg -> cfg.copy(pstvMode = it) } }
-        ToggleRow(stringResource(R.string.game_manager_psn_signed_in), config.psnSignedIn, stringResource(R.string.settings_help_psn_signed_in), { onUpdate { it.copy(psnSignedIn = defaults.psnSignedIn) } }) { onUpdate { cfg -> cfg.copy(psnSignedIn = it) } }
+
+): List<SettingsBlock> {
+    val title = stringResource(R.string.game_manager_system_performance)
+    return settingsBlocks {
+        section("gm-performance", title, padding = CardContentPadding) {
+            row("loading-delay") {
+                SliderRow(
+                    title = stringResource(R.string.settings_file_loading_delay),
+                    description = stringResource(R.string.settings_help_file_loading_delay),
+                    valueText = stringResource(R.string.settings_file_loading_delay_value, config.fileLoadingDelay),
+                    value = config.fileLoadingDelay.toFloat(),
+                    valueRange = 0f..500f,
+                    steps = 0,
+                    onReset = { onUpdate { it.copy(fileLoadingDelay = defaults.fileLoadingDelay) } },
+                    onChange = { value -> onUpdate { it.copy(fileLoadingDelay = value.roundToInt()) } }
+                )
+            }
+            row("pstv") {
+                ToggleRow(stringResource(R.string.settings_core_pstv_mode), config.pstvMode, stringResource(R.string.settings_help_pstv_mode), { onUpdate { it.copy(pstvMode = defaults.pstvMode) } }) { onUpdate { cfg -> cfg.copy(pstvMode = it) } }
+            }
+            row("psn") {
+                ToggleRow(stringResource(R.string.game_manager_psn_signed_in), config.psnSignedIn, stringResource(R.string.settings_help_psn_signed_in), { onUpdate { it.copy(psnSignedIn = defaults.psnSignedIn) } }) { onUpdate { cfg -> cfg.copy(psnSignedIn = it) } }
+            }
+        }
     }
 }
 
 @Composable
-private fun AudioProfileSection(
+private fun audioProfileBlocks(
     config: VitaCoreConfig,
     defaults: VitaCoreConfig,
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
-) {
-    SectionCard(title = stringResource(R.string.settings_core_audio_title)) {
-        SliderRow(
-            title = stringResource(R.string.settings_core_audio_volume_label),
-            description = stringResource(R.string.settings_help_audio_volume),
-            valueText = stringResource(R.string.settings_core_audio_volume_value, config.audioVolume),
-            value = config.audioVolume.toFloat(),
-            valueRange = 0f..100f,
-            onReset = { onUpdate { it.copy(audioVolume = defaults.audioVolume) } },
-            onChange = { value -> onUpdate { it.copy(audioVolume = value.toInt()) } }
-        )
-        ToggleRow(stringResource(R.string.settings_core_ngs_enable), config.ngsEnable, stringResource(R.string.settings_help_ngs_enable), { onUpdate { it.copy(ngsEnable = defaults.ngsEnable) } }) { onUpdate { cfg -> cfg.copy(ngsEnable = it) } }
-    }
+
+): List<SettingsBlock> {
     // Per-game microphone override; the permission status and the level test live in the global Settings.
     val context = androidx.compose.ui.platform.LocalContext.current
     val micDevices = remember { com.sbro.emucorev.core.MicrophoneSupport.listInputDevices(context) }
     val micAuto = stringResource(R.string.settings_mic_input_auto)
     val micLabels = micDevices.map { com.sbro.emucorev.ui.settings.micDeviceLabel(it) }
-    SectionCard(title = stringResource(R.string.settings_mic_title)) {
-        ToggleRow(stringResource(R.string.settings_mic_enable), config.micEnabled, stringResource(R.string.settings_help_mic_enable), { onUpdate { it.copy(micEnabled = defaults.micEnabled) } }) { onUpdate { cfg -> cfg.copy(micEnabled = it) } }
-        if (micDevices.isNotEmpty()) {
-            val selected = micDevices.indexOfFirst { it.key == config.micInputDevice }.let { if (it >= 0) micLabels[it] else micAuto }
-            ChoiceRow(stringResource(R.string.settings_mic_input_device), stringResource(R.string.settings_help_mic_input_device), selected, listOf(micAuto) + micLabels, { onUpdate { it.copy(micInputDevice = defaults.micInputDevice) } }) { label ->
-                val index = micLabels.indexOf(label)
-                onUpdate { cfg -> cfg.copy(micInputDevice = if (index >= 0) micDevices[index].key else "") }
+    val title = stringResource(R.string.settings_core_audio_title)
+    val microphone = stringResource(R.string.settings_mic_title)
+    return settingsBlocks {
+        section("gm-audio", title, padding = CardContentPadding) {
+            row("volume") {
+                SliderRow(
+                    title = stringResource(R.string.settings_core_audio_volume_label),
+                    description = stringResource(R.string.settings_help_audio_volume),
+                    valueText = stringResource(R.string.settings_core_audio_volume_value, config.audioVolume),
+                    value = config.audioVolume.toFloat(),
+                    valueRange = 0f..100f,
+                    onReset = { onUpdate { it.copy(audioVolume = defaults.audioVolume) } },
+                    onChange = { value -> onUpdate { it.copy(audioVolume = value.toInt()) } }
+                )
+            }
+            row("ngs") {
+                ToggleRow(stringResource(R.string.settings_core_ngs_enable), config.ngsEnable, stringResource(R.string.settings_help_ngs_enable), { onUpdate { it.copy(ngsEnable = defaults.ngsEnable) } }) { onUpdate { cfg -> cfg.copy(ngsEnable = it) } }
             }
         }
-        SliderRow(
-            title = stringResource(R.string.settings_mic_gain),
-            description = stringResource(R.string.settings_help_mic_gain),
-            valueText = stringResource(R.string.settings_mic_gain_value, config.micGainPercent),
-            value = config.micGainPercent.toFloat(),
-            valueRange = com.sbro.emucorev.core.MIC_GAIN_MIN.toFloat()..com.sbro.emucorev.core.MIC_GAIN_MAX.toFloat(),
-            onReset = { onUpdate { it.copy(micGainPercent = defaults.micGainPercent) } },
-            onChange = { value -> onUpdate { it.copy(micGainPercent = value.toInt()) } }
-        )
+        section("gm-microphone", microphone, padding = CardContentPadding) {
+            row("enable") {
+                ToggleRow(stringResource(R.string.settings_mic_enable), config.micEnabled, stringResource(R.string.settings_help_mic_enable), { onUpdate { it.copy(micEnabled = defaults.micEnabled) } }) { onUpdate { cfg -> cfg.copy(micEnabled = it) } }
+            }
+            if (micDevices.isNotEmpty()) {
+                row("device") {
+                    val selected = micDevices.indexOfFirst { it.key == config.micInputDevice }.let { if (it >= 0) micLabels[it] else micAuto }
+                    ChoiceRow(stringResource(R.string.settings_mic_input_device), stringResource(R.string.settings_help_mic_input_device), selected, listOf(micAuto) + micLabels, { onUpdate { it.copy(micInputDevice = defaults.micInputDevice) } }) { label ->
+                        val index = micLabels.indexOf(label)
+                        onUpdate { cfg -> cfg.copy(micInputDevice = if (index >= 0) micDevices[index].key else "") }
+                    }
+                }
+            }
+            row("gain") {
+                SliderRow(
+                    title = stringResource(R.string.settings_mic_gain),
+                    description = stringResource(R.string.settings_help_mic_gain),
+                    valueText = stringResource(R.string.settings_mic_gain_value, config.micGainPercent),
+                    value = config.micGainPercent.toFloat(),
+                    valueRange = com.sbro.emucorev.core.MIC_GAIN_MIN.toFloat()..com.sbro.emucorev.core.MIC_GAIN_MAX.toFloat(),
+                    onReset = { onUpdate { it.copy(micGainPercent = defaults.micGainPercent) } },
+                    onChange = { value -> onUpdate { it.copy(micGainPercent = value.toInt()) } }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun OverlayProfileSection(
+private fun overlayProfileBlocks(
     titleId: String?,
     config: VitaCoreConfig,
     defaults: VitaCoreConfig,
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
-) {
-    com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(extraRowPadding = 0.dp, gameManagerStyle = true, titleId = titleId)
-    SectionCard(title = stringResource(R.string.settings_tab_overlay)) {
-        ToggleRow(stringResource(R.string.settings_core_gamepad_overlay), config.enableGamepadOverlay, stringResource(R.string.settings_help_gamepad_overlay), { onUpdate { it.copy(enableGamepadOverlay = defaults.enableGamepadOverlay) } }) { onUpdate { cfg -> cfg.copy(enableGamepadOverlay = it) } }
-        SliderRow(
-            title = stringResource(R.string.settings_core_overlay_scale_label),
-            description = stringResource(R.string.settings_help_overlay_scale),
-            valueText = stringResource(R.string.settings_core_overlay_scale_value, config.overlayScale),
-            value = config.overlayScale,
-            valueRange = 0.5f..2f,
-            steps = 14,
-            onReset = { onUpdate { it.copy(overlayScale = defaults.overlayScale) } },
-            onChange = { value -> onUpdate { it.copy(overlayScale = (value * 10).roundToInt() / 10f) } }
-        )
-        SliderRow(
-            title = stringResource(R.string.settings_core_overlay_opacity_label),
-            description = stringResource(R.string.settings_help_overlay_opacity),
-            valueText = stringResource(R.string.settings_core_overlay_opacity_value, config.overlayOpacity),
-            value = config.overlayOpacity.toFloat(),
-            valueRange = 10f..100f,
-            steps = 8,
-            onReset = { onUpdate { it.copy(overlayOpacity = defaults.overlayOpacity) } },
-            onChange = { value -> onUpdate { it.copy(overlayOpacity = value.roundToInt()) } }
-        )
+
+): List<SettingsBlock> {
+    val title = stringResource(R.string.settings_tab_overlay)
+    return settingsBlocks {
+        block("gm-stats") {
+            com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(extraRowPadding = 0.dp, gameManagerStyle = true, titleId = titleId)
+        }
+        section("gm-overlay", title, padding = CardContentPadding) {
+            row("gamepad-overlay") {
+                ToggleRow(stringResource(R.string.settings_core_gamepad_overlay), config.enableGamepadOverlay, stringResource(R.string.settings_help_gamepad_overlay), { onUpdate { it.copy(enableGamepadOverlay = defaults.enableGamepadOverlay) } }) { onUpdate { cfg -> cfg.copy(enableGamepadOverlay = it) } }
+            }
+            row("scale") {
+                SliderRow(
+                    title = stringResource(R.string.settings_core_overlay_scale_label),
+                    description = stringResource(R.string.settings_help_overlay_scale),
+                    valueText = stringResource(R.string.settings_core_overlay_scale_value, config.overlayScale),
+                    value = config.overlayScale,
+                    valueRange = 0.5f..2f,
+                    steps = 14,
+                    onReset = { onUpdate { it.copy(overlayScale = defaults.overlayScale) } },
+                    onChange = { value -> onUpdate { it.copy(overlayScale = (value * 10).roundToInt() / 10f) } }
+                )
+            }
+            row("opacity") {
+                SliderRow(
+                    title = stringResource(R.string.settings_core_overlay_opacity_label),
+                    description = stringResource(R.string.settings_help_overlay_opacity),
+                    valueText = stringResource(R.string.settings_core_overlay_opacity_value, config.overlayOpacity),
+                    value = config.overlayOpacity.toFloat(),
+                    valueRange = 10f..100f,
+                    steps = 8,
+                    onReset = { onUpdate { it.copy(overlayOpacity = defaults.overlayOpacity) } },
+                    onChange = { value -> onUpdate { it.copy(overlayOpacity = value.roundToInt()) } }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun GamepadProfileSection(
+private fun gamepadProfileBlocks(
     config: VitaCoreConfig,
     defaults: VitaCoreConfig,
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
-) {
-    SectionCard(title = stringResource(R.string.settings_touch_controls_section)) {
-        ToggleRow(
-            stringResource(R.string.settings_touch_haptics),
-            config.touchHaptics,
-            stringResource(R.string.settings_help_touch_haptics),
-            { onUpdate { it.copy(touchHaptics = defaults.touchHaptics) } }
-        ) { enabled -> onUpdate { it.copy(touchHaptics = enabled) } }
-        IntChoiceRow(
-            title = stringResource(R.string.settings_touch_haptics_preset),
-            description = stringResource(R.string.settings_help_touch_haptics_preset),
-            selected = config.touchHapticsPreset,
-            options = listOf(
-                VitaCoreConfig.TOUCH_HAPTICS_PRESET_SOFT to stringResource(R.string.settings_touch_haptics_preset_soft),
-                VitaCoreConfig.TOUCH_HAPTICS_PRESET_BALANCED to stringResource(R.string.settings_touch_haptics_preset_balanced),
-                VitaCoreConfig.TOUCH_HAPTICS_PRESET_CRISP to stringResource(R.string.settings_touch_haptics_preset_crisp),
-                VitaCoreConfig.TOUCH_HAPTICS_PRESET_STRONG to stringResource(R.string.settings_touch_haptics_preset_strong)
-            ),
-            enabled = config.touchHaptics,
-            onReset = { onUpdate { it.copy(touchHapticsPreset = defaults.touchHapticsPreset) } }
-        ) { value -> onUpdate { it.copy(touchHapticsPreset = value) } }
-        SliderRow(
-            title = stringResource(R.string.settings_touch_haptics_strength),
-            description = stringResource(R.string.settings_help_touch_haptics_strength),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, config.touchHapticsStrength),
-            value = config.touchHapticsStrength.toFloat(),
-            valueRange = 10f..100f,
-            steps = 17,
-            enabled = config.touchHaptics,
-            onReset = { onUpdate { it.copy(touchHapticsStrength = defaults.touchHapticsStrength) } },
-            onChange = { value -> onUpdate { it.copy(touchHapticsStrength = value.roundToInt()) } }
-        )
-    }
-    SectionCard(title = stringResource(R.string.settings_gyro_mode)) {
-        IntChoiceRow(
-            title = stringResource(R.string.settings_gyro_mode),
-            description = stringResource(R.string.settings_help_gyro_mode),
-            selected = config.gyroMode,
-            options = listOf(
-                VitaCoreConfig.GYRO_MODE_OFF to stringResource(R.string.settings_gyro_off),
-                VitaCoreConfig.GYRO_MODE_AIM to stringResource(R.string.settings_gyro_aim),
-                VitaCoreConfig.GYRO_MODE_STEERING to stringResource(R.string.settings_gyro_steering)
-            ),
-            onReset = { onUpdate { it.copy(gyroMode = defaults.gyroMode) } }
-        ) { value -> onUpdate { it.copy(gyroMode = value) } }
-        if (config.gyroMode != VitaCoreConfig.GYRO_MODE_OFF) {
-            SliderRow(
-                title = stringResource(R.string.settings_gyro_sensitivity),
-                description = stringResource(R.string.settings_help_gyro_sensitivity),
-                valueText = stringResource(R.string.settings_gamepad_percent_value, config.gyroSensitivity),
-                value = config.gyroSensitivity.toFloat(),
-                valueRange = 25f..300f,
-                steps = 10,
-                onReset = { onUpdate { it.copy(gyroSensitivity = defaults.gyroSensitivity) } },
-                onChange = { value -> onUpdate { it.copy(gyroSensitivity = value.roundToInt()) } }
-            )
-            SliderRow(
-                title = stringResource(R.string.settings_gyro_smoothing),
-                description = stringResource(R.string.settings_help_gyro_smoothing),
-                valueText = stringResource(R.string.settings_gamepad_percent_value, config.gyroSmoothing),
-                value = config.gyroSmoothing.toFloat(),
-                valueRange = 0f..90f,
-                steps = 8,
-                onReset = { onUpdate { it.copy(gyroSmoothing = defaults.gyroSmoothing) } },
-                onChange = { value -> onUpdate { it.copy(gyroSmoothing = value.roundToInt()) } }
-            )
-            ToggleRow(stringResource(R.string.settings_gyro_invert_x), config.gyroInvertX, stringResource(R.string.settings_gyro_invert_x_desc), { onUpdate { it.copy(gyroInvertX = defaults.gyroInvertX) } }) { enabled -> onUpdate { it.copy(gyroInvertX = enabled) } }
-            if (config.gyroMode == VitaCoreConfig.GYRO_MODE_AIM) {
-                ToggleRow(stringResource(R.string.settings_gyro_invert_y), config.gyroInvertY, stringResource(R.string.settings_gyro_invert_y_desc), { onUpdate { it.copy(gyroInvertY = defaults.gyroInvertY) } }) { enabled -> onUpdate { it.copy(gyroInvertY = enabled) } }
+
+): List<SettingsBlock> {
+    val touchTitle = stringResource(R.string.settings_touch_controls_section)
+    val gyroTitle = stringResource(R.string.settings_gyro_mode)
+    val gamepadTitle = stringResource(R.string.settings_gamepad_section)
+    return settingsBlocks {
+        section("gm-touch", touchTitle, padding = CardContentPadding) {
+            row("haptics") {
+                ToggleRow(
+                    stringResource(R.string.settings_touch_haptics),
+                    config.touchHaptics,
+                    stringResource(R.string.settings_help_touch_haptics),
+                    { onUpdate { it.copy(touchHaptics = defaults.touchHaptics) } }
+                ) { enabled -> onUpdate { it.copy(touchHaptics = enabled) } }
+            }
+            row("preset") {
+                IntChoiceRow(
+                    title = stringResource(R.string.settings_touch_haptics_preset),
+                    description = stringResource(R.string.settings_help_touch_haptics_preset),
+                    selected = config.touchHapticsPreset,
+                    options = listOf(
+                        VitaCoreConfig.TOUCH_HAPTICS_PRESET_SOFT to stringResource(R.string.settings_touch_haptics_preset_soft),
+                        VitaCoreConfig.TOUCH_HAPTICS_PRESET_BALANCED to stringResource(R.string.settings_touch_haptics_preset_balanced),
+                        VitaCoreConfig.TOUCH_HAPTICS_PRESET_CRISP to stringResource(R.string.settings_touch_haptics_preset_crisp),
+                        VitaCoreConfig.TOUCH_HAPTICS_PRESET_STRONG to stringResource(R.string.settings_touch_haptics_preset_strong)
+                    ),
+                    enabled = config.touchHaptics,
+                    onReset = { onUpdate { it.copy(touchHapticsPreset = defaults.touchHapticsPreset) } }
+                ) { value -> onUpdate { it.copy(touchHapticsPreset = value) } }
+            }
+            row("strength") {
+                SliderRow(
+                    title = stringResource(R.string.settings_touch_haptics_strength),
+                    description = stringResource(R.string.settings_help_touch_haptics_strength),
+                    valueText = stringResource(R.string.settings_gamepad_percent_value, config.touchHapticsStrength),
+                    value = config.touchHapticsStrength.toFloat(),
+                    valueRange = 10f..100f,
+                    steps = 17,
+                    enabled = config.touchHaptics,
+                    onReset = { onUpdate { it.copy(touchHapticsStrength = defaults.touchHapticsStrength) } },
+                    onChange = { value -> onUpdate { it.copy(touchHapticsStrength = value.roundToInt()) } }
+                )
             }
         }
-    }
-    SectionCard(title = stringResource(R.string.settings_gamepad_section)) {
-        SliderRow(
-            title = stringResource(R.string.settings_gamepad_deadzone),
-            description = stringResource(R.string.settings_help_gamepad_deadzone),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadDeadzone * 100).roundToInt()),
-            value = config.gamepadDeadzone,
-            valueRange = 0f..0.45f,
-            steps = 8,
-            onReset = { onUpdate { it.copy(gamepadDeadzone = defaults.gamepadDeadzone) } },
-            onChange = { value -> onUpdate { it.copy(gamepadDeadzone = (value * 100).roundToInt() / 100f) } }
-        )
-        SliderRow(
-            title = stringResource(R.string.settings_core_analog_multiplier_label),
-            description = stringResource(R.string.settings_help_analog_multiplier),
-            valueText = stringResource(R.string.settings_core_analog_multiplier_value, config.analogMultiplier),
-            value = config.analogMultiplier,
-            valueRange = 0.5f..2f,
-            steps = 14,
-            onReset = { onUpdate { it.copy(analogMultiplier = defaults.analogMultiplier) } },
-            onChange = { value -> onUpdate { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }
-        )
-        SliderRow(
-            title = stringResource(R.string.settings_gamepad_trigger_threshold),
-            description = stringResource(R.string.settings_help_gamepad_trigger_threshold),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadTriggerThreshold * 100).roundToInt()),
-            value = config.gamepadTriggerThreshold,
-            valueRange = 0f..0.9f,
-            steps = 8,
-            onReset = { onUpdate { it.copy(gamepadTriggerThreshold = defaults.gamepadTriggerThreshold) } },
-            onChange = { value -> onUpdate { it.copy(gamepadTriggerThreshold = (value * 100).roundToInt() / 100f) } }
-        )
-        ChoiceRow(
-            title = stringResource(R.string.settings_gamepad_button_profile),
-            description = stringResource(R.string.settings_help_gamepad_button_profile),
-            selected = config.gamepadButtonProfile,
-            options = listOf(
-                VitaCoreConfig.GAMEPAD_PROFILE_STANDARD,
-                VitaCoreConfig.GAMEPAD_PROFILE_SWAP_CROSS_CIRCLE,
-                VitaCoreConfig.GAMEPAD_PROFILE_NINTENDO_FACE
-            ),
-            onReset = { onUpdate { it.copy(gamepadButtonProfile = defaults.gamepadButtonProfile) } }
-        ) {
-            onUpdate { cfg -> cfg.copy(gamepadButtonProfile = it) }
+        section("gm-gyro", gyroTitle, padding = CardContentPadding) {
+            row("mode") {
+                IntChoiceRow(
+                    title = stringResource(R.string.settings_gyro_mode),
+                    description = stringResource(R.string.settings_help_gyro_mode),
+                    selected = config.gyroMode,
+                    options = listOf(
+                        VitaCoreConfig.GYRO_MODE_OFF to stringResource(R.string.settings_gyro_off),
+                        VitaCoreConfig.GYRO_MODE_AIM to stringResource(R.string.settings_gyro_aim),
+                        VitaCoreConfig.GYRO_MODE_STEERING to stringResource(R.string.settings_gyro_steering)
+                    ),
+                    onReset = { onUpdate { it.copy(gyroMode = defaults.gyroMode) } }
+                ) { value -> onUpdate { it.copy(gyroMode = value) } }
+            }
+            if (config.gyroMode != VitaCoreConfig.GYRO_MODE_OFF) {
+                row("sensitivity") {
+                    SliderRow(
+                        title = stringResource(R.string.settings_gyro_sensitivity),
+                        description = stringResource(R.string.settings_help_gyro_sensitivity),
+                        valueText = stringResource(R.string.settings_gamepad_percent_value, config.gyroSensitivity),
+                        value = config.gyroSensitivity.toFloat(),
+                        valueRange = 25f..300f,
+                        steps = 10,
+                        onReset = { onUpdate { it.copy(gyroSensitivity = defaults.gyroSensitivity) } },
+                        onChange = { value -> onUpdate { it.copy(gyroSensitivity = value.roundToInt()) } }
+                    )
+                }
+                row("smoothing") {
+                    SliderRow(
+                        title = stringResource(R.string.settings_gyro_smoothing),
+                        description = stringResource(R.string.settings_help_gyro_smoothing),
+                        valueText = stringResource(R.string.settings_gamepad_percent_value, config.gyroSmoothing),
+                        value = config.gyroSmoothing.toFloat(),
+                        valueRange = 0f..90f,
+                        steps = 8,
+                        onReset = { onUpdate { it.copy(gyroSmoothing = defaults.gyroSmoothing) } },
+                        onChange = { value -> onUpdate { it.copy(gyroSmoothing = value.roundToInt()) } }
+                    )
+                }
+                row("invert-x") {
+                    ToggleRow(stringResource(R.string.settings_gyro_invert_x), config.gyroInvertX, stringResource(R.string.settings_gyro_invert_x_desc), { onUpdate { it.copy(gyroInvertX = defaults.gyroInvertX) } }) { enabled -> onUpdate { it.copy(gyroInvertX = enabled) } }
+                }
+                if (config.gyroMode == VitaCoreConfig.GYRO_MODE_AIM) {
+                    row("invert-y") {
+                        ToggleRow(stringResource(R.string.settings_gyro_invert_y), config.gyroInvertY, stringResource(R.string.settings_gyro_invert_y_desc), { onUpdate { it.copy(gyroInvertY = defaults.gyroInvertY) } }) { enabled -> onUpdate { it.copy(gyroInvertY = enabled) } }
+                    }
+                }
+            }
         }
-        ToggleRow(stringResource(R.string.settings_vibration_enable), config.gamepadVibration, stringResource(R.string.settings_help_vibration_enable), { onUpdate { it.copy(gamepadVibration = defaults.gamepadVibration) } }) { onUpdate { cfg -> cfg.copy(gamepadVibration = it) } }
-        SliderRow(
-            title = stringResource(R.string.settings_vibration_strength),
-            description = stringResource(R.string.settings_help_vibration_strength),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, config.gamepadVibrationStrength),
-            value = config.gamepadVibrationStrength.toFloat(),
-            valueRange = 0f..100f,
-            steps = 19,
-            onReset = { onUpdate { it.copy(gamepadVibrationStrength = defaults.gamepadVibrationStrength) } },
-            onChange = { value -> onUpdate { it.copy(gamepadVibrationStrength = value.toInt().coerceIn(0, 100)) } }
-        )
-        ToggleRow(stringResource(R.string.settings_device_vibration_fallback), config.deviceVibrationFallback, stringResource(R.string.settings_help_device_vibration_fallback), { onUpdate { it.copy(deviceVibrationFallback = defaults.deviceVibrationFallback) } }) { onUpdate { cfg -> cfg.copy(deviceVibrationFallback = it) } }
-        ToggleRow(stringResource(R.string.settings_gamepad_swap_sticks), config.gamepadSwapSticks, stringResource(R.string.settings_help_gamepad_swap_sticks), { onUpdate { it.copy(gamepadSwapSticks = defaults.gamepadSwapSticks) } }) { onUpdate { cfg -> cfg.copy(gamepadSwapSticks = it) } }
-        ToggleRow(stringResource(R.string.game_manager_invert_left_x), config.gamepadInvertLeftX, stringResource(R.string.settings_help_gamepad_invert_x), { onUpdate { it.copy(gamepadInvertLeftX = defaults.gamepadInvertLeftX) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertLeftX = it) } }
-        ToggleRow(stringResource(R.string.settings_gamepad_invert_left_y), config.gamepadInvertLeftY, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertLeftY = it) } }
-        ToggleRow(stringResource(R.string.game_manager_invert_right_x), config.gamepadInvertRightX, stringResource(R.string.settings_help_gamepad_invert_x), { onUpdate { it.copy(gamepadInvertRightX = defaults.gamepadInvertRightX) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertRightX = it) } }
-        ToggleRow(stringResource(R.string.settings_gamepad_invert_right_y), config.gamepadInvertRightY, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertRightY = it) } }
-        GamepadStickTuningRows(config = config, defaults = defaults, enabled = true, onChange = onUpdate)
+        section("gm-gamepad", gamepadTitle, padding = CardContentPadding) {
+            row("deadzone") {
+                SliderRow(
+                    title = stringResource(R.string.settings_gamepad_deadzone),
+                    description = stringResource(R.string.settings_help_gamepad_deadzone),
+                    valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadDeadzone * 100).roundToInt()),
+                    value = config.gamepadDeadzone,
+                    valueRange = 0f..0.45f,
+                    steps = 8,
+                    onReset = { onUpdate { it.copy(gamepadDeadzone = defaults.gamepadDeadzone) } },
+                    onChange = { value -> onUpdate { it.copy(gamepadDeadzone = (value * 100).roundToInt() / 100f) } }
+                )
+            }
+            row("analog") {
+                SliderRow(
+                    title = stringResource(R.string.settings_core_analog_multiplier_label),
+                    description = stringResource(R.string.settings_help_analog_multiplier),
+                    valueText = stringResource(R.string.settings_core_analog_multiplier_value, config.analogMultiplier),
+                    value = config.analogMultiplier,
+                    valueRange = 0.5f..2f,
+                    steps = 14,
+                    onReset = { onUpdate { it.copy(analogMultiplier = defaults.analogMultiplier) } },
+                    onChange = { value -> onUpdate { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }
+                )
+            }
+            row("trigger") {
+                SliderRow(
+                    title = stringResource(R.string.settings_gamepad_trigger_threshold),
+                    description = stringResource(R.string.settings_help_gamepad_trigger_threshold),
+                    valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadTriggerThreshold * 100).roundToInt()),
+                    value = config.gamepadTriggerThreshold,
+                    valueRange = 0f..0.9f,
+                    steps = 8,
+                    onReset = { onUpdate { it.copy(gamepadTriggerThreshold = defaults.gamepadTriggerThreshold) } },
+                    onChange = { value -> onUpdate { it.copy(gamepadTriggerThreshold = (value * 100).roundToInt() / 100f) } }
+                )
+            }
+            row("profile") {
+                ChoiceRow(
+                    title = stringResource(R.string.settings_gamepad_button_profile),
+                    description = stringResource(R.string.settings_help_gamepad_button_profile),
+                    selected = config.gamepadButtonProfile,
+                    options = listOf(
+                        VitaCoreConfig.GAMEPAD_PROFILE_STANDARD,
+                        VitaCoreConfig.GAMEPAD_PROFILE_SWAP_CROSS_CIRCLE,
+                        VitaCoreConfig.GAMEPAD_PROFILE_NINTENDO_FACE
+                    ),
+                    onReset = { onUpdate { it.copy(gamepadButtonProfile = defaults.gamepadButtonProfile) } }
+                ) {
+                    onUpdate { cfg -> cfg.copy(gamepadButtonProfile = it) }
+                }
+            }
+            row("vibration") {
+                ToggleRow(stringResource(R.string.settings_vibration_enable), config.gamepadVibration, stringResource(R.string.settings_help_vibration_enable), { onUpdate { it.copy(gamepadVibration = defaults.gamepadVibration) } }) { onUpdate { cfg -> cfg.copy(gamepadVibration = it) } }
+            }
+            row("strength") {
+                SliderRow(
+                    title = stringResource(R.string.settings_vibration_strength),
+                    description = stringResource(R.string.settings_help_vibration_strength),
+                    valueText = stringResource(R.string.settings_gamepad_percent_value, config.gamepadVibrationStrength),
+                    value = config.gamepadVibrationStrength.toFloat(),
+                    valueRange = 0f..100f,
+                    steps = 19,
+                    onReset = { onUpdate { it.copy(gamepadVibrationStrength = defaults.gamepadVibrationStrength) } },
+                    onChange = { value -> onUpdate { it.copy(gamepadVibrationStrength = value.toInt().coerceIn(0, 100)) } }
+                )
+            }
+            row("fallback") {
+                ToggleRow(stringResource(R.string.settings_device_vibration_fallback), config.deviceVibrationFallback, stringResource(R.string.settings_help_device_vibration_fallback), { onUpdate { it.copy(deviceVibrationFallback = defaults.deviceVibrationFallback) } }) { onUpdate { cfg -> cfg.copy(deviceVibrationFallback = it) } }
+            }
+            row("swap-sticks") {
+                ToggleRow(stringResource(R.string.settings_gamepad_swap_sticks), config.gamepadSwapSticks, stringResource(R.string.settings_help_gamepad_swap_sticks), { onUpdate { it.copy(gamepadSwapSticks = defaults.gamepadSwapSticks) } }) { onUpdate { cfg -> cfg.copy(gamepadSwapSticks = it) } }
+            }
+            row("invert-left-x") {
+                ToggleRow(stringResource(R.string.game_manager_invert_left_x), config.gamepadInvertLeftX, stringResource(R.string.settings_help_gamepad_invert_x), { onUpdate { it.copy(gamepadInvertLeftX = defaults.gamepadInvertLeftX) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertLeftX = it) } }
+            }
+            row("invert-left-y") {
+                ToggleRow(stringResource(R.string.settings_gamepad_invert_left_y), config.gamepadInvertLeftY, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertLeftY = it) } }
+            }
+            row("invert-right-x") {
+                ToggleRow(stringResource(R.string.game_manager_invert_right_x), config.gamepadInvertRightX, stringResource(R.string.settings_help_gamepad_invert_x), { onUpdate { it.copy(gamepadInvertRightX = defaults.gamepadInvertRightX) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertRightX = it) } }
+            }
+            row("invert-right-y") {
+                ToggleRow(stringResource(R.string.settings_gamepad_invert_right_y), config.gamepadInvertRightY, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertRightY = it) } }
+            }
+            row("sticks") {
+                GamepadStickTuningRows(config = config, defaults = defaults, enabled = true, onChange = onUpdate)
+            }
+        }
     }
 }
 
@@ -1132,9 +1350,8 @@ private fun SettingContainer(
 
 /** The game's own frame rate or a fixed 30/60, read by the core at the next boot (the in-game menu switches it live). */
 @Composable
-private fun PerGameFrameRateItem(titleId: String) {
+private fun PerGameFrameRateItem(titleId: String, scope: CoroutineScope) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var state by remember(titleId) { mutableStateOf(GameFrameRateMenuState()) }
     LaunchedEffect(titleId) {
         state = withContext(Dispatchers.IO) {

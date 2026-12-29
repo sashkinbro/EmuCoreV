@@ -2703,4 +2703,26 @@
     <string name="files_place_cheats">치트</string>
     <string name="files_place_patches">패치</string>
     <string name="files_place_service">내부 파일</string>
+    <string name="settings_look_tabs">탭으로 보기</string>
+    <string name="settings_look_sections">섹션으로 보기</string>
+    <string name="settings_sections_hint">섹션을 선택하세요</string>
+    <string name="settings_section_general_desc">언어, 확인 버튼, PS TV 모드 등 기본 설정</string>
+    <string name="settings_section_customization_desc">테마, 라이브러리 모양, 홈 배경, 글꼴</string>
+    <string name="settings_section_graphics_desc">GPU 드라이버, 해상도, 필터, 텍스처, 셰이더</string>
+    <string name="settings_section_audio_desc">음량, 소리 처리, 트로피 효과음, 마이크</string>
+    <string name="settings_section_overlay_desc">성능 통계와 화면 컨트롤러</string>
+    <string name="settings_section_controls_desc">화면 버튼, 컨트롤러, 버튼 지정</string>
+    <string name="settings_section_camera_desc">본체 전면·후면 카메라에 보이는 것</string>
+    <string name="settings_section_system_desc">펌웨어, 프레임 제한, 네트워크 기능, PSN</string>
+    <string name="settings_section_advanced_desc">스크린샷 형식과 개발자 옵션</string>
+    <string name="settings_section_storage_desc">데이터 폴더, 백업, Google Drive, 캐시</string>
+    <string name="settings_section_dual_screen_desc">두 번째 화면에 표시할 내용</string>
+    <string name="settings_section_updates_desc">앱 버전과 업데이트 확인</string>
+    <string name="settings_section_pro_desc">Pro에서 제공하는 기능과 프로젝트 후원 방법</string>
+    <string name="settings_section_about_desc">버전, 링크, 개인정보 처리방침</string>
+    <string name="home_recent_clear_title">최근 게임 목록을 지울까요?</string>
+    <string name="home_recent_clear_text">이 목록만 지워집니다. 게임, 세이브, 플레이 시간은 그대로 남습니다.</string>
+    <string name="settings_search_recent_clear">지우기</string>
+    <string name="game_picker_all_filter">전체</string>
+    <string name="game_picker_change_game">게임 변경</string>
 </resources>

@@ -2708,4 +2708,26 @@
     <string name="files_place_cheats">चीट</string>
     <string name="files_place_patches">पैच</string>
     <string name="files_place_service">ऐप की ज़रूरी फ़ाइलें</string>
+    <string name="settings_look_tabs">टैब में दिखाएँ</string>
+    <string name="settings_look_sections">सेक्शन में दिखाएँ</string>
+    <string name="settings_sections_hint">कोई सेक्शन चुनें</string>
+    <string name="settings_section_general_desc">भाषाएँ, पुष्टि बटन, PS TV मोड और बाकी बुनियादी विकल्प</string>
+    <string name="settings_section_customization_desc">थीम, लाइब्रेरी का रूप, होम का बैकग्राउंड और फ़ॉन्ट</string>
+    <string name="settings_section_graphics_desc">GPU ड्राइवर, रिज़ॉल्यूशन, फ़िल्टर, टेक्सचर और शेडर</string>
+    <string name="settings_section_audio_desc">वॉल्यूम, साउंड प्रोसेसिंग, ट्रॉफ़ी की ध्वनि और माइक्रोफ़ोन</string>
+    <string name="settings_section_overlay_desc">परफ़ॉर्मेंस के आँकड़े और स्क्रीन वाला गेमपैड</string>
+    <string name="settings_section_controls_desc">स्क्रीन के बटन, गेमपैड और बटन मैपिंग</string>
+    <string name="settings_section_camera_desc">कंसोल के आगे और पीछे के कैमरे क्या देखते हैं</string>
+    <string name="settings_section_system_desc">फ़र्मवेयर, फ़्रेम सीमा, नेटवर्क सुविधाएँ और PSN</string>
+    <string name="settings_section_advanced_desc">स्क्रीनशॉट का फ़ॉर्मैट और डेवलपर विकल्प</string>
+    <string name="settings_section_storage_desc">डेटा फ़ोल्डर, बैकअप, Google Drive और कैश</string>
+    <string name="settings_section_dual_screen_desc">दूसरी स्क्रीन पर क्या दिखाना है</string>
+    <string name="settings_section_updates_desc">ऐप का वर्शन और अपडेट की जाँच</string>
+    <string name="settings_section_pro_desc">Pro में क्या मिलता है और प्रोजेक्ट को सपोर्ट कैसे करें</string>
+    <string name="settings_section_about_desc">वर्शन, लिंक और प्राइवेसी पॉलिसी</string>
+    <string name="home_recent_clear_title">हाल के गेम की सूची साफ़ करें?</string>
+    <string name="home_recent_clear_text">सिर्फ़ यह सूची साफ़ होगी। गेम, सेव और खेलने का समय बने रहेंगे।</string>
+    <string name="settings_search_recent_clear">साफ़ करें</string>
+    <string name="game_picker_all_filter">सभी</string>
+    <string name="game_picker_change_game">गेम बदलें</string>
 </resources>

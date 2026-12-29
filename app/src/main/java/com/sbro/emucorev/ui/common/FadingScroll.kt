@@ -6,6 +6,7 @@ package com.sbro.emucorev.ui.common
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -30,9 +33,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 
 /**
@@ -55,7 +62,7 @@ fun FadingLazyRow(
     // The fade is drawn in screen space: in RTL (or reversed) the "backward" end is on the right.
     val flipped = rtl != reverseLayout
     LazyRow(
-        modifier = modifier.scrollEdgeFade(
+        modifier = modifier.keepsSwipe(state).scrollEdgeFade(
             fadeStart = { if (flipped) state.canScrollForward else state.canScrollBackward },
             fadeEnd = { if (flipped) state.canScrollBackward else state.canScrollForward }
         ),
@@ -75,11 +82,33 @@ fun FadingLazyRow(
 fun Modifier.fadingHorizontalScroll(state: ScrollState, enabled: Boolean = true): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     return this
+        .keepsSwipe(state)
         .scrollEdgeFade(
             fadeStart = { if (rtl) state.canScrollForward else state.canScrollBackward },
             fadeEnd = { if (rtl) state.canScrollBackward else state.canScrollForward }
         )
         .horizontalScroll(state, enabled)
+}
+
+/** Whether this is on a page that is turned by a swipe. */
+internal val LocalOnSwipedPage = staticCompositionLocalOf { false }
+
+/**
+ * On a swiped page a row with something to scroll keeps every swipe on it, at its ends too: choosing an option
+ * must never turn the page. A row that fits whole lets the swipe turn it.
+ */
+@Composable
+private fun Modifier.keepsSwipe(state: ScrollableState): Modifier =
+    if (LocalOnSwipedPage.current) nestedScroll(remember(state) { SwipeKeeper(state) }) else this
+
+private class SwipeKeeper(private val state: ScrollableState) : NestedScrollConnection {
+    private val scrolls get() = state.canScrollForward || state.canScrollBackward
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (scrolls) Offset(available.x, 0f) else Offset.Zero
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (scrolls) Velocity(available.x, 0f) else Velocity.Zero
 }
 
 /** [verticalScroll] whose top and bottom edges fade while there is more to scroll that way. */

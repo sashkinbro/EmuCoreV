@@ -4,6 +4,8 @@
 
 package com.sbro.emucorev.ui.settings
 
+import java.lang.ref.SoftReference
+import java.util.concurrent.ConcurrentHashMap
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.tvChosen
 import android.content.Context
@@ -62,6 +64,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val readChoices = ConcurrentHashMap<Any, SoftReference<List<HubChoice<*>>>>()
+
 /** Something installed from the Hub, offered in a settings row next to the built-in choices. */
 @Immutable
 internal data class HubChoice<out T>(val id: String, val name: String, val item: StoreItem?, val content: T)
@@ -69,12 +73,16 @@ internal data class HubChoice<out T>(val id: String, val name: String, val item:
 /**
  * The installed Hub items of [kind] that [load] can use, by name; null until they have been read. Follows
  * installing and removing. [load] runs off the main thread and returns null for an item that does not fit.
+ * A row that comes back on the screen has what was read last at once.
  */
 @Composable
 internal fun <T : Any> rememberHubChoices(kind: StoreKind, load: (Context, String) -> T?): List<HubChoice<T>>? {
     val context = LocalContext.current.applicationContext
     val locale = HubLocaleResolver.current()
-    val choices by produceState<List<HubChoice<T>>?>(initialValue = null, context, kind, locale) {
+    val key = kind to locale
+    @Suppress("UNCHECKED_CAST")
+    val known = remember(key) { readChoices[key]?.get() as List<HubChoice<T>>? }
+    val choices by produceState(initialValue = known, context, key) {
         withContext(Dispatchers.IO) {
             combine(StoreInstalls.getInstance(context).installed, StoreRepository.get(context).catalog, ::Pair)
                 .collectLatest { (installed, catalog) ->
@@ -89,6 +97,7 @@ internal fun <T : Any> rememberHubChoices(kind: StoreKind, load: (Context, Strin
                             HubChoice(pack.id, name, item, content)
                         }
                         .sortedBy { it.name.lowercase() }
+                        .also { readChoices[key] = SoftReference(it) }
                 }
         }
     }

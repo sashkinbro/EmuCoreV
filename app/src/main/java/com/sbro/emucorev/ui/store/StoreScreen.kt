@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.store
 
+import com.sbro.emucorev.ui.common.AppMenuItem
+import com.sbro.emucorev.ui.common.AppMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -62,7 +64,6 @@ import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -113,7 +114,6 @@ import com.sbro.emucorev.ui.hub.pressScale
 import com.sbro.emucorev.ui.hub.rememberMotionEnabled
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
-import com.sbro.emucorev.ui.theme.style.DropdownMenu
 import com.sbro.emucorev.ui.theme.style.FilledTonalButton
 import com.sbro.emucorev.ui.theme.style.Surface
 import com.sbro.emucorev.ui.theme.style.TextButton
@@ -615,15 +615,11 @@ private fun <T> StoreMenuButton(
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(label, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppMenu(expanded = open, onDismissRequest = { open = false }, minWidth = 200.dp) {
             options.forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            optionLabel(option),
-                            fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
+                AppMenuItem(
+                    text = optionLabel(option),
+                    selected = option == selected,
                     onClick = {
                         open = false
                         onSelect(option)

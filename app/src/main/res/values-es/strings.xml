@@ -2713,4 +2713,26 @@
     <string name="files_place_cheats">Trucos</string>
     <string name="files_place_patches">Parches</string>
     <string name="files_place_service">Archivos internos</string>
+    <string name="settings_look_tabs">Mostrar en pestañas</string>
+    <string name="settings_look_sections">Mostrar en secciones</string>
+    <string name="settings_sections_hint">Elige una sección</string>
+    <string name="settings_section_general_desc">Idiomas, botón de confirmación, modo PS TV y otros ajustes básicos</string>
+    <string name="settings_section_customization_desc">Tema, aspecto de la biblioteca, fondo de inicio y fuentes</string>
+    <string name="settings_section_graphics_desc">Controlador de GPU, resolución, filtros, texturas y shaders</string>
+    <string name="settings_section_audio_desc">Volumen, procesamiento del sonido, sonido de trofeos y micrófono</string>
+    <string name="settings_section_overlay_desc">Estadísticas de rendimiento y el mando en pantalla</string>
+    <string name="settings_section_controls_desc">Botones en pantalla, mando y asignación de botones</string>
+    <string name="settings_section_camera_desc">Lo que ven las cámaras delantera y trasera de la consola</string>
+    <string name="settings_section_system_desc">Firmware, límite de fotogramas, funciones de red y PSN</string>
+    <string name="settings_section_advanced_desc">Formato de las capturas y opciones para desarrolladores</string>
+    <string name="settings_section_storage_desc">Carpeta de datos, copias de seguridad, Google Drive y caché</string>
+    <string name="settings_section_dual_screen_desc">Qué mostrar en la segunda pantalla</string>
+    <string name="settings_section_updates_desc">Versión de la app y búsqueda de actualizaciones</string>
+    <string name="settings_section_pro_desc">Qué añade Pro y cómo apoyar el proyecto</string>
+    <string name="settings_section_about_desc">Versión, enlaces y política de privacidad</string>
+    <string name="home_recent_clear_title">¿Borrar los juegos recientes?</string>
+    <string name="home_recent_clear_text">Solo se vacía esta fila. Los juegos, las partidas y el tiempo de juego se conservan.</string>
+    <string name="settings_search_recent_clear">Borrar</string>
+    <string name="game_picker_all_filter">Todos</string>
+    <string name="game_picker_change_game">Cambiar de juego</string>
 </resources>

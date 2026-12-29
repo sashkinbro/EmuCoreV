@@ -528,6 +528,33 @@ class AppPreferences(context: Context) {
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }.distinctUntilChanged()
 
+    /** The settings as tabs (0) or as a list of sections (1). */
+    var settingsLook: Int
+        get() = prefs.getInt(KEY_SETTINGS_LOOK, 0)
+        set(value) = prefs.edit { putInt(KEY_SETTINGS_LOOK, value) }
+
+    val settingsLookFlow: Flow<Int>
+        get() = callbackFlow {
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == KEY_SETTINGS_LOOK) trySend(settingsLook)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(settingsLook)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
+    /** Games played before this moment are not in the recent row, though their play time stays. */
+    val recentClearedAt: Long
+        get() = prefs.getLong(KEY_RECENT_CLEARED_AT, 0L)
+
+    @Synchronized
+    fun clearRecentGames() {
+        prefs.edit {
+            remove(KEY_RECENT_GAME_IDS)
+            putLong(KEY_RECENT_CLEARED_AT, System.currentTimeMillis())
+        }
+    }
+
     /** Title ids of the most recently launched games, newest first. */
     val recentGameIds: List<String>
         get() = (prefs.getString(KEY_RECENT_GAME_IDS, null) ?: "").split('\n').filter { it.isNotBlank() }
@@ -669,6 +696,8 @@ class AppPreferences(context: Context) {
         private const val KEY_LIBRARY_LAYOUT_MODE = "library_layout_mode"
         private const val KEY_SHOW_RECENT_GAMES = "show_recent_games"
         private const val KEY_RECENT_GAME_IDS = "recent_game_ids"
+        private const val KEY_RECENT_CLEARED_AT = "recent_games_cleared_at"
+        private const val KEY_SETTINGS_LOOK = "settings_look"
         private const val MAX_RECENT_GAMES = 8
         private const val KEY_CONFIRM_SAVE_STATE_ACTIONS = "confirm_save_state_actions"
         private const val KEY_SHOW_EMULATION_QUICK_BAR = "show_emulation_quick_bar"

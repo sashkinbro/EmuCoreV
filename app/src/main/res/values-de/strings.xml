@@ -2708,4 +2708,26 @@
     <string name="files_place_cheats">Cheats</string>
     <string name="files_place_patches">Patches</string>
     <string name="files_place_service">Systemdateien der App</string>
+    <string name="settings_look_tabs">Als Tabs anzeigen</string>
+    <string name="settings_look_sections">Als Bereiche anzeigen</string>
+    <string name="settings_sections_hint">Wähle einen Bereich</string>
+    <string name="settings_section_general_desc">Sprachen, Bestätigungstaste, PS-TV-Modus und andere Grundeinstellungen</string>
+    <string name="settings_section_customization_desc">Design, Ansicht der Bibliothek, Startbildschirm-Hintergrund und Schriften</string>
+    <string name="settings_section_graphics_desc">GPU-Treiber, Auflösung, Filter, Texturen und Shader</string>
+    <string name="settings_section_audio_desc">Lautstärke, Klangbearbeitung, Trophäenton und Mikrofon</string>
+    <string name="settings_section_overlay_desc">Leistungsstatistik und das Gamepad auf dem Bildschirm</string>
+    <string name="settings_section_controls_desc">Bildschirmtasten, Gamepad und Tastenbelegung</string>
+    <string name="settings_section_camera_desc">Was die vordere und hintere Kamera der Konsole sehen</string>
+    <string name="settings_section_system_desc">Firmware, Bildratenbegrenzung, Netzwerkfunktionen und PSN</string>
+    <string name="settings_section_advanced_desc">Screenshot-Format und Entwickleroptionen</string>
+    <string name="settings_section_storage_desc">Datenordner, Sicherungen, Google Drive und Cache</string>
+    <string name="settings_section_dual_screen_desc">Was auf dem zweiten Bildschirm erscheint</string>
+    <string name="settings_section_updates_desc">App-Version und Suche nach Updates</string>
+    <string name="settings_section_pro_desc">Was Pro bietet und wie du das Projekt unterstützt</string>
+    <string name="settings_section_about_desc">Version, Links und Datenschutzerklärung</string>
+    <string name="home_recent_clear_title">Zuletzt geöffnete Spiele leeren?</string>
+    <string name="home_recent_clear_text">Nur diese Reihe wird geleert. Spiele, Spielstände und Spielzeit bleiben.</string>
+    <string name="settings_search_recent_clear">Leeren</string>
+    <string name="game_picker_all_filter">Alle</string>
+    <string name="game_picker_change_game">Spiel wechseln</string>
 </resources>

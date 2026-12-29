@@ -100,12 +100,12 @@ import com.sbro.emucorev.ui.library.LibraryGridSizing
 import java.io.File
 
 @Composable
-fun CustomizationTab(
+internal fun customizationBlocks(
     settings: CustomizationSettings,
     viewModel: SettingsViewModel,
     libraryContentWidthDp: Float,
-    onOpenProTab: () -> Unit = {}
-) {
+    onOpenProTab: () -> Unit
+): List<SettingsBlock> {
     val context = LocalContext.current
     val preferences = remember(context) { AppPreferences(context) }
     val coverArt = remember(context) { CoverArtRepository.get(context) }
@@ -143,253 +143,6 @@ fun CustomizationTab(
                 if (result.isSuccess) fontImported else fontFailed,
                 Toast.LENGTH_SHORT
             ).show()
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        com.sbro.emucorev.ui.common.ProPromoCard(
-            variant = com.sbro.emucorev.ui.common.ProPromoVariant.THEMES,
-            modifier = Modifier.padding(horizontal = com.sbro.emucorev.ui.theme.ScreenHorizontalPadding),
-            onLearnMore = onOpenProTab
-        )
-        CustomizationPreview(settings, libraryContentWidthDp)
-
-        SectionCard(
-            title = stringResource(R.string.customization_library_layout),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-        ) {
-            SettingChoiceRow(
-                title = stringResource(R.string.settings_cover_art_style),
-                description = stringResource(R.string.settings_help_cover_art_style),
-                onResetDefault = { coverArt.setStyle(VitaCoverStyle.THREE_D) }
-            ) {
-                VitaCoverStyle.entries.forEach { style ->
-                    FilterChip(
-                        selected = coverStyle == style,
-                        onClick = { coverArt.setStyle(style) },
-                        shape = com.sbro.emucorev.ui.theme.neon.neonChipShape(),
-                        colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                        label = {
-                            Text(stringResource(if (style == VitaCoverStyle.THREE_D)
-                                R.string.settings_cover_art_style_3d else R.string.settings_cover_art_style_flat))
-                        }
-                    )
-                }
-            }
-            val showRecentGames by preferences.showRecentGamesFlow.collectAsState(initial = preferences.showRecentGames)
-            SettingToggleRow(
-                title = stringResource(R.string.settings_show_recent_games),
-                description = stringResource(R.string.settings_show_recent_games_desc),
-                checked = showRecentGames,
-                onCheckedChange = { preferences.showRecentGames = it },
-                onResetDefault = { preferences.showRecentGames = true }
-            )
-            CustomizationSlider(
-                title = stringResource(R.string.customization_cover_size),
-                help = stringResource(R.string.settings_help_cover_size),
-                valueLabel = stringResource(
-                    R.string.customization_percent_value,
-                    settings.coverSizePercent
-                ),
-                value = settings.coverSizePercent,
-                range = CustomizationSettings.MIN_COVER_SIZE_PERCENT..
-                    CustomizationSettings.MAX_COVER_SIZE_PERCENT,
-                onValueChange = viewModel::updateCoverSizePercent
-            )
-            CoverCacheActionRow(
-                busy = clearingCoverCache,
-                onClick = { showClearCoverCacheDialog = true }
-            )
-        }
-
-        SectionCard(
-            title = stringResource(R.string.settings_theme),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-        ) {
-            SettingChoiceRow(
-                title = stringResource(R.string.settings_theme),
-                description = stringResource(R.string.settings_help_theme_mode),
-                onResetDefault = { preferences.themeMode = ThemeMode.SYSTEM }
-            ) {
-                ThemeChip(
-                    selected = themeMode == ThemeMode.SYSTEM,
-                    label = stringResource(R.string.settings_theme_system),
-                    onClick = { preferences.themeMode = ThemeMode.SYSTEM }
-                )
-                ThemeChip(
-                    selected = themeMode == ThemeMode.LIGHT,
-                    label = stringResource(R.string.settings_theme_light),
-                    onClick = { preferences.themeMode = ThemeMode.LIGHT }
-                )
-                ThemeChip(
-                    selected = themeMode == ThemeMode.DARK,
-                    label = stringResource(R.string.settings_theme_dark),
-                    onClick = { preferences.themeMode = ThemeMode.DARK }
-                )
-                ThemeChip(
-                    selected = themeMode == ThemeMode.NEON,
-                    label = stringResource(R.string.settings_theme_neon),
-                    onClick = {
-                        if (themeMode != ThemeMode.NEON) {
-                            viewModel.updateTouchControlVisualStyle(TouchControlVisualStyle.MODERN)
-                            preferences.themeMode = ThemeMode.NEON
-                        }
-                    }
-                )
-                ThemeChip(
-                    selected = themeMode == ThemeMode.PRO,
-                    label = stringResource(
-                        if (preferences.proUnlocked) R.string.settings_theme_pro
-                        else R.string.settings_theme_pro_locked
-                    ),
-                    enabled = preferences.proUnlocked,
-                    onClick = { preferences.themeMode = ThemeMode.PRO }
-                )
-                installedThemePackages.filter { it.isSupported }.forEach { pkg ->
-                    val locked = pkg.spec.requiresPro && !preferences.proUnlocked
-                    val name = pkg.spec.displayName(themeLocaleTag)
-                    ThemeChip(
-                        selected = themeMode == ThemeMode.PACKAGE && appliedThemePackageId == pkg.id,
-                        label = if (locked) "$name (Pro)" else name,
-                        onClick = {
-                            if (locked) onOpenProTab()
-                            else preferences.applyThemePackage(pkg.id, pkg.spec.requiresPro)
-                        }
-                    )
-                }
-            }
-            StoreEntryButton(tab = "themes", horizontalPadding = 0.dp)
-            LiveThemeBackgroundsToggle()
-        }
-
-        SectionCard(
-            title = stringResource(R.string.customization_home_background),
-            helpText = stringResource(R.string.settings_customization_background_help),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-        ) {
-            CustomizationActionRow(
-                icon = if (settings.backgroundPath == null) {
-                    Icons.Rounded.Image
-                } else {
-                    Icons.Rounded.CheckCircle
-                },
-                title = stringResource(
-                    if (settings.backgroundPath == null) {
-                        R.string.customization_background_select
-                    } else {
-                        R.string.customization_background_selected
-                    }
-                ),
-                subtitle = settings.backgroundPath?.let { File(it).name }
-                    ?: stringResource(R.string.customization_background_default),
-                selected = settings.backgroundPath != null,
-                onClick = { backgroundPicker.safeLaunch(arrayOf("image/*", "video/*")) { context.showNoDocumentPickerMessage() } }
-            )
-            HubWallpaperRow(
-                backgroundPath = settings.backgroundPath,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
-                modifier = Modifier.horizontalBleed(14.dp)
-            )
-            StoreEntryButton(tab = "wallpapers", horizontalPadding = 0.dp)
-        }
-
-        if (touchSettingsShown()) {
-            TouchControlStyleSection(
-                settings = settings,
-                onStyleSelected = viewModel::updateTouchControlVisualStyle,
-                onPressEffectSelected = viewModel::updateTouchControlPressEffect
-            )
-            StoreEntryButton(tab = "controls")
-        }
-
-        DrawerStyleSection(
-            selected = settings.drawerVisualStyle,
-            onSelected = viewModel::updateDrawerVisualStyle
-        )
-
-        GameMenuStyleSection(
-            selected = settings.gameMenuLayoutStyle,
-            onSelected = viewModel::updateGameMenuLayoutStyle
-        )
-
-        if (touchSettingsShown()) SectionCard(title = stringResource(R.string.game_menu_edge_handle), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-            GameMenuEdgeHandleSettingsContent()
-        }
-
-        SectionCard(
-            title = stringResource(R.string.customization_text_and_fonts),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-        ) {
-            val hubFonts = rememberHubChoices(StoreKind.FONT) { app, id -> StoreFontPacks.file(app, id) }
-            // A Hub font is used through the slot of the user's own font, so that slot is not a choice of its own then.
-            val storeFont by remember(preferences) { preferences.storeFont }.collectAsState(initial = null)
-            val slotFontId = storeFont?.takeIf { (_, path) -> path == settings.customFontPath }?.first
-            val chooseHubFont = rememberHubChooser()
-            SettingChoiceRow(
-                title = stringResource(R.string.customization_app_font),
-                description = stringResource(R.string.settings_help_app_font),
-                onResetDefault = { viewModel.updateAppFont(AppFont.SYSTEM) }
-            ) {
-                hubFonts.orEmpty().forEach { font ->
-                    HubChoiceChip(font, selected = settings.appFont == AppFont.CUSTOM && font.id == slotFontId) { chooseHubFont(font) }
-                }
-                FontChip(
-                    selected = settings.appFont == AppFont.SYSTEM,
-                    label = stringResource(R.string.customization_font_system),
-                    onClick = { viewModel.updateAppFont(AppFont.SYSTEM) }
-                )
-                FontChip(
-                    selected = settings.appFont == AppFont.RUBIK,
-                    label = "Rubik",
-                    onClick = { viewModel.updateAppFont(AppFont.RUBIK) }
-                )
-                FontChip(
-                    selected = settings.appFont == AppFont.EXO2,
-                    label = "Exo 2",
-                    onClick = { viewModel.updateAppFont(AppFont.EXO2) }
-                )
-                if (settings.customFontPath != null && !hubFonts.isInUse(slotFontId)) {
-                    FontChip(
-                        selected = settings.appFont == AppFont.CUSTOM,
-                        label = stringResource(R.string.customization_font_custom),
-                        onClick = { viewModel.updateAppFont(AppFont.CUSTOM) }
-                    )
-                }
-            }
-            CustomizationActionRow(
-                icon = Icons.Rounded.Folder,
-                title = stringResource(R.string.customization_import_font),
-                subtitle = stringResource(R.string.customization_import_font_hint),
-                onClick = { fontPicker.safeLaunch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype")) { context.showNoDocumentPickerMessage() } }
-            )
-            StoreEntryButton(tab = "fonts", horizontalPadding = 0.dp)
-            CustomizationSlider(
-                title = stringResource(R.string.customization_text_size),
-                help = stringResource(R.string.settings_help_text_size),
-                valueLabel = stringResource(
-                    R.string.customization_percent_value,
-                    settings.textSizePercent
-                ),
-                value = settings.textSizePercent,
-                range = CustomizationSettings.MIN_TEXT_SIZE_PERCENT..
-                    CustomizationSettings.MAX_TEXT_SIZE_PERCENT,
-                onValueChange = viewModel::updateTextSizePercent,
-                // The font card lays its rows out at the card inset.
-                horizontalPadding = 0.dp
-            )
-            InterfaceScaleSlider(settings.interfaceScalePercent, viewModel::updateInterfaceScalePercent)
-        }
-
-        SectionCard(
-            title = stringResource(R.string.customization_reset_section),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
-        ) {
-            CustomizationActionRow(
-                icon = Icons.Rounded.Restore,
-                title = stringResource(R.string.customization_reset),
-                subtitle = stringResource(R.string.customization_reset_description),
-                onClick = { showResetDialog = true }
-            )
         }
     }
 
@@ -442,6 +195,268 @@ fun CustomizationTab(
             },
             onDismissRequest = { showResetDialog = false }
         )
+    }
+
+    val touch = touchSettingsShown()
+    val libraryLayout = stringResource(R.string.customization_library_layout)
+    val theme = stringResource(R.string.settings_theme)
+    val homeBackground = stringResource(R.string.customization_home_background)
+    val homeBackgroundHelp = stringResource(R.string.settings_customization_background_help)
+    val edgeHandle = stringResource(R.string.game_menu_edge_handle)
+    val textAndFonts = stringResource(R.string.customization_text_and_fonts)
+    val resetTitle = stringResource(R.string.customization_reset_section)
+    return settingsBlocks {
+        block("pro-promo") {
+            com.sbro.emucorev.ui.common.ProPromoCard(
+                variant = com.sbro.emucorev.ui.common.ProPromoVariant.THEMES,
+                modifier = Modifier.padding(horizontal = com.sbro.emucorev.ui.theme.ScreenHorizontalPadding),
+                onLearnMore = onOpenProTab
+            )
+        }
+        block("preview") { CustomizationPreview(settings, libraryContentWidthDp) }
+        section("library", libraryLayout, padding = 14.dp) {
+            row("cover-style") {
+                SettingChoiceRow(
+                    title = stringResource(R.string.settings_cover_art_style),
+                    description = stringResource(R.string.settings_help_cover_art_style),
+                    onResetDefault = { coverArt.setStyle(VitaCoverStyle.THREE_D) }
+                ) {
+                    VitaCoverStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = coverStyle == style,
+                            onClick = { coverArt.setStyle(style) },
+                            shape = com.sbro.emucorev.ui.theme.neon.neonChipShape(),
+                            colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
+                            label = {
+                                Text(stringResource(if (style == VitaCoverStyle.THREE_D)
+                                    R.string.settings_cover_art_style_3d else R.string.settings_cover_art_style_flat))
+                            }
+                        )
+                    }
+                }
+            }
+            row("recent-games") {
+                val showRecentGames by preferences.showRecentGamesFlow.collectAsState(initial = preferences.showRecentGames)
+                SettingToggleRow(
+                    title = stringResource(R.string.settings_show_recent_games),
+                    description = stringResource(R.string.settings_show_recent_games_desc),
+                    checked = showRecentGames,
+                    onCheckedChange = { preferences.showRecentGames = it },
+                    onResetDefault = { preferences.showRecentGames = true }
+                )
+            }
+            row("cover-size") {
+                CustomizationSlider(
+                    title = stringResource(R.string.customization_cover_size),
+                    help = stringResource(R.string.settings_help_cover_size),
+                    valueLabel = stringResource(
+                        R.string.customization_percent_value,
+                        settings.coverSizePercent
+                    ),
+                    value = settings.coverSizePercent,
+                    range = CustomizationSettings.MIN_COVER_SIZE_PERCENT..
+                        CustomizationSettings.MAX_COVER_SIZE_PERCENT,
+                    onValueChange = viewModel::updateCoverSizePercent
+                )
+            }
+            row("cover-cache") {
+                CoverCacheActionRow(
+                    busy = clearingCoverCache,
+                    onClick = { showClearCoverCacheDialog = true }
+                )
+            }
+        }
+        section("theme", theme, padding = 14.dp) {
+            row("theme") {
+                SettingChoiceRow(
+                    title = stringResource(R.string.settings_theme),
+                    description = stringResource(R.string.settings_help_theme_mode),
+                    onResetDefault = { preferences.themeMode = ThemeMode.SYSTEM }
+                ) {
+                    ThemeChip(
+                        selected = themeMode == ThemeMode.SYSTEM,
+                        label = stringResource(R.string.settings_theme_system),
+                        onClick = { preferences.themeMode = ThemeMode.SYSTEM }
+                    )
+                    ThemeChip(
+                        selected = themeMode == ThemeMode.LIGHT,
+                        label = stringResource(R.string.settings_theme_light),
+                        onClick = { preferences.themeMode = ThemeMode.LIGHT }
+                    )
+                    ThemeChip(
+                        selected = themeMode == ThemeMode.DARK,
+                        label = stringResource(R.string.settings_theme_dark),
+                        onClick = { preferences.themeMode = ThemeMode.DARK }
+                    )
+                    ThemeChip(
+                        selected = themeMode == ThemeMode.NEON,
+                        label = stringResource(R.string.settings_theme_neon),
+                        onClick = {
+                            if (themeMode != ThemeMode.NEON) {
+                                viewModel.updateTouchControlVisualStyle(TouchControlVisualStyle.MODERN)
+                                preferences.themeMode = ThemeMode.NEON
+                            }
+                        }
+                    )
+                    ThemeChip(
+                        selected = themeMode == ThemeMode.PRO,
+                        label = stringResource(
+                            if (preferences.proUnlocked) R.string.settings_theme_pro
+                            else R.string.settings_theme_pro_locked
+                        ),
+                        enabled = preferences.proUnlocked,
+                        onClick = { preferences.themeMode = ThemeMode.PRO }
+                    )
+                    installedThemePackages.filter { it.isSupported }.forEach { pkg ->
+                        val locked = pkg.spec.requiresPro && !preferences.proUnlocked
+                        val name = pkg.spec.displayName(themeLocaleTag)
+                        ThemeChip(
+                            selected = themeMode == ThemeMode.PACKAGE && appliedThemePackageId == pkg.id,
+                            label = if (locked) "$name (Pro)" else name,
+                            onClick = {
+                                if (locked) onOpenProTab()
+                                else preferences.applyThemePackage(pkg.id, pkg.spec.requiresPro)
+                            }
+                        )
+                    }
+                }
+                StoreEntryButton(tab = "themes", horizontalPadding = 0.dp)
+                LiveThemeBackgroundsToggle()
+            }
+        }
+        section("background", homeBackground, helpText = homeBackgroundHelp, padding = 14.dp) {
+            row("background") {
+                CustomizationActionRow(
+                    icon = if (settings.backgroundPath == null) {
+                        Icons.Rounded.Image
+                    } else {
+                        Icons.Rounded.CheckCircle
+                    },
+                    title = stringResource(
+                        if (settings.backgroundPath == null) {
+                            R.string.customization_background_select
+                        } else {
+                            R.string.customization_background_selected
+                        }
+                    ),
+                    subtitle = settings.backgroundPath?.let { File(it).name }
+                        ?: stringResource(R.string.customization_background_default),
+                    selected = settings.backgroundPath != null,
+                    onClick = { backgroundPicker.safeLaunch(arrayOf("image/*", "video/*")) { context.showNoDocumentPickerMessage() } }
+                )
+                HubWallpaperRow(
+                    backgroundPath = settings.backgroundPath,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.horizontalBleed(14.dp)
+                )
+                StoreEntryButton(tab = "wallpapers", horizontalPadding = 0.dp)
+            }
+        }
+        if (touch) {
+            block("touch-style") {
+                TouchControlStyleSection(
+                    settings = settings,
+                    onStyleSelected = viewModel::updateTouchControlVisualStyle,
+                    onPressEffectSelected = viewModel::updateTouchControlPressEffect
+                )
+            }
+            block("touch-store") { StoreEntryButton(tab = "controls") }
+        }
+        block("drawer-style") {
+            DrawerStyleSection(
+                selected = settings.drawerVisualStyle,
+                onSelected = viewModel::updateDrawerVisualStyle
+            )
+        }
+        block("game-menu-style") {
+            GameMenuStyleSection(
+                selected = settings.gameMenuLayoutStyle,
+                onSelected = viewModel::updateGameMenuLayoutStyle
+            )
+        }
+        if (touch) {
+            block("edge-handle") {
+                SectionCard(title = edgeHandle, contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+                    GameMenuEdgeHandleSettingsContent()
+                }
+            }
+        }
+        section("text", textAndFonts, padding = 14.dp) {
+            row("font") {
+                val hubFonts = rememberHubChoices(StoreKind.FONT) { app, id -> StoreFontPacks.file(app, id) }
+                // A Hub font is used through the slot of the user's own font, so that slot is not a choice of its own then.
+                val storeFont by remember(preferences) { preferences.storeFont }.collectAsState(initial = null)
+                val slotFontId = storeFont?.takeIf { (_, path) -> path == settings.customFontPath }?.first
+                val chooseHubFont = rememberHubChooser()
+                SettingChoiceRow(
+                    title = stringResource(R.string.customization_app_font),
+                    description = stringResource(R.string.settings_help_app_font),
+                    onResetDefault = { viewModel.updateAppFont(AppFont.SYSTEM) }
+                ) {
+                    hubFonts.orEmpty().forEach { font ->
+                        HubChoiceChip(font, selected = settings.appFont == AppFont.CUSTOM && font.id == slotFontId) { chooseHubFont(font) }
+                    }
+                    FontChip(
+                        selected = settings.appFont == AppFont.SYSTEM,
+                        label = stringResource(R.string.customization_font_system),
+                        onClick = { viewModel.updateAppFont(AppFont.SYSTEM) }
+                    )
+                    FontChip(
+                        selected = settings.appFont == AppFont.RUBIK,
+                        label = "Rubik",
+                        onClick = { viewModel.updateAppFont(AppFont.RUBIK) }
+                    )
+                    FontChip(
+                        selected = settings.appFont == AppFont.EXO2,
+                        label = "Exo 2",
+                        onClick = { viewModel.updateAppFont(AppFont.EXO2) }
+                    )
+                    if (settings.customFontPath != null && !hubFonts.isInUse(slotFontId)) {
+                        FontChip(
+                            selected = settings.appFont == AppFont.CUSTOM,
+                            label = stringResource(R.string.customization_font_custom),
+                            onClick = { viewModel.updateAppFont(AppFont.CUSTOM) }
+                        )
+                    }
+                }
+                CustomizationActionRow(
+                    icon = Icons.Rounded.Folder,
+                    title = stringResource(R.string.customization_import_font),
+                    subtitle = stringResource(R.string.customization_import_font_hint),
+                    onClick = { fontPicker.safeLaunch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype")) { context.showNoDocumentPickerMessage() } }
+                )
+                StoreEntryButton(tab = "fonts", horizontalPadding = 0.dp)
+            }
+            row("text-size") {
+                CustomizationSlider(
+                    title = stringResource(R.string.customization_text_size),
+                    help = stringResource(R.string.settings_help_text_size),
+                    valueLabel = stringResource(
+                        R.string.customization_percent_value,
+                        settings.textSizePercent
+                    ),
+                    value = settings.textSizePercent,
+                    range = CustomizationSettings.MIN_TEXT_SIZE_PERCENT..
+                        CustomizationSettings.MAX_TEXT_SIZE_PERCENT,
+                    onValueChange = viewModel::updateTextSizePercent,
+                    // The font card lays its rows out at the card inset.
+                    horizontalPadding = 0.dp
+                )
+            }
+            row("interface-scale") {
+                InterfaceScaleSlider(settings.interfaceScalePercent, viewModel::updateInterfaceScalePercent)
+            }
+        }
+        section("reset", resetTitle, padding = 14.dp) {
+            row("reset") {
+                CustomizationActionRow(
+                    icon = Icons.Rounded.Restore,
+                    title = stringResource(R.string.customization_reset),
+                    subtitle = stringResource(R.string.customization_reset_description),
+                    onClick = { showResetDialog = true }
+                )
+            }
+        }
     }
 }
 

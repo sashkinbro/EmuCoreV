@@ -2702,4 +2702,26 @@
     <string name="files_place_cheats">金手指</string>
     <string name="files_place_patches">补丁</string>
     <string name="files_place_service">内部文件</string>
+    <string name="settings_look_tabs">以标签页显示</string>
+    <string name="settings_look_sections">以分区显示</string>
+    <string name="settings_sections_hint">选择一个分区</string>
+    <string name="settings_section_general_desc">语言、确认键、PS TV 模式等基本选项</string>
+    <string name="settings_section_customization_desc">主题、游戏库外观、主页背景和字体</string>
+    <string name="settings_section_graphics_desc">GPU 驱动、分辨率、滤镜、纹理和着色器</string>
+    <string name="settings_section_audio_desc">音量、声音处理、奖杯音效和麦克风</string>
+    <string name="settings_section_overlay_desc">性能统计和屏幕手柄</string>
+    <string name="settings_section_controls_desc">屏幕按键、手柄和按键设置</string>
+    <string name="settings_section_camera_desc">主机前后摄像头看到的画面</string>
+    <string name="settings_section_system_desc">固件、帧率上限、网络功能和 PSN</string>
+    <string name="settings_section_advanced_desc">截图格式和开发者选项</string>
+    <string name="settings_section_storage_desc">数据文件夹、备份、Google 云端硬盘和缓存</string>
+    <string name="settings_section_dual_screen_desc">第二屏幕上显示的内容</string>
+    <string name="settings_section_updates_desc">应用版本和检查更新</string>
+    <string name="settings_section_pro_desc">Pro 的内容以及如何支持项目</string>
+    <string name="settings_section_about_desc">版本、链接和隐私政策</string>
+    <string name="home_recent_clear_title">清除最近打开的游戏？</string>
+    <string name="home_recent_clear_text">只清除这一行。游戏、存档和游戏时间都会保留。</string>
+    <string name="settings_search_recent_clear">清除</string>
+    <string name="game_picker_all_filter">全部</string>
+    <string name="game_picker_change_game">更换游戏</string>
 </resources>

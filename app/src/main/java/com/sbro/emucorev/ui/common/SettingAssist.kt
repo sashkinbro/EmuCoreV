@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.common
 
+import androidx.compose.foundation.layout.systemBars
 import kotlinx.coroutines.delay
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -693,6 +694,9 @@ private fun StyledDialogScaffold(
  * (decorFitsSystemWindows = false) otherwise let the card slide under the camera in landscape;
  * screens behind stay edge-to-edge. Both sides get the larger cutout inset, so the card stays
  * centred on screen instead of being pushed towards the edge opposite the camera.
+ *
+ * Above and below, the card also keeps clear of a camera and of the bars that are shown, with a
+ * hundredth of the screen's height to spare on each side.
  */
 @Composable
 fun Modifier.dialogCutoutPadding(): Modifier {
@@ -702,5 +706,15 @@ fun Modifier.dialogCutoutPadding(): Modifier {
     val side = with(density) {
         maxOf(cutout.getLeft(density, direction), cutout.getRight(density, direction)).toDp()
     }
-    return this.padding(horizontal = side)
+    if (com.sbro.emucorev.core.LocalTvUiEnvironment.current.enabled) return this.padding(horizontal = side)
+    val bars = androidx.compose.foundation.layout.WindowInsets.systemBars
+    val spare = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height / 100
+    return with(density) {
+        this@dialogCutoutPadding.padding(
+            start = side,
+            top = (maxOf(cutout.getTop(density), bars.getTop(density)) + spare).toDp(),
+            end = side,
+            bottom = (maxOf(cutout.getBottom(density), bars.getBottom(density)) + spare).toDp()
+        )
+    }
 }

@@ -2709,4 +2709,26 @@
     <string name="files_place_cheats">کدهای تقلب</string>
     <string name="files_place_patches">پچ‌ها</string>
     <string name="files_place_service">فایل‌های برنامه</string>
+    <string name="settings_look_tabs">نمایش به شکل زبانه</string>
+    <string name="settings_look_sections">نمایش به شکل بخش</string>
+    <string name="settings_sections_hint">یک بخش را انتخاب کنید</string>
+    <string name="settings_section_general_desc">زبان‌ها، دکمهٔ تأیید، حالت PS TV و گزینه‌های پایهٔ دیگر</string>
+    <string name="settings_section_customization_desc">تم، ظاهر کتابخانه، پس‌زمینهٔ خانه و قلم‌ها</string>
+    <string name="settings_section_graphics_desc">درایور GPU، وضوح، فیلترها، بافت‌ها و شیدرها</string>
+    <string name="settings_section_audio_desc">بلندی صدا، پردازش صدا، صدای تروفی و میکروفون</string>
+    <string name="settings_section_overlay_desc">آمار عملکرد و دستهٔ بازی روی صفحه</string>
+    <string name="settings_section_controls_desc">دکمه‌های روی صفحه، دستهٔ بازی و نگاشت دکمه‌ها</string>
+    <string name="settings_section_camera_desc">آنچه دوربین‌های جلو و پشت کنسول می‌بینند</string>
+    <string name="settings_section_system_desc">میان‌افزار، محدودیت فریم، امکانات شبکه و PSN</string>
+    <string name="settings_section_advanced_desc">قالب اسکرین‌شات و گزینه‌های توسعه‌دهندگان</string>
+    <string name="settings_section_storage_desc">پوشهٔ داده‌ها، پشتیبان‌ها، Google Drive و حافظهٔ پنهان</string>
+    <string name="settings_section_dual_screen_desc">آنچه روی صفحهٔ دوم نشان داده می‌شود</string>
+    <string name="settings_section_updates_desc">نسخهٔ برنامه و بررسی به‌روزرسانی</string>
+    <string name="settings_section_pro_desc">امکانات Pro و راه حمایت از پروژه</string>
+    <string name="settings_section_about_desc">نسخه، پیوندها و سیاست حریم خصوصی</string>
+    <string name="home_recent_clear_title">بازی‌های اخیر پاک شوند؟</string>
+    <string name="home_recent_clear_text">فقط همین ردیف پاک می‌شود. بازی‌ها، ذخیره‌ها و زمان بازی می‌مانند.</string>
+    <string name="settings_search_recent_clear">پاک کردن</string>
+    <string name="game_picker_all_filter">همه</string>
+    <string name="game_picker_change_game">تغییر بازی</string>
 </resources>

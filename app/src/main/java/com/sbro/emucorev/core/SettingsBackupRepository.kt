@@ -45,6 +45,7 @@ class SettingsBackupRepository(
                     .put("showEmulationQuickBar", preferences.showEmulationQuickBar)
                     .put("confirmSaveStateActions", preferences.confirmSaveStateActions)
                     .put("liveThemeBackgrounds", preferences.liveThemeBackgrounds)
+                    .put("settingsLook", preferences.settingsLook)
             )
             .put("core", config.toUserSetJson())
             .put("keyboardMouse", KeyboardMouseSettingsCodec.encode(preferences.keyboardMouseSettings))
@@ -121,6 +122,7 @@ class SettingsBackupRepository(
             (app.opt("showEmulationQuickBar") as? Boolean)?.let { preferences.showEmulationQuickBar = it }
             (app.opt("confirmSaveStateActions") as? Boolean)?.let { preferences.confirmSaveStateActions = it }
             (app.opt("liveThemeBackgrounds") as? Boolean)?.let { preferences.liveThemeBackgrounds = it }
+            (app.opt("settingsLook") as? Number)?.let { preferences.settingsLook = it.toInt() }
         }
         if (applyApp) root.optJsonString(CONTROLS_JSON_FIELD)?.let { ControlPreferences(context).importJson(it) }
         if (applyApp) root.optJsonString(COMPANION_JSON_FIELD)?.let { preferences.importCompanionJson(it.toString()) }
