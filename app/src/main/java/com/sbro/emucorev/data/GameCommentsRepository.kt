@@ -35,11 +35,11 @@ data class GameComment(
     val createdAt: Date? = null
 ) {
     val deviceTitle: String
-        get() = phoneName.ifBlank {
+        get() = DeviceMarketName.corrected(phoneName.ifBlank {
             listOf(phoneBrand, phoneModel)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
-        }
+        })
 
     val deviceSpecs: String
         get() = listOf(phoneCpu, phoneRam)

@@ -91,7 +91,7 @@ object PlayerCardSharer {
         textPaint.color = Color.rgb(184, 192, 211)
         canvas.drawText(profile.playerTag, 310f, 275f, textPaint)
 
-        drawMetric(canvas, context.getString(R.string.profile_total_time), formatDuration(profile.totalPlayTimeMs), 130f, accent)
+        drawMetric(canvas, context.getString(R.string.profile_total_time), formatDuration(context, profile.totalPlayTimeMs), 130f, accent)
         drawMetric(canvas, context.getString(R.string.profile_games_played), profile.gamesPlayed.toString(), 470f, accent)
         drawMetric(canvas, context.getString(R.string.profile_rank), rank?.let { "#${it.rank}" } ?: "—", 810f, accent)
 
@@ -114,11 +114,15 @@ object PlayerCardSharer {
         canvas.drawText(label, x, METRIC_BASELINE_Y + 38f, paint)
     }
 
-    private fun formatDuration(durationMs: Long): String {
-        val totalMinutes = durationMs.coerceAtLeast(0L) / 60_000L
-        val hours = totalMinutes / 60L
-        val minutes = totalMinutes % 60L
-        return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
+    private fun formatDuration(context: Context, durationMs: Long): String {
+        val totalSeconds = durationMs.coerceAtLeast(0L) / 1_000L
+        val hours = totalSeconds / 3_600L
+        val minutes = (totalSeconds % 3_600L) / 60L
+        return if (hours > 0L) {
+            context.getString(R.string.play_time_duration_hours_minutes, hours, minutes)
+        } else {
+            context.getString(R.string.play_time_duration_minutes_seconds, minutes, totalSeconds % 60L)
+        }
     }
 
     private fun accentColor(accent: String): Int = when (accent) {
