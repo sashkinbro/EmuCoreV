@@ -440,7 +440,8 @@ internal fun Modifier.settingsJumpRow(key: String): Modifier {
 
 /**
  * Points this option out when a search result leads to its [title], and scrolls to it inside a
- * long item. [inset] keeps the frame off the card's edge where the option spans all of it.
+ * long item. [inset] keeps the frame off the card's edge where the option spans all of it; one
+ * below zero gives air to an option without a card of its own.
  */
 @Composable
 internal fun Modifier.settingsJumpAnchor(title: String, inset: Dp = 0.dp): Modifier {
@@ -476,8 +477,9 @@ private fun Modifier.settingsJumpHighlight(jump: SettingsJump, shape: Shape, ins
         val strength = glow.value
         if (strength == 0f) return@drawWithContent
         val side = inset.toPx()
-        val outline = shape.createOutline(Size(size.width - 2 * side, size.height), layoutDirection, this)
-        translate(left = side) {
+        val above = side.coerceAtMost(0f)
+        val outline = shape.createOutline(Size(size.width - 2 * side, size.height - 2 * above), layoutDirection, this)
+        translate(left = side, top = above) {
             drawOutline(outline, color, alpha = 0.14f * strength)
             drawOutline(outline, color, alpha = 0.9f * strength, style = Stroke(2.dp.toPx()))
         }

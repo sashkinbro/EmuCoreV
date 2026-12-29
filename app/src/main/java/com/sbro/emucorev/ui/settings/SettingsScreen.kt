@@ -1001,7 +1001,7 @@ fun SettingSliderRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp)
-            .settingsJumpAnchor(title)
+            .settingsJumpAnchor(title, (-8).dp)
             .sliderCardFocus(sliderFocus)
             .combinedClickable(
                 interactionSource = interactionSource,

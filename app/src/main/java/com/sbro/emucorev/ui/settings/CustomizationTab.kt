@@ -836,7 +836,7 @@ private fun CustomizationSlider(
     val sliderFocus = remember { SliderFocus() }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)
-            .settingsJumpAnchor(title).sliderGroup(sliderFocus)
+            .settingsJumpAnchor(title, (-8).dp).sliderGroup(sliderFocus)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.sbro.emucorev.ui.common.TitleWithHelp(
