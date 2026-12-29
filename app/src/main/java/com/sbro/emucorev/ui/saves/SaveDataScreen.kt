@@ -3,6 +3,14 @@
 
 package com.sbro.emucorev.ui.saves
 
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.MoreVert
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.ui.common.AppMenuItem
+import com.sbro.emucorev.ui.common.AppMenuDivider
+import androidx.compose.material.icons.rounded.Restore
+import com.sbro.emucorev.ui.common.AppMenu
+import com.sbro.emucorev.ui.common.EmptyStateCard
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
@@ -181,6 +189,16 @@ fun SaveDataScreen(
         viewModel.refresh(focusTitleId)
     }
 
+    val television = LocalTvUiEnvironment.current.enabled
+    val canBackUp = !uiState.bulkBusy && !uiState.isLoading && uiState.totalSaveCount > 0
+    val backUpAll = {
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        bulkExportLauncher.safeLaunch("emucorev-saves-$timestamp.zip") { context.showNoDocumentPickerMessage() }
+    }
+    val restoreAll = {
+        bulkRestoreLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
+    }
+
     FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -196,6 +214,10 @@ fun SaveDataScreen(
     ) {
         item {
             Column {
+                val importArchive = {
+                    pendingImportSaveId = uiState.focusTarget?.saveId
+                    importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
+                }
                 SaveManagerHeader(
                     searchExpanded = searchExpanded,
                     onBackClick = backClick,
@@ -206,9 +228,18 @@ fun SaveDataScreen(
                         searchExpanded = !searchExpanded
                     },
                     onRefreshClick = { viewModel.refresh(focusTitleId) },
-                    onImportClick = {
-                        pendingImportSaveId = uiState.focusTarget?.saveId
-                        importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
+                    onImportClick = importArchive.takeIf { television },
+                    menu = {
+                        if (!television) {
+                            if (uiState.bulkBusy) CircularProgressIndicator(Modifier.padding(horizontal = 4.dp).size(20.dp), strokeWidth = 2.dp)
+                            SaveManagerMenu(
+                                onImport = importArchive,
+                                canBackUp = canBackUp,
+                                canRestore = !uiState.bulkBusy,
+                                onBackUp = backUpAll,
+                                onRestore = restoreAll
+                            )
+                        }
                     }
                 )
                 AnimatedVisibility(
@@ -235,18 +266,14 @@ fun SaveDataScreen(
                 }
             }
         }
-        item {
+        // On a phone both are in the menu of the bar.
+        if (television) item {
             SaveBackupCard(
                 busy = uiState.bulkBusy,
-                exportEnabled = !uiState.bulkBusy && !uiState.isLoading && uiState.totalSaveCount > 0,
+                exportEnabled = canBackUp,
                 restoreEnabled = !uiState.bulkBusy,
-                onBackupAll = {
-                    val timestamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                    bulkExportLauncher.safeLaunch("emucorev-saves-$timestamp.zip") { context.showNoDocumentPickerMessage() }
-                },
-                onRestoreAll = {
-                    bulkRestoreLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
-                }
+                onBackupAll = backUpAll,
+                onRestoreAll = restoreAll
             )
         }
         if (uiState.isLoading) {
@@ -262,13 +289,26 @@ fun SaveDataScreen(
             }
         } else if (uiState.saves.isEmpty()) {
             item {
-                EmptySaveState(
-                    focusTitle = uiState.focusTarget?.title,
-                    onImportClick = {
-                        pendingImportSaveId = uiState.focusTarget?.saveId
-                        importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
+                EmptyStateCard(
+                    icon = Icons.Rounded.Save,
+                    title = uiState.focusTarget?.title?.let { stringResource(R.string.save_manager_empty_game_title, it) }
+                        ?: stringResource(R.string.save_manager_empty_title),
+                    text = stringResource(
+                        if (uiState.focusTarget != null) R.string.save_manager_empty_game_body else R.string.save_manager_empty_body
+                    )
+                ) {
+                    Button(
+                        shape = neonButtonShape(),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            pendingImportSaveId = uiState.focusTarget?.saveId
+                            importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                        Text(stringResource(R.string.save_manager_import), modifier = Modifier.padding(start = 8.dp))
                     }
-                )
+                }
             }
         } else {
             items(uiState.saves, key = { it.saveId }) { save ->
@@ -393,7 +433,9 @@ private fun SaveManagerHeader(
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
     onRefreshClick: () -> Unit,
-    onImportClick: () -> Unit
+    /** Only for a TV: on a phone it is in the menu, to leave the title its room. */
+    onImportClick: (() -> Unit)?,
+    menu: @Composable () -> Unit
 ) {
     ScreenTopBar(
         title = stringResource(R.string.save_manager_title),
@@ -408,11 +450,43 @@ private fun SaveManagerHeader(
             IconButton(onClick = onRefreshClick) {
                 Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.library_refresh))
             }
-            IconButton(onClick = onImportClick) {
+            if (onImportClick != null) IconButton(onClick = onImportClick) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = stringResource(R.string.save_manager_import))
             }
+            menu()
         }
     )
+}
+
+@Composable
+private fun SaveManagerMenu(
+    onImport: () -> Unit,
+    canBackUp: Boolean,
+    canRestore: Boolean,
+    onBackUp: () -> Unit,
+    onRestore: () -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.settings_more_options))
+        }
+        AppMenu(expanded = open, onDismissRequest = { open = false }) {
+            AppMenuItem(
+                text = stringResource(R.string.save_manager_import), icon = Icons.Rounded.FolderOpen,
+                onClick = { open = false; onImport() }
+            )
+            AppMenuDivider()
+            AppMenuItem(
+                text = stringResource(R.string.save_manager_backup_all), icon = Icons.Rounded.Save, enabled = canBackUp,
+                onClick = { open = false; onBackUp() }
+            )
+            AppMenuItem(
+                text = stringResource(R.string.save_manager_restore_all), icon = Icons.Rounded.Restore, enabled = canRestore,
+                onClick = { open = false; onRestore() }
+            )
+        }
+    }
 }
 
 @Composable
@@ -512,51 +586,6 @@ private fun SaveDataCard(
             ) {
                 Icon(Icons.Rounded.Delete, contentDescription = null)
                 Text(stringResource(R.string.save_manager_delete), modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptySaveState(
-    focusTitle: String?,
-    onImportClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = neonShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 3.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = focusTitle?.let { stringResource(R.string.save_manager_empty_game_title, it) }
-                    ?: stringResource(R.string.save_manager_empty_title),
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = if (focusTitle != null) {
-                    stringResource(R.string.save_manager_empty_game_body)
-                } else {
-                    stringResource(R.string.save_manager_empty_body)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Button(shape = neonButtonShape(), onClick = onImportClick) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                Text(stringResource(R.string.save_manager_import), modifier = Modifier.padding(start = 8.dp))
             }
         }
     }

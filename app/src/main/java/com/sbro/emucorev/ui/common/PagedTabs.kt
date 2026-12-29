@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.common
 
+import com.sbro.emucorev.ui.theme.style.PassingChip
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -516,7 +517,6 @@ internal fun <T : Any> PagedTabStrip(
     }
 
     val colors = premiumFilterChipColors()
-    val scheme = MaterialTheme.colorScheme
     CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) { Layout(
         modifier = modifier
             .fillMaxWidth()
@@ -535,19 +535,10 @@ internal fun <T : Any> PagedTabStrip(
                     colors = colors,
                     modifier = Modifier.layoutId(MARK).focusProperties { canFocus = false }.clearAndSetSemantics { }
                 )
-                val passing = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                    containerColor = Color.Transparent,
-                    labelColor = scheme.onPrimaryContainer,
-                    iconColor = scheme.onPrimaryContainer
-                )
                 tabs.forEachIndexed { index, tab ->
-                    androidx.compose.material3.FilterChip(
-                        selected = false,
-                        onClick = {},
+                    PassingChip(
                         label = { TabLabel(label(tab)) },
                         leadingIcon = icon?.let { { TabIcon(it(tab)) } },
-                        colors = passing,
-                        border = null,
                         modifier = Modifier
                             .layoutId(PASSING)
                             .focusProperties { canFocus = false }

@@ -3,6 +3,9 @@
 
 package com.sbro.emucorev.ui.settings
 
+import androidx.compose.ui.unit.Dp
+import com.sbro.emucorev.ui.theme.CardContentPadding
+import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.common.tvFocusGroup
 import android.hardware.input.InputManager
 import android.os.Handler
@@ -67,7 +70,7 @@ import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 @Composable
 internal fun GlobalGamepadMappingSection(config: VitaCoreConfig, onChange: (GamepadBindings) -> Unit) {
     SectionCard(title = stringResource(R.string.settings_gamepad_mapping_title)) {
-        GamepadMappingContent(config, emptyMap(), perGame = false, inGame = false, onChange = onChange)
+        GamepadMappingContent(config, emptyMap(), perGame = false, inGame = false, rowInset = CardContentPadding, onChange = onChange)
     }
 }
 
@@ -131,6 +134,8 @@ private fun GamepadMappingContent(
     globalBindings: GamepadBindings,
     perGame: Boolean,
     inGame: Boolean,
+    /** How far the card the content stands in keeps it from its edges; 0 outside of a card. */
+    rowInset: Dp = 0.dp,
     onChange: (GamepadBindings) -> Unit
 ) {
     val bindings = config.gamepadBindings
@@ -145,7 +150,9 @@ private fun GamepadMappingContent(
 
     if (config.pstvMode) {
         Row(
-            modifier = Modifier.fillMaxWidth().tvFocusGroup().fadingHorizontalScroll(rememberScrollState()),
+            // Up to the edges of the card; what is in the row keeps the distance.
+            modifier = Modifier.fillMaxWidth().horizontalBleed(rowInset).tvFocusGroup()
+                .fadingHorizontalScroll(rememberScrollState()).padding(horizontal = rowInset),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             repeat(GamepadBindingRules.PSTV_PORT_COUNT) { port ->

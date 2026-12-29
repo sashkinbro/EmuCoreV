@@ -164,8 +164,8 @@ internal fun SettingsPages(
             list
         },
         modifier = modifier,
-        // In a section opened from the list the bar is the way back to it.
-        keepBar = look == SettingsLook.SECTIONS && view == SettingsView.Pages,
+        // Over the list of sections and in an open one; between the tabs it makes room for them.
+        keepBar = look == SettingsLook.SECTIONS,
         bar = topBar,
         strip = {
             if (look == SettingsLook.TABS) {

@@ -5,6 +5,7 @@
 
 package com.sbro.emucorev.ui.savestates
 
+import com.sbro.emucorev.ui.common.EmptyStateCard
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,7 +56,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -195,7 +195,11 @@ fun SaveStatesScreen(
             }
 
             uiState.games.isEmpty() -> item {
-                EmptySaveStatesCard()
+                EmptyStateCard(
+                    icon = Icons.Rounded.Save,
+                    title = stringResource(R.string.savestate_manager_empty_title),
+                    text = stringResource(R.string.savestate_manager_empty_body)
+                )
             }
 
             else -> items(uiState.games, key = { it.titleId }) { game ->
@@ -405,42 +409,6 @@ private fun SaveStateSlotRow(
                     Text(text = stringResource(R.string.emulation_savestate_delete_action))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun EmptySaveStatesCard() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = neonShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 34.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Save,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp)
-            )
-            Text(
-                text = stringResource(R.string.savestate_manager_empty_title),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.savestate_manager_empty_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

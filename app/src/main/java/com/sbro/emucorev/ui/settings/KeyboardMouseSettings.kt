@@ -3,6 +3,10 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import androidx.compose.ui.unit.Dp
+import com.sbro.emucorev.ui.theme.CardContentPadding
+import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.common.sliderHelp
 import com.sbro.emucorev.ui.common.sliderGroup
 import com.sbro.emucorev.ui.common.SliderFocus
@@ -161,6 +165,8 @@ private fun KeyboardMouseSettingsContent(
 ) {
     var mappingSource by remember { mutableStateOf<KeyboardMouseMappingSource?>(null) }
 
+    // How far the card keeps the rows of chips from its edges; a TV has the name beside them.
+    val rowInset = if (LocalTvUiEnvironment.current.enabled) 0.dp else if (showTitle) CardContentPadding else 16.dp
     val content: @Composable () -> Unit = {
         KeyboardMouseToggleRow(
             icon = Icons.Rounded.Keyboard,
@@ -173,6 +179,7 @@ private fun KeyboardMouseSettingsContent(
         )
         if (settings.keyboardEnabled) {
             KeyboardMouseChoiceSection(
+                rowInset = rowInset,
                 title = stringResource(R.string.settings_keyboard_target_player),
                 options = listOf(
                     0 to stringResource(R.string.settings_gamepad_player_1),
@@ -202,6 +209,7 @@ private fun KeyboardMouseSettingsContent(
         )
         if (settings.mouseEnabled) {
             KeyboardMouseChoiceSection(
+                rowInset = rowInset,
                 title = stringResource(R.string.settings_mouse_target_player),
                 options = listOf(
                     0 to stringResource(R.string.settings_gamepad_player_1),
@@ -238,6 +246,7 @@ private fun KeyboardMouseSettingsContent(
                 }
             )
             KeyboardMouseChoiceSection(
+                rowInset = rowInset,
                 title = stringResource(R.string.settings_mouse_wheel),
                 options = listOf(
                     AppPreferences.MOUSE_WHEEL_OFF to stringResource(R.string.settings_mouse_wheel_off),
@@ -267,6 +276,7 @@ private fun KeyboardMouseSettingsContent(
                 )
             }
             KeyboardMouseChoiceSection(
+                rowInset = rowInset,
                 title = stringResource(R.string.settings_mouse_aim_mode),
                 options = listOf(
                     AppPreferences.MOUSE_AIM_OFF to stringResource(R.string.settings_mouse_aim_off),
@@ -672,6 +682,7 @@ private fun KeyboardMouseToggleRow(
 
 @Composable
 private fun KeyboardMouseChoiceSection(
+    rowInset: Dp,
     title: String,
     options: List<Pair<Int, String>>,
     selectedValue: Int,
@@ -694,7 +705,9 @@ private fun KeyboardMouseChoiceSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState()),
+                .horizontalBleed(rowInset)
+                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
+                .padding(horizontal = rowInset),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             options.forEach { (value, label) ->

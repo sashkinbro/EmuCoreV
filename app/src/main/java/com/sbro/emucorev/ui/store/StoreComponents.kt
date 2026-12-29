@@ -83,7 +83,7 @@ fun StoreEntryButton(tab: String, modifier: Modifier = Modifier, horizontalPaddi
         return
     }
     val scheme = MaterialTheme.colorScheme
-    val shape = neonShape(20.dp)
+    val shape = neonShape(18.dp)
     val touches = remember { MutableInteractionSource() }
     val shelf = when (tab) {
         "wallpapers" -> R.string.store_tab_wallpapers
@@ -93,40 +93,38 @@ fun StoreEntryButton(tab: String, modifier: Modifier = Modifier, horizontalPaddi
         "gamemenu" -> R.string.store_tab_game_menu
         else -> R.string.store_tab_themes
     }
+    // A line among the options of its section: lower than they are and with the same background.
     Surface(
         onClick = { open(tab) },
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 6.dp)
+            .padding(horizontal = horizontalPadding)
             .pressScale(touches)
             .focusFrame(shape),
         shape = shape,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+        color = scheme.surfaceVariant.copy(alpha = 0.3f),
         interactionSource = touches
     ) {
         Row(
-            modifier = Modifier
-                .background(Brush.linearGradient(listOf(scheme.primary.copy(alpha = 0.26f), scheme.primary.copy(alpha = 0.08f))))
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier.size(42.dp).background(scheme.primary, neonShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Storefront, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(24.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.store_get_more),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = scheme.onSurface
-                )
-                Text(stringResource(shelf), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Storefront, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+            Text(
+                stringResource(R.string.store_get_more),
+                style = MaterialTheme.typography.bodyLarge,
+                color = scheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                stringResource(shelf),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
         }
     }
 }

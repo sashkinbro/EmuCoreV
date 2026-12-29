@@ -67,6 +67,21 @@ private fun chipDecoration(selected: Boolean, shape: Shape): Modifier {
     }
 }
 
+/** What a chip says in the colours of a chosen one, without a chip: the mark that slides under it is the chip. */
+@Composable
+fun PassingChip(label: @Composable () -> Unit, modifier: Modifier = Modifier, leadingIcon: @Composable (() -> Unit)? = null) {
+    val content = MaterialTheme.colorScheme.onPrimaryContainer
+    M3FilterChip(
+        selected = false,
+        onClick = {},
+        label = label,
+        modifier = modifier,
+        leadingIcon = leadingIcon,
+        colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent, labelColor = content, iconColor = content),
+        border = null
+    )
+}
+
 @Composable
 fun FilterChip(
     selected: Boolean,
