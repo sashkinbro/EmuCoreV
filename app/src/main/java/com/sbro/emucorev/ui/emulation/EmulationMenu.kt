@@ -1912,12 +1912,30 @@ private fun MenuHeader(
     val displayTitle = gameTitle.ifBlank {
         gameId.ifBlank { stringResource(R.string.emulation_menu_unknown_game) }
     }
+    val tv = LocalTvUiEnvironment.current.enabled
+    val sessionPill: @Composable () -> Unit = {
+        Surface(
+            shape = neonPillShape(),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.play_time_current_session,
+                    formatPlayDuration(sessionElapsedMs)
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+    }
     Surface(
         shape = neonShape(22.dp),
         color = palette.row,
         border = runtimeMenuBorder(RuntimeMenuSurfaceRole.Header, MaterialTheme.colorScheme)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
@@ -1929,6 +1947,9 @@ private fun MenuHeader(
                     )
                 )
                 .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+        Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -1964,29 +1985,28 @@ private fun MenuHeader(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().tvFocusGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    Surface(
-                        shape = neonPillShape(),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                if (tv) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().tvFocusGroup(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.play_time_current_session,
-                                formatPlayDuration(sessionElapsedMs)
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        sessionPill()
                     }
                 }
             }
+        }
+        // The device under the game, the time played at the lower right.
+        if (!tv) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                DeviceHealthBadges(Modifier.weight(1f))
+                sessionPill()
+            }
+        }
         }
     }
 }
