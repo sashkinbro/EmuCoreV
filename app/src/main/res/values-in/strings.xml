@@ -2735,7 +2735,7 @@
     <string name="settings_search_no_results_hint">Coba kata yang lebih pendek atau nama lain opsi itu.</string>
     <string name="settings_search_recent">Baru ditemukan</string>
     <string name="settings_search_start_title">Temukan opsi apa pun</string>
-    <string name="settings_search_start_hint">Ketik nama opsi, mode, atau bagian. Nama bahasa Inggris juga bisa.</string>
+    <string name="settings_search_start_hint">Ketik nama opsi, mode, atau bagian. Anda juga bisa mencari dalam bahasa Inggris.</string>
     <string name="game_picker_all_filter">Semua</string>
     <string name="game_picker_change_game">Ganti game</string>
     <string name="settings_animations_section">Animasi</string>

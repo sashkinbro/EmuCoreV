@@ -2759,7 +2759,7 @@
     <string name="settings_search_no_results_hint">جرّب كلمة أقصر أو اسمًا آخر للخيار.</string>
     <string name="settings_search_recent">عُثر عليها مؤخرًا</string>
     <string name="settings_search_start_title">ابحث عن أي خيار</string>
-    <string name="settings_search_start_hint">اكتب اسم خيار أو وضع أو قسم. الأسماء الإنجليزية تعمل أيضًا.</string>
+    <string name="settings_search_start_hint">اكتب اسم خيار أو وضع أو قسم. يمكنك البحث بالإنجليزية أيضًا.</string>
     <string name="game_picker_all_filter">الكل</string>
     <string name="game_picker_change_game">تغيير اللعبة</string>
     <string name="settings_animations_section">الحركات</string>

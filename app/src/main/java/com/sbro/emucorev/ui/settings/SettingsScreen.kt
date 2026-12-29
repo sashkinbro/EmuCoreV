@@ -563,6 +563,7 @@ private fun SettingsSearch(
         recent = remember(index, found) {
             found.mapNotNull { ref -> index?.entries?.find { it.ref == ref } }
         },
+        names = remember(index) { index?.entries.orEmpty().filter { it.key != null }.map { it.title } },
         onForgetRecent = {
             found = emptyList()
             preferences.settingsFound = found

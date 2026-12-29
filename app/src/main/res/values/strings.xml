@@ -2775,7 +2775,7 @@
     <string name="settings_search_no_results_hint">Try a shorter word or another name for the option.</string>
     <string name="settings_search_recent">Recently found</string>
     <string name="settings_search_start_title">Find any option</string>
-    <string name="settings_search_start_hint">Type an option, a mode or a section. English names work too.</string>
+    <string name="settings_search_start_hint">Type an option, a mode or a section.</string>
     <string name="game_picker_all_filter">All</string>
     <string name="game_picker_change_game">Change game</string>
     <string name="settings_animations_section">Animations</string>

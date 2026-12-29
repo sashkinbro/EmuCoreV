@@ -103,6 +103,7 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.style.Surface
 import kotlinx.coroutines.delay
 import com.sbro.emucorev.ui.theme.style.IconButton
+import kotlin.random.Random
 
 /** The search of the settings: comes up from the bottom, with what was found the last times until one types. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,6 +113,8 @@ internal fun SettingsSearchSheet(
     onQueryChange: (String) -> Unit,
     hits: List<SettingsSearchHit>?,
     recent: List<SettingsSearchEntry>,
+    /** The names of everything that can be found; some of them, others every time, are offered to start with. */
+    names: List<String>,
     onForgetRecent: () -> Unit,
     onOpen: (SettingsSearchEntry) -> Unit,
     onDismiss: () -> Unit
@@ -123,6 +126,7 @@ internal fun SettingsSearchSheet(
     val hiddenBars = rememberHiddenBars()
     val list = rememberLazyListState()
     LaunchedEffect(query) { list.requestScrollToItem(0) }
+    val hints = remember(names.isEmpty()) { pickSearchHints(names) }
     // The option is opened under the sheet, and the sheet goes down over it.
     val open: (SettingsSearchEntry) -> Unit = { entry ->
         keyboard?.hide()
@@ -162,7 +166,7 @@ internal fun SettingsSearchSheet(
                     query.isNotBlank() && hits == null -> Unit
                     query.isNotBlank() && hits!!.isEmpty() -> item(key = "empty") { SettingsSearchCard { SettingsSearchEmpty() } }
                     query.isNotBlank() -> items(hits!!, key = { it.entry.id }) { SettingsSearchResult(it, open) }
-                    recent.isEmpty() -> item(key = "hint") { SettingsSearchHint(onTry = onQueryChange) }
+                    recent.isEmpty() -> item(key = "hint") { SettingsSearchHint(hints, onTry = onQueryChange) }
                     else -> {
                         item(key = "recent") {
                             Row(
@@ -188,10 +192,14 @@ internal fun SettingsSearchSheet(
     }
 }
 
+/** A few names to try, short enough for a chip. */
+internal fun pickSearchHints(names: List<String>, random: Random = Random.Default): List<String> =
+    names.filter { it.length in 4..32 }.distinct().shuffled(random).take(4)
+
 /** Before anything is typed: what can be looked for, with a few names to start from. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsSearchHint(onTry: (String) -> Unit) {
+private fun SettingsSearchHint(names: List<String>, onTry: (String) -> Unit) {
     SettingsSearchCard {
         SettingsSearchMessage(
             icon = Icons.Rounded.Search,
@@ -202,11 +210,7 @@ private fun SettingsSearchHint(onTry: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {
-            for (name in listOf(
-                R.string.settings_core_resolution_label, R.string.settings_gpu_driver,
-                R.string.settings_core_vsync, R.string.customization_text_size
-            )) {
-                val text = stringResource(name)
+            for (text in names) {
                 FilterChip(
                     selected = false,
                     onClick = { onTry(text) },

@@ -2740,7 +2740,7 @@
     <string name="settings_search_no_results_hint">یک واژهٔ کوتاه‌تر یا نام دیگری برای گزینه امتحان کنید.</string>
     <string name="settings_search_recent">پیداشده‌های اخیر</string>
     <string name="settings_search_start_title">هر گزینه‌ای را پیدا کنید</string>
-    <string name="settings_search_start_hint">نام یک گزینه، حالت یا بخش را بنویسید. نام‌های انگلیسی هم کار می‌کنند.</string>
+    <string name="settings_search_start_hint">نام یک گزینه، حالت یا بخش را بنویسید. به انگلیسی هم می‌توانید جستجو کنید.</string>
     <string name="game_picker_all_filter">همه</string>
     <string name="game_picker_change_game">تغییر بازی</string>
     <string name="settings_animations_section">پویانمایی‌ها</string>

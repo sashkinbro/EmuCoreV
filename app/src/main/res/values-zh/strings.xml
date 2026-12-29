@@ -2733,7 +2733,7 @@
     <string name="settings_search_no_results_hint">试试更短的词，或该选项的其他名称。</string>
     <string name="settings_search_recent">最近找到的設定</string>
     <string name="settings_search_start_title">查找任意选项</string>
-    <string name="settings_search_start_hint">輸入選項、模式或分區的名稱，也可以用英文名稱。</string>
+    <string name="settings_search_start_hint">輸入選項、模式或分區的名稱，也可以用英文搜尋。</string>
     <string name="game_picker_all_filter">全部</string>
     <string name="game_picker_change_game">更换游戏</string>
     <string name="settings_animations_section">动画</string>

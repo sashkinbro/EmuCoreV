@@ -2749,7 +2749,7 @@
     <string name="settings_search_no_results_hint">Попробуйте слово покороче или другое название опции.</string>
     <string name="settings_search_recent">Недавно найденные</string>
     <string name="settings_search_start_title">Найдите любую опцию</string>
-    <string name="settings_search_start_hint">Введите название опции, режима или раздела. Английские названия тоже подходят.</string>
+    <string name="settings_search_start_hint">Введите название опции, режима или раздела. Можно искать и на английском.</string>
     <string name="game_picker_all_filter">Все</string>
     <string name="game_picker_change_game">Сменить игру</string>
     <string name="settings_animations_section">Анимации</string>

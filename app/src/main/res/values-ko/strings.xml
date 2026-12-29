@@ -2734,7 +2734,7 @@
     <string name="settings_search_no_results_hint">더 짧은 단어나 다른 이름으로 검색해 보세요.</string>
     <string name="settings_search_recent">최근 찾은 설정</string>
     <string name="settings_search_start_title">원하는 옵션 찾기</string>
-    <string name="settings_search_start_hint">옵션, 모드 또는 섹션 이름을 입력하세요. 영어 이름도 됩니다.</string>
+    <string name="settings_search_start_hint">옵션, 모드 또는 섹션 이름을 입력하세요. 영어로도 검색할 수 있습니다.</string>
     <string name="game_picker_all_filter">전체</string>
     <string name="game_picker_change_game">게임 변경</string>
     <string name="settings_animations_section">애니메이션</string>

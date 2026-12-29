@@ -2749,7 +2749,7 @@
     <string name="settings_search_no_results_hint">Spróbuj krótszego słowa albo innej nazwy opcji.</string>
     <string name="settings_search_recent">Ostatnio znalezione</string>
     <string name="settings_search_start_title">Znajdź dowolną opcję</string>
-    <string name="settings_search_start_hint">Wpisz nazwę opcji, trybu lub sekcji. Angielskie nazwy też działają.</string>
+    <string name="settings_search_start_hint">Wpisz nazwę opcji, trybu lub sekcji. Możesz też szukać po angielsku.</string>
     <string name="game_picker_all_filter">Wszystkie</string>
     <string name="game_picker_change_game">Zmień grę</string>
     <string name="settings_animations_section">Animacje</string>
