@@ -4,7 +4,6 @@
 package com.sbro.emucorev.ui.settings
 
 import android.app.Application
-import androidx.test.core.app.ApplicationProvider
 import com.sbro.emucorev.R
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -14,13 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The settings search finds every option, and a result leads to the option's own list item. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SettingsSearchTest {
-    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val app: Application = RuntimeEnvironment.getApplication()
 
     private val blocks = settingsBlocks {
         block("card", searchAs(R.string.files_title, R.string.files_desc)) {}
