@@ -43,6 +43,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import android.os.SystemClock
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.sbro.emucorev.core.AppAnalytics
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.ProPurchaseManager
@@ -78,15 +81,33 @@ import com.sbro.emucorev.ui.theme.neon.neonCornerAccent
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import kotlinx.coroutines.delay
 
-/** Timing rules for the recurring Pro reminder dialog. Pure so it can be unit tested. */
+/** When Pro is offered: the window over the library and the cards on the screens. Pure so it can be unit tested. */
 object ProReminderPolicy {
-    const val REMINDER_INTERVAL_MS = 3L * 60 * 60 * 1000
-    const val BACKOFF_INTERVAL_MS = 12L * 60 * 60 * 1000
-    const val BACKOFF_AFTER_DISMISSALS = 5
+    private const val HOUR_MS = 60L * 60 * 1000
+
+    /** The pause after the first, second… "Later" in a row. The last one stays: at most one window a day from then on. */
+    private val REMINDER_PAUSES_H = longArrayOf(5, 6, 8, 12, 24)
+
+    /** The same for the X of a card. */
+    private val CARD_PAUSES_H = longArrayOf(6, 12, 24)
+
+    /** On the first look at the library after a start the window waits this long; coming back from a game is a better moment. */
+    const val COLD_START_INTERVAL_MS = 24L * HOUR_MS
     const val REVIEW_COOLDOWN_MS = 5L * 60 * 1000
 
-    fun intervalMs(dismissStreak: Int): Long =
-        if (dismissStreak > 0 && dismissStreak % BACKOFF_AFTER_DISMISSALS == 0) BACKOFF_INTERVAL_MS else REMINDER_INTERVAL_MS
+    /** Nobody is asked by the window right after an answer to a card. */
+    const val AFTER_CARD_MS = HOUR_MS
+
+    private fun LongArray.after(dismissStreak: Int): Long = this[(dismissStreak - 1).coerceIn(indices)] * HOUR_MS
+
+    fun intervalMs(dismissStreak: Int): Long = REMINDER_PAUSES_H.after(dismissStreak)
+
+    /** How long the X of a card hides it. */
+    fun cardIntervalMs(dismissStreak: Int): Long = CARD_PAUSES_H.after(dismissStreak)
+
+    /** Whether a card is still hidden. A clock that was set back does not hide it for longer than the longest pause. */
+    fun isCardHidden(nowMs: Long, hiddenUntilMs: Long): Boolean =
+        hiddenUntilMs > nowMs && hiddenUntilMs - nowMs <= CARD_PAUSES_H.last() * HOUR_MS
 
     fun shouldShow(
         nowMs: Long,
@@ -94,13 +115,27 @@ object ProReminderPolicy {
         dismissStreak: Int,
         isProUnlocked: Boolean,
         canPurchase: Boolean,
-        reviewAttemptAtMs: Long
+        reviewAttemptAtMs: Long,
+        cameBack: Boolean = true,
+        cardAnsweredAtMs: Long = 0L
     ): Boolean {
         if (isProUnlocked || !canPurchase) return false
         if (lastShownAtMs == 0L) return false
-        if (reviewAttemptAtMs > 0L && nowMs - reviewAttemptAtMs < REVIEW_COOLDOWN_MS) return false
-        return nowMs - lastShownAtMs >= intervalMs(dismissStreak)
+        if (nowMs - reviewAttemptAtMs in 0 until REVIEW_COOLDOWN_MS) return false
+        if (nowMs - cardAnsweredAtMs in 0 until AFTER_CARD_MS) return false
+        val pause = intervalMs(dismissStreak)
+        return nowMs - lastShownAtMs >= if (cameBack) pause else maxOf(pause, COLD_START_INTERVAL_MS)
     }
+
+    /** What the window tells about: each time another part of Pro. */
+    fun variantFor(dismissStreak: Int): ProPromoVariant =
+        ProPromoVariant.entries[dismissStreak.coerceAtLeast(0) % ProPromoVariant.entries.size]
+}
+
+/** When a card was last answered, for [ProReminderPolicy.AFTER_CARD_MS]; only while the app runs. */
+private object ProCardAnswer {
+    @Volatile
+    var atMs = 0L
 }
 
 /** Limits impression events to one per placement per [intervalMs]. Pure so it can be unit tested. */
@@ -158,7 +193,8 @@ fun ProPromoCard(
 
     if (state.isProUnlocked) return
     if (!(state.isProductAvailable || state.isProductLoading)) return
-    if (hiddenUntil > System.currentTimeMillis()) return
+    // Long.MAX_VALUE: not read yet.
+    if (hiddenUntil == Long.MAX_VALUE || ProReminderPolicy.isCardHidden(System.currentTimeMillis(), hiddenUntil)) return
 
     LaunchedEffect(variant) {
         if (ProPromoImpressionThrottle.shared.shouldLog(variant.id, SystemClock.elapsedRealtime())) {
@@ -255,6 +291,7 @@ fun ProPromoCard(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
             enabled = !state.isPurchaseInProgress,
             onClick = {
+                ProCardAnswer.atMs = System.currentTimeMillis()
                 AppAnalytics.logProPromoAction(variant.id, "get_pro", preferences.proPromoDismissStreak(variant.id))
                 preferences.resetProPromoDismissStreak(variant.id)
                 context.findActivity()?.let { manager.purchase(it, ProPurchaseTier.BASE, "promo_" + variant.id) }
@@ -276,12 +313,13 @@ fun ProPromoCard(
     val closeButton: @Composable () -> Unit = {
         IconButton(
             onClick = {
+                ProCardAnswer.atMs = System.currentTimeMillis()
                 val streak = preferences.proPromoDismissStreak(variant.id) + 1
                 AppAnalytics.logProPromoAction(variant.id, "dismiss", streak)
                 preferences.hideProPromo(
                     variant.id,
                     streak,
-                    System.currentTimeMillis() + ProReminderPolicy.intervalMs(streak)
+                    System.currentTimeMillis() + ProReminderPolicy.cardIntervalMs(streak)
                 )
             },
             modifier = Modifier.size(28.dp)
@@ -345,7 +383,7 @@ fun ProPromoCard(
                                 text = stringResource(variant.body),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -393,12 +431,14 @@ fun ProPromoCard(
 
 @Composable
 fun ProReminderDialog(
+    variant: ProPromoVariant,
     price: String?,
     isProductLoading: Boolean,
     purchaseInProgress: Boolean,
     onGetPro: () -> Unit,
     onLater: () -> Unit
 ) {
+    val general = variant == ProPromoVariant.LIBRARY
     AppAlertDialog(
         onDismissRequest = onLater,
         showEyebrow = false,
@@ -411,11 +451,11 @@ fun ProReminderDialog(
                 contentScale = ContentScale.Fit
             )
         },
-        title = { Text(text = stringResource(R.string.pro_reminder_title)) },
+        title = { Text(text = stringResource(if (general) R.string.pro_reminder_title else variant.title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = stringResource(R.string.pro_reminder_body),
+                    text = stringResource(if (general) R.string.pro_reminder_body else variant.body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -445,6 +485,9 @@ fun ProReminderDialog(
     )
 }
 
+/** A shorter absence is a look at another app or at the shop, not a game. */
+private const val AWAY_MS = 60_000L
+
 @Composable
 fun ProReminderHost(isHomeVisible: Boolean) {
     val context = LocalContext.current
@@ -452,36 +495,54 @@ fun ProReminderHost(isHomeVisible: Boolean) {
     val preferences = remember(context) { AppPreferences(context.applicationContext) }
     val state by manager.state.collectAsState()
     var showDialog by remember { mutableStateOf(false) }
+    // A game runs in an activity of its own: the library stays, and the app comes back to it.
+    var comebacks by remember { mutableIntStateOf(0) }
+    var leftAtMs by remember { mutableLongStateOf(0L) }
+    LifecycleStartEffect(Unit) {
+        if (leftAtMs > 0L && SystemClock.elapsedRealtime() - leftAtMs >= AWAY_MS) comebacks++
+        onStopOrDispose { leftAtMs = SystemClock.elapsedRealtime() }
+    }
 
-    LaunchedEffect(isHomeVisible) {
+    var homeSeen by remember { mutableStateOf(false) }
+    var variant by remember { mutableStateOf(ProPromoVariant.LIBRARY) }
+
+    LaunchedEffect(isHomeVisible, comebacks) {
         if (!isHomeVisible) return@LaunchedEffect
+        val cameBack = homeSeen
+        homeSeen = true
         delay(1500)
         // The one-time welcome dialog owns the first Pro pitch.
         if (!preferences.welcomeDialogShown) return@LaunchedEffect
         val current = manager.state.value
         val now = System.currentTimeMillis()
         val lastShownAt = preferences.proReminderLastShownAtMs
-        if (lastShownAt == 0L) {
+        // Never shown yet, or the clock was set back: the pause starts now.
+        if (lastShownAt == 0L || lastShownAt > now) {
             preferences.proReminderLastShownAtMs = now
             return@LaunchedEffect
         }
+        val streak = preferences.proReminderDismissStreak
         val show = ProReminderPolicy.shouldShow(
             nowMs = now,
             lastShownAtMs = lastShownAt,
-            dismissStreak = preferences.proReminderDismissStreak,
+            dismissStreak = streak,
             isProUnlocked = current.isProUnlocked,
             canPurchase = current.isProductAvailable && current.productPrice != null,
-            reviewAttemptAtMs = AndroidInAppReviewAttemptStore(context.applicationContext).readAttemptState().lastAttemptAtMs
+            reviewAttemptAtMs = AndroidInAppReviewAttemptStore(context.applicationContext).readAttemptState().lastAttemptAtMs,
+            cameBack = cameBack,
+            cardAnsweredAtMs = ProCardAnswer.atMs
         )
         if (show) {
             preferences.proReminderLastShownAtMs = now
-            AppAnalytics.logProReminderShown(preferences.proReminderDismissStreak)
+            AppAnalytics.logProReminderShown(streak)
+            variant = ProReminderPolicy.variantFor(streak)
             showDialog = true
         }
     }
 
     if (showDialog && isHomeVisible && !state.isProUnlocked) {
         ProReminderDialog(
+            variant = variant,
             price = state.productPrice,
             isProductLoading = state.isProductLoading,
             purchaseInProgress = state.isPurchaseInProgress,
