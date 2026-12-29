@@ -68,6 +68,7 @@ app/src/main/jniLibs/
 *.pyo
 node_modules/
 workers/
+.wrangler/
 
 # Local IGDB tooling and credentials
 IGDB/
@@ -93,3 +94,4 @@ Thumbs.db
 /native-ui/resources/
 !native-ui/tools/
 !native-ui/tools/prepare_home_catalog.py
+app/src/main/cpp/emucorev/ECV/external/imgui/
