@@ -14,6 +14,7 @@ local.properties
 firebase.json
 firestore.rules
 firestore.indexes.json
+/functions/
 public/
 publick/
 app/google-services.json

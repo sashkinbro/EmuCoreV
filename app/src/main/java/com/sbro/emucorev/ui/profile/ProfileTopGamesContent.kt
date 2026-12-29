@@ -615,7 +615,7 @@ internal fun TopGameDevicesDialog(
         title = {
             Text(
                 text = stringResource(R.string.profile_game_devices_title),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         },
@@ -687,7 +687,7 @@ internal fun TopGameDevicesDialog(
         },
         confirmButton = {
             Button(shape = neonButtonShape(), onClick = onDismiss) {
-                Text(text = stringResource(R.string.profile_done))
+                Text(text = stringResource(R.string.close))
             }
         }
     )
