@@ -53,4 +53,13 @@ class ChipSensorsTest {
         assertEquals(listOf(1, 1, 1), badgeRows(listOf(100, 90, 90), 6, 80))
         assertTrue(badgeRows(emptyList(), 6, 100).isEmpty())
     }
+
+    @Test
+    fun theTimePlayedGoesUpWhereTheBadgesWouldPileUp() {
+        assertEquals(listOf(3) to 0, badgeRowsWithTime(listOf(100, 90, 90), 120, 6, 420))
+        assertEquals(listOf(1, 2) to 1, badgeRowsWithTime(listOf(100, 90, 90), 120, 6, 320))
+        assertEquals(listOf(1, 2) to 0, badgeRowsWithTime(listOf(100, 90, 90), 120, 6, 240))
+        assertEquals(listOf(1, 1, 1) to 2, badgeRowsWithTime(listOf(100, 90, 90), 120, 6, 200))
+        assertEquals(emptyList<Int>() to 0, badgeRowsWithTime(emptyList(), 120, 6, 200))
+    }
 }

@@ -154,9 +154,9 @@ fun GameCoverArt(
             contentScale = ContentScale.Fit, modifier = frame)
     } else {
         Box(frame.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-            Text(fallbackTitle, style = MaterialTheme.typography.bodySmall,
+            Text(fallbackTitle, autoSize = WholeWords(MaterialTheme.typography.bodySmall.fontSize), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))
+                maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
         }
     }
     }

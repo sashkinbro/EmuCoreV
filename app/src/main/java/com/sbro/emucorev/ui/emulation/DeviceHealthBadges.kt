@@ -106,9 +106,9 @@ internal object ChipSensors {
 
 private data class DeviceHealth(val battery: BatteryInfo?, val case: Int?, val cpu: Int?, val gpu: Int?)
 
-/** The charge and the temperatures of the device; asked for only while this is on the screen. */
+/** The charge and the temperatures of the device, asked for only while this is on the screen, with the [time] played at the right. */
 @Composable
-internal fun DeviceHealthBadges(modifier: Modifier = Modifier) {
+internal fun DeviceHealthBadges(modifier: Modifier = Modifier, time: @Composable () -> Unit) {
     val context = LocalContext.current
     val health by produceState<DeviceHealth?>(null, context) {
         while (true) {
@@ -122,7 +122,7 @@ internal fun DeviceHealthBadges(modifier: Modifier = Modifier) {
             delay(3_000)
         }
     }
-    BadgeRows(modifier) {
+    BadgeRows(modifier, time) {
         val now = health ?: return@BadgeRows
         val temperature = stringResource(R.string.companion_monitor_temperature)
         // One badge for the battery: four of them would take a second row on a phone.
@@ -163,24 +163,43 @@ internal fun badgeRows(widths: List<Int>, gap: Int, room: Int): List<Int> {
     return rows
 }
 
+/**
+ * The rows of [badgeRows] and the one that the time played stands in: the last. Where the badges would pile up beside
+ * it, it goes up to the first row, and the processor and the graphics get the last one for themselves.
+ */
+internal fun badgeRowsWithTime(widths: List<Int>, time: Int, gap: Int, room: Int): Pair<List<Int>, Int> {
+    val beside = badgeRows(widths, gap, room - time - gap)
+    if (beside.size > 2 && widths.size > 2) {
+        val upper = widths.dropLast(2)
+        val lower = widths.takeLast(2).sum() + gap
+        if (upper.sum() + gap * upper.size + time <= room && lower <= room) return listOf(upper.size, 2) to 0
+    }
+    return beside to beside.lastIndex.coerceAtLeast(0)
+}
+
 @Composable
-private fun BadgeRows(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier) { measurables, constraints ->
+private fun BadgeRows(modifier: Modifier, time: @Composable () -> Unit, content: @Composable () -> Unit) {
+    Layout(listOf(content, time), modifier) { (measurables, after), constraints ->
         val gap = 6.dp.roundToPx()
-        val badges = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val rows = badgeRows(badges.map { it.width }, gap, constraints.maxWidth)
-        val line = badges.maxOfOrNull { it.height } ?: 0
-        val height = (line * rows.size + gap * (rows.size - 1)).coerceAtLeast(0)
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val badges = measurables.map { it.measure(loose) }
+        val played = after.map { it.measure(loose) }
+        val timeWidth = played.maxOfOrNull { it.width } ?: 0
+        val (rows, timeRow) = badgeRowsWithTime(badges.map { it.width }, timeWidth, gap, constraints.maxWidth)
+        val line = (badges + played).maxOfOrNull { it.height } ?: 0
+        val lines = rows.size.coerceAtLeast(1)
+        val height = line * lines + gap * (lines - 1)
         layout(constraints.maxWidth, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
             var next = 0
             rows.forEachIndexed { row, count ->
                 var x = 0
                 repeat(count) {
                     val badge = badges[next++]
-                    badge.placeRelative(x, row * (line + gap))
+                    badge.placeRelative(x, row * (line + gap) + (line - badge.height) / 2)
                     x += badge.width + gap
                 }
             }
+            played.forEach { it.placeRelative(constraints.maxWidth - it.width, timeRow * (line + gap) + (line - it.height) / 2) }
         }
     }
 }

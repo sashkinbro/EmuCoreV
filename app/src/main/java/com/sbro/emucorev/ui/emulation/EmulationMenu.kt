@@ -5,6 +5,7 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.ui.common.WholeWords
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.sbro.emucorev.ui.common.focusFrame
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -1649,6 +1650,7 @@ private fun MenuTopAction(
             Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             Text(
                 text = text,
+                autoSize = WholeWords(MaterialTheme.typography.bodyMedium.fontSize),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = if (destructive) MaterialTheme.colorScheme.error else palette.textPrimary,
                 modifier = Modifier.padding(start = 12.dp)
@@ -1999,11 +2001,7 @@ private fun MenuHeader(
         }
         // The device under the game, the time played at the lower right.
         if (!tv) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                DeviceHealthBadges(Modifier.weight(1f))
+            DeviceHealthBadges {
                 sessionPill()
             }
         }
