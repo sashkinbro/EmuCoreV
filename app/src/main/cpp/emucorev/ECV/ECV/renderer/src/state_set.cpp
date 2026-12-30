@@ -58,7 +58,7 @@ COMMAND_SET_STATE(region_clip) {
     render_context->record.region_clip_min.x = raster::clip_first(helper.pop<uint32_t>(), factor);
     render_context->record.region_clip_max.x = raster::clip_last(helper.pop<uint32_t>(), factor);
     render_context->record.region_clip_min.y = raster::clip_first(helper.pop<uint32_t>(), factor);
-    render_context->record.region_clip_max.y = raster::clip_last(helper.pop<uint32_t>(), factor);
+    render_context->record.region_clip_max.y = raster::clip_last_line(helper.pop<uint32_t>(), factor);
 
     vulkan::sync_clipping(*static_cast<vulkan::VKContext *>(render_context));
 }
