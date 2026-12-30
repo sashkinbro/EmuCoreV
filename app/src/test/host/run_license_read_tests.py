@@ -45,6 +45,12 @@ using std::filesystem::is_regular_file;
 using std::filesystem::remove_all;
 using std::filesystem::temp_directory_path;
 }
+namespace fs_utils {
+static bool is_there(const fs::path &path) {
+    std::error_code error;
+    return std::filesystem::exists(path, error) && !error;
+}
+}
 struct SceNpDrmLicense { char content_id[0x30]; char rest[0x1d0]; };
 static_assert(sizeof(SceNpDrmLicense) == 0x200);
 struct EmuEnvState {
