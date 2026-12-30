@@ -372,6 +372,7 @@ Operand &decode_dest(usse::Operand &dest, Imm6 dest_n, Imm2 dest_bank, bool bank
     dest.bank = decode_dest_bank(dest_bank, bank_ext);
     dest.swizzle = SWIZZLE_CHANNEL_4_DEFAULT;
 
+    dest.index_step = is_double_regs ? 2 : 1;
     if (is_double_regs)
         double_reg(dest.num, dest.bank);
 
@@ -384,6 +385,7 @@ Operand &decode_src12(usse::Operand &src, Imm6 src_n, Imm2 src_bank_sel, Imm1 sr
     src.num = src_n;
     src.swizzle = SWIZZLE_CHANNEL_4_DEFAULT;
 
+    src.index_step = is_double_regs ? 2 : 1;
     if (is_double_regs)
         double_reg(src.num, src.bank);
 
@@ -397,6 +399,7 @@ usse::Operand &decode_src0(usse::Operand &src, usse::Imm6 src_n, usse::Imm1 src_
     src.bank = decode_src0_bank(src_bank_sel, src_bank_ext);
     src.swizzle = SWIZZLE_CHANNEL_4_DEFAULT;
 
+    src.index_step = is_double_regs ? 2 : 1;
     if (is_double_regs)
         double_reg(src.num, src.bank);
 

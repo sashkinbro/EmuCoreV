@@ -315,6 +315,7 @@ struct Operand {
     DataType type = DataType::F32;
 
     int index{ 0 };
+    uint8_t index_step = 2; // registers an index register counts by: pairs, or single ones in the commands that number single registers
 
     bool is_same(const Operand &op, const Imm4 mask) {
         return (op.bank == bank) && (is_identical(swizzle, op.swizzle, mask)) && (num == op.num);

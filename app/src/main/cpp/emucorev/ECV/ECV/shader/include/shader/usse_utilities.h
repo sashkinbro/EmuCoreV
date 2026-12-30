@@ -67,8 +67,8 @@ struct SpirvUtilFunctions {
     bool literal_buffer_written{ false };
 };
 
-// odd_offset: whether an offset that is not a constant is odd (it has to be known)
-spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 swizz, spv::Id offset, const Imm4 dest_mask, bool odd_offset = false);
+// odd_offset: whether an offset that is not a constant is odd (it has to be known); any_offset: it is not known
+spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 swizz, spv::Id offset, const Imm4 dest_mask, bool odd_offset = false, bool any_offset = false);
 spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunctions &utils, const FeatureState &features, Operand op, const Imm4 dest_mask, int shift_offset);
 void store(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunctions &utils, const FeatureState &features, Operand dest, spv::Id source, std::uint8_t dest_mask, int off);
 

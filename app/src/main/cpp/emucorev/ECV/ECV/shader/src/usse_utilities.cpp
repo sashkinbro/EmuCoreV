@@ -60,7 +60,7 @@ static spv::Id get_correspond_constant_with_channel(spv::Builder &b, shader::uss
     return spv::NoResult;
 }
 
-spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 swizz, spv::Id offset, const Imm4 dest_mask, const bool odd_offset) {
+spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 swizz, spv::Id offset, const Imm4 dest_mask, const bool odd_offset, const bool any_offset) {
     if (first == spv::NoResult || second == spv::NoResult) {
         return spv::NoResult;
     }
@@ -78,10 +78,10 @@ spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 
     }
 
     const spv::Id i32 = b.makeIntType(32);
-    // An index register counts pairs of floats, so an offset that is not constant is known to be even or odd (odd_offset),
-    // and all that is left to find out is which half of the first vector it starts in
+    // An index register that counts pairs of floats leaves an offset known to be even or odd (odd_offset), and all that is left
+    // to find out is which half of the first vector it starts in. One that counts single floats can point anywhere (any_offset)
     spv::Id upper_half = spv::NoResult;
-    if (!offset_is_const)
+    if (!offset_is_const && !any_offset)
         upper_half = b.createBinOp(spv::OpINotEqual, b.makeBoolType(), b.createBinOp(spv::OpBitwiseAnd, i32, offset, b.makeIntConstant(2)), b.makeIntConstant(0));
 
     // Try to plant a composite construct
@@ -107,6 +107,18 @@ spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 
                 if (first_comp_count != 4) {
                     LOG_ERROR("Unhandled non-const offset without a vec4 entry");
                     return spv::NoResult;
+                }
+                if (any_offset) {
+                    const int channel = (int)swizz[i] - (int)SwizzleChannel::C_X;
+                    const spv::Id at = b.createBinOp(spv::OpBitwiseAnd, i32, channel ? b.createBinOp(spv::OpIAdd, i32, offset, b.makeIntConstant(channel)) : offset, b.makeIntConstant(3));
+                    const spv::Id in_first = b.createOp(spv::OpVectorExtractDynamic, target_type, { first, at });
+                    if (channel == 0) {
+                        ops.push_back(in_first);
+                        continue;
+                    }
+                    const spv::Id in_second = b.createOp(spv::OpVectorExtractDynamic, target_type, { second, at });
+                    ops.push_back(b.createOp(spv::OpSelect, target_type, { b.createBinOp(spv::OpSGreaterThanEqual, b.makeBoolType(), at, b.makeIntConstant(channel)), in_first, in_second }));
+                    continue;
                 }
                 const int place = (int)swizz[i] - (int)SwizzleChannel::C_X + (odd_offset ? 1 : 0);
                 const auto float_at = [&](const int at) {
@@ -1404,6 +1416,7 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
 
     spv::Id finalize_offset = b.makeIntConstant(op.num + shift_offset);
     bool odd_offset = false;
+    bool any_offset = false;
     if (op.bank == RegisterBank::INDEXED1 || op.bank == RegisterBank::INDEXED2) {
         // Decode the info. Usually the number of bits in a INDEXED number is 7.
         // TODO: Fix the assumption
@@ -1439,10 +1452,11 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
         // Calculate the "at" offset.
         spv::Id idx_reg_val = b.createLoad(b.createOp(spv::OpAccessChain, b.makePointer(spv::StorageClassPrivate, type_i32), { params.indexes, b.makeIntConstant(idx_off) }), spv::NoPrecision);
 
-        spv::Id real_idx = b.createBinOp(spv::OpIAdd, type_i32, b.createBinOp(spv::OpIMul, type_i32, idx_reg_val, b.makeIntConstant(2)), b.makeIntConstant(add_off));
+        spv::Id real_idx = b.createBinOp(spv::OpIAdd, type_i32, op.index_step == 1 ? idx_reg_val : b.createBinOp(spv::OpIMul, type_i32, idx_reg_val, b.makeIntConstant(op.index_step)), b.makeIntConstant(add_off));
         finalize_offset = real_idx;
 
         odd_offset = (add_off & 1) != 0;
+        any_offset = op.index_step == 1;
         idx_in_arr_1 = b.createBinOp(spv::OpShiftRightArithmetic, type_i32, real_idx, b.makeIntConstant(2));
         idx_in_arr_2 = b.createBinOp(spv::OpShiftRightArithmetic, type_i32, b.createBinOp(spv::OpIAdd, type_i32, real_idx, b.makeIntConstant(3)),
             b.makeIntConstant(2));
@@ -1547,7 +1561,7 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
     connected_friend = b.createOp(spv::OpAccessChain, comp_type, second_pass_operands);
 
     first_pass = finalize(b, b.createLoad(first_pass, spv::NoPrecision), b.createLoad(connected_friend, spv::NoPrecision), extract_swizz,
-        finalize_offset, extract_mask, odd_offset);
+        finalize_offset, extract_mask, odd_offset, any_offset);
 
     if (first_pass == spv::NoResult) {
         return first_pass;
