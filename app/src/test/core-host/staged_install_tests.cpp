@@ -155,7 +155,7 @@ TEST(LibraryScan, AFileThatCannotBeLookedAtIsAbsentAndNothingIsThrown) {
     Place place;
     put(place.root / "app/PCSX00001/sce_sys/param.sfo", "sfo");
     put(place.root / "app/loose.txt", "text");
-    const fs::path refused = place.root / "app" / std::string(5000, 'a');
+    const fs::path refused = place.root / "app" / std::string(40000, 'a');
     boost::system::error_code error;
     ASSERT_EQ(fs::status(refused, error).type(), fs::status_error) << "this system answers otherwise: the test shows nothing";
 
