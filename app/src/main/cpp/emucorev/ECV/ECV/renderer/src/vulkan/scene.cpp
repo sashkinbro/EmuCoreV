@@ -36,6 +36,7 @@
 #include <renderer/depth_window.h>
 #include <renderer/functions.h>
 #include <renderer/vulkan/gxm_to_vulkan.h>
+#include <renderer/vulkan/stencil_dynamic.h>
 #include <renderer/vulkan/uniform_slack.h>
 #include <renderer/vulkan/vertex_stream.h>
 #include <shader/fetch_lift.h>
@@ -1873,9 +1874,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             const GxmStencilStateOp front_op = rec.front_stencil_state_op;
             const GxmStencilStateOp back_op = (rec.two_sided == SCE_GXM_TWO_SIDED_ENABLED) ? rec.back_stencil_state_op : rec.front_stencil_state_op;
 
-            // a new reference may have taken the test and the operations with it (gpu_caps.h)
-            const bool all = first || (eds.stencil_values_new && context.state.stencil_ops_lost_with_reference);
-            eds.stencil_values_new = false;
+            const bool all = first || stencil_record_again(context.state.stencil_ops_lost, stencil_test, front_op, back_op);
             if (all || eds.stencil_test != stencil_test) {
                 context.render_cmd.setStencilTestEnableEXT(stencil_test ? VK_TRUE : VK_FALSE);
                 eds.stencil_test = stencil_test;

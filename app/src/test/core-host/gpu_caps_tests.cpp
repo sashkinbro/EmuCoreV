@@ -1,6 +1,7 @@
 // Capability layer / strategy table (renderer/vulkan/gpu_caps.h): every path is picked from caps, never from a vendor, one path per tier,
 // and the tier below exists only as the fallback for a driver without the feature.
 #include <renderer/depth_window.h>
+#include <renderer/vulkan/stencil_dynamic.h>
 #include <renderer/vulkan/gpu_caps.h>
 
 #include <gtest/gtest.h>
@@ -69,11 +70,33 @@ TEST(GpuCaps, ArmUnknownDriverIdFallsBackToArmProprietary) {
     constexpr GpuIdentity arm_unknown{ vendor_id_arm, 0, 0 };
     constexpr GpuIdentity panvk{ vendor_id_arm, 20, 0 };
     EXPECT_TRUE(driver_facts(arm_unknown).fixed_texture_decode_budget);
-    EXPECT_TRUE(driver_facts(arm_unknown).stencil_ops_lost_with_reference); // FIFA 15: only the reference changes between two draws
+    EXPECT_TRUE(driver_facts(arm_unknown).stencil_ops_lost);
     EXPECT_TRUE(needs_mali_fence_tracking(arm_unknown, "Mali-G57 MC2"));
     EXPECT_FALSE(driver_facts(panvk).fixed_texture_decode_budget);
-    EXPECT_FALSE(driver_facts(panvk).stencil_ops_lost_with_reference);
+    EXPECT_FALSE(driver_facts(panvk).stencil_ops_lost);
     EXPECT_FALSE(needs_mali_fence_tracking(panvk, "Mali-G57 MC2"));
+}
+
+// Dungeon Hunter Alliance: figures write fe, a draw over the whole screen keeps it, the outline passes where a0 > stencil. FIFA 15: only the
+// reference changes between two draws. Neither may depend on what was recorded in between.
+TEST(GpuCaps, AStencilInUseIsRecordedAtEveryDrawWhereTheDriverLosesIt) {
+    using renderer::GxmStencilStateOp;
+    const GxmStencilStateOp idle{};
+    GxmStencilStateOp outline{};
+    outline.func = SCE_GXM_STENCIL_FUNC_GREATER;
+    EXPECT_TRUE(stencil_record_again(true, true, outline, outline));
+    EXPECT_TRUE(stencil_record_again(true, true, idle, outline));
+    EXPECT_TRUE(stencil_record_again(true, true, outline, idle));
+    for (SceGxmStencilOp GxmStencilStateOp::*const op : { &GxmStencilStateOp::stencil_fail, &GxmStencilStateOp::depth_fail, &GxmStencilStateOp::depth_pass }) {
+        GxmStencilStateOp writes{};
+        writes.*op = SCE_GXM_STENCIL_OP_REPLACE;
+        EXPECT_FALSE(stencil_does_nothing(writes));
+        EXPECT_TRUE(stencil_record_again(true, true, writes, writes));
+    }
+    // no cost: other drivers, no stencil, and a stencil that lets everything through
+    EXPECT_FALSE(stencil_record_again(false, true, outline, outline));
+    EXPECT_FALSE(stencil_record_again(true, false, outline, outline));
+    EXPECT_FALSE(stencil_record_again(true, true, idle, idle));
 }
 
 TEST(GpuCaps, ConfiguredMemoryMappingUsesPageTableOnlyWhenSafe) {

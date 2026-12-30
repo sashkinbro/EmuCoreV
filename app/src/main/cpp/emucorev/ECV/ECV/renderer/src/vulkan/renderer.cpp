@@ -1070,7 +1070,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                 && !is_arm_proprietary(gpu_caps.identity)
                 && !is_qualcomm_proprietary(gpu_caps.identity);
             eds_dynamic_mask = support_ext_dyn_state ? EDS_ALL_FULL : EDS_NONE;
-            stencil_ops_lost_with_reference = driver_facts(gpu_caps.identity).stencil_ops_lost_with_reference;
+            stencil_ops_lost = driver_facts(gpu_caps.identity).stencil_ops_lost;
 #if ECV_ORACLE
             {
                 fs::path eds_root = vita_fs_path;

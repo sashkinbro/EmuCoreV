@@ -140,9 +140,9 @@ struct DriverFacts {
     bool swapchain_storage_unsupported = false;
     // Arm's stock Mali driver can lose the device during a burst of adaptive texture-decode submissions.
     bool fixed_texture_decode_budget = false;
-    // Arm's stock Mali driver forgets the dynamic stencil test and operations when a new reference or mask is recorded:
-    // they have to be recorded again after it, also when they stay the same.
-    bool stencil_ops_lost_with_reference = false;
+    // Arm's stock Mali driver forgets the dynamic stencil test and operations when any other state is recorded after them
+    // (stencil_dynamic.h): they have to be recorded before every draw, also when they stay the same.
+    bool stencil_ops_lost = false;
     // desktop NVIDIA: mprotect works on buffers imported with VK_EXT_external_memory_host
     bool mprotect_on_imported_host_memory = false;
 };
@@ -164,7 +164,7 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     f.present_gui_in_own_pass = stock_adreno;
     f.swapchain_storage_unsupported = turnip;
     f.fixed_texture_decode_budget = is_arm_proprietary(id);
-    f.stencil_ops_lost_with_reference = is_arm_proprietary(id);
+    f.stencil_ops_lost = is_arm_proprietary(id);
     f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
     return f;
 }

@@ -97,8 +97,8 @@ struct VKState : public renderer::State {
     bool custom_driver = false; // the one the user chose runs, not the system's
     // Strategy::extended_dynamic_state: cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)
     bool use_extended_dynamic_state = false;
-    // DriverFacts::stencil_ops_lost_with_reference: the dynamic stencil state is recorded again after each new reference or mask
-    bool stencil_ops_lost_with_reference = false;
+    // DriverFacts::stencil_ops_lost: the dynamic stencil state is recorded before every draw that uses the stencil
+    bool stencil_ops_lost = false;
     // Full EDS1 (topology class + depth/stencil dynamic state)
     bool use_extended_dynamic_state_full = false;
     // Fine-grained EDS1 mask (EdsDynamicBits in pipeline_fast_key.h)
