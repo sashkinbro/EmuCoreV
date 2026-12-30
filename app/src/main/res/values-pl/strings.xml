@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">Zainstaluj</string>
     <string name="settings_updates_parallel_downloading">Pobieranie oddzielnego APK %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">To wydanie nie ma osobnego pliku APK.</string>
+    <string name="settings_updates_regular_title">Zwykła wersja</string>
+    <string name="settings_updates_regular_package">Główna aplikacja EmuCoreV</string>
+    <string name="settings_updates_regular_hint">Nie wiesz, której potrzebujesz? Wybierz tę.</string>
     <string name="settings_updates_clean_dialog_title">Zalecana jest czysta instalacja</string>
     <string name="settings_updates_clean_dialog_body">Możesz teraz kontynuować instalację APK, ale zalecana jest czysta instalacja, jeśli ta aktualizacja zmienia biblioteki natywne, pamięć emulatora lub ustawienia rdzenia. Przed odinstalowaniem zrób kopie zapasowe zapisów.</string>
     <string name="settings_updates_download_anyway">Pobierz aktualizację</string>

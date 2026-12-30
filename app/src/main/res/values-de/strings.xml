@@ -856,6 +856,9 @@
     <string name="settings_updates_parallel_install_ready">Separate App installieren</string>
     <string name="settings_updates_parallel_downloading">Separate APK wird heruntergeladen %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Für dieses Release gibt es keine separate APK.</string>
+    <string name="settings_updates_regular_title">Normale Version</string>
+    <string name="settings_updates_regular_package">EmuCoreV-Haupt-App</string>
+    <string name="settings_updates_regular_hint">Nicht sicher, welche Version die richtige ist? Dann diese wählen.</string>
     <string name="settings_updates_parallel_package">Eigenes App-Paket</string>
     <string name="settings_updates_parallel_download">Herunterladen</string>
     <string name="settings_storage_location_custom">Benutzerdefinierter Ordner</string>

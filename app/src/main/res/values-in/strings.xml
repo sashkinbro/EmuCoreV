@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">Pasang</string>
     <string name="settings_updates_parallel_downloading">Mengunduh APK terpisah %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Rilis ini tidak punya APK terpisah.</string>
+    <string name="settings_updates_regular_title">Versi biasa</string>
+    <string name="settings_updates_regular_package">Aplikasi utama EmuCoreV</string>
+    <string name="settings_updates_regular_hint">Tidak yakin perlu yang mana? Pilih yang ini.</string>
     <string name="settings_updates_clean_dialog_title">Pemasangan bersih direkomendasikan</string>
     <string name="settings_updates_clean_dialog_body">Anda dapat melanjutkan pemasangan APK sekarang, tetapi pemasangan bersih direkomendasikan jika pembaruan ini mengubah pustaka native, penyimpanan emulator, atau pengaturan inti. Cadangkan simpanan sebelum menghapus instalan.</string>
     <string name="settings_updates_download_anyway">Unduh pembaruan</string>

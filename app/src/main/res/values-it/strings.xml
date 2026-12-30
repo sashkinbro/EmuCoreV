@@ -856,6 +856,9 @@
     <string name="settings_updates_parallel_install_ready">Installa app separata</string>
     <string name="settings_updates_parallel_downloading">Download APK separato %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Per questa versione non c\'è un APK separato.</string>
+    <string name="settings_updates_regular_title">Versione normale</string>
+    <string name="settings_updates_regular_package">App principale EmuCoreV</string>
+    <string name="settings_updates_regular_hint">Non sai quale ti serve? Scegli questa.</string>
     <string name="settings_updates_parallel_package">Pacchetto app separato</string>
     <string name="settings_updates_parallel_download">Scarica</string>
     <string name="settings_storage_location_custom">Cartella personalizzata</string>

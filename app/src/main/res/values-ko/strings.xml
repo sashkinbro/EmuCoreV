@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">설치</string>
     <string name="settings_updates_parallel_downloading">별도 APK 다운로드 중 %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">이 릴리스에는 별도 APK가 없습니다.</string>
+    <string name="settings_updates_regular_title">일반 버전</string>
+    <string name="settings_updates_regular_package">EmuCoreV 기본 앱</string>
+    <string name="settings_updates_regular_hint">어떤 버전이 필요한지 모르겠다면 이 버전을 선택하세요.</string>
     <string name="settings_updates_clean_dialog_title">클린 설치를 권장합니다</string>
     <string name="settings_updates_clean_dialog_body">지금 APK 설치를 계속할 수 있지만, 이 업데이트가 네이티브 라이브러리, 에뮬레이터 저장 공간 또는 코어 설정을 변경한다면 클린 설치를 권장합니다. 삭제하기 전에 세이브 데이터를 백업하세요.</string>
     <string name="settings_updates_download_anyway">업데이트 다운로드</string>

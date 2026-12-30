@@ -856,6 +856,9 @@
     <string name="settings_updates_parallel_install_ready">Installer l\'application séparée</string>
     <string name="settings_updates_parallel_downloading">Téléchargement de l\'APK séparé %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Il n\'y a pas d\'APK séparé pour cette version.</string>
+    <string name="settings_updates_regular_title">Version normale</string>
+    <string name="settings_updates_regular_package">Application principale EmuCoreV</string>
+    <string name="settings_updates_regular_hint">Vous ne savez pas laquelle choisir ? Prenez celle-ci.</string>
     <string name="settings_updates_parallel_package">Paquet d\'application séparé</string>
     <string name="settings_updates_parallel_download">Télécharger</string>
     <string name="settings_storage_location_custom">Dossier personnalisé</string>

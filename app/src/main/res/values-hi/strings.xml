@@ -856,6 +856,9 @@
     <string name="settings_updates_parallel_install_ready">अलग ऐप इंस्टॉल करें</string>
     <string name="settings_updates_parallel_downloading">अलग APK डाउनलोड हो रहा है %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">इस रिलीज़ के लिए अलग APK नहीं है।</string>
+    <string name="settings_updates_regular_title">सामान्य संस्करण</string>
+    <string name="settings_updates_regular_package">मुख्य EmuCoreV ऐप</string>
+    <string name="settings_updates_regular_hint">पता नहीं कौन सा चाहिए? यही चुनें।</string>
     <string name="settings_updates_parallel_package">अलग ऐप पैकेज</string>
     <string name="settings_updates_parallel_download">डाउनलोड करें</string>
     <string name="settings_storage_location_custom">कस्टम फ़ोल्डर</string>

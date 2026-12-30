@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">インストール</string>
     <string name="settings_updates_parallel_downloading">別APKをダウンロード中 %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">このリリースには、別アプリ用のAPKがありません。</string>
+    <string name="settings_updates_regular_title">通常版</string>
+    <string name="settings_updates_regular_package">EmuCoreV 本体アプリ</string>
+    <string name="settings_updates_regular_hint">どちらか迷ったら、こちらを選んでください。</string>
     <string name="settings_updates_clean_dialog_title">クリーンインストールを推奨します</string>
     <string name="settings_updates_clean_dialog_body">今すぐAPKのインストールを続行できますが、この更新でネイティブライブラリ、エミュレーターストレージ、コア設定が変更される場合はクリーンインストールを推奨します。アンインストールする前にセーブデータをバックアップしてください。</string>
     <string name="settings_updates_download_anyway">更新をダウンロード</string>

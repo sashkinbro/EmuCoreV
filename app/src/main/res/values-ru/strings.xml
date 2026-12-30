@@ -856,6 +856,9 @@
     <string name="settings_updates_parallel_install_ready">Установить отдельное приложение</string>
     <string name="settings_updates_parallel_downloading">Загрузка отдельного APK %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Для этого релиза нет отдельного APK.</string>
+    <string name="settings_updates_regular_title">Обычная версия</string>
+    <string name="settings_updates_regular_package">Основное приложение EmuCoreV</string>
+    <string name="settings_updates_regular_hint">Не знаете, какая нужна? Выбирайте эту.</string>
     <string name="settings_updates_parallel_package">Отдельный пакет приложения</string>
     <string name="settings_updates_parallel_download">Скачать</string>
     <string name="settings_storage_location_custom">Пользовательская папка</string>

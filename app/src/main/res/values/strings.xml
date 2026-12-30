@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">Install</string>
     <string name="settings_updates_parallel_downloading">Downloading separate APK %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Separate APK is not available for this release.</string>
+    <string name="settings_updates_regular_title">Regular version</string>
+    <string name="settings_updates_regular_package">Main EmuCoreV app</string>
+    <string name="settings_updates_regular_hint">Not sure which one you need? Choose this one.</string>
     <string name="settings_updates_clean_dialog_title">Clean install is recommended</string>
     <string name="settings_updates_clean_dialog_body">You can continue with the APK install now, but a clean install is recommended if this update changes native libraries, emulator storage, or core settings. Back up saves before uninstalling.</string>
     <string name="settings_updates_download_anyway">Download update</string>

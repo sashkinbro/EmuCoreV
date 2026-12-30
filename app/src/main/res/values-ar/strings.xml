@@ -856,6 +856,9 @@
     <string name="settings_updates_parallel_install_ready">تثبيت تطبيق منفصل</string>
     <string name="settings_updates_parallel_downloading">جارٍ تنزيل ملف APK منفصل %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">لا يوجد ملف APK منفصل لهذا الإصدار.</string>
+    <string name="settings_updates_regular_title">الإصدار العادي</string>
+    <string name="settings_updates_regular_package">تطبيق EmuCoreV الأساسي</string>
+    <string name="settings_updates_regular_hint">لست متأكدًا من الإصدار الذي تحتاجه؟ اختر هذا.</string>
     <string name="settings_updates_parallel_package">حزمة تطبيق منفصلة</string>
     <string name="settings_updates_parallel_download">تنزيل</string>
     <string name="settings_storage_location_custom">مجلد مخصص</string>

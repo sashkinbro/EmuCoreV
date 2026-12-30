@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">Nainstalovat</string>
     <string name="settings_updates_parallel_downloading">Stahování samostatného APK %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">Pro toto vydání není k dispozici samostatné APK.</string>
+    <string name="settings_updates_regular_title">Běžná verze</string>
+    <string name="settings_updates_regular_package">Hlavní aplikace EmuCoreV</string>
+    <string name="settings_updates_regular_hint">Nevíte, kterou potřebujete? Zvolte tuto.</string>
     <string name="settings_updates_clean_dialog_title">Doporučujeme čistou instalaci</string>
     <string name="settings_updates_clean_dialog_body">Můžete pokračovat v instalaci APK, ale čistá instalace se doporučuje, pokud tato aktualizace mění nativní knihovny, úložiště emulátoru nebo nastavení jádra. Před odinstalováním si zálohujte uložení.</string>
     <string name="settings_updates_download_anyway">Stáhnout aktualizaci</string>

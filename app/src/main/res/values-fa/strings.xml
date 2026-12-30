@@ -659,6 +659,9 @@
     <string name="settings_updates_parallel_install_ready">نصب</string>
     <string name="settings_updates_parallel_downloading">در حال دانلود بسته نصب جداگانه %1$d%%</string>
     <string name="settings_updates_parallel_unavailable">این نسخه APK جداگانه ندارد.</string>
+    <string name="settings_updates_regular_title">نسخهٔ معمولی</string>
+    <string name="settings_updates_regular_package">برنامهٔ اصلی EmuCoreV</string>
+    <string name="settings_updates_regular_hint">نمی‌دانید کدام را لازم دارید؟ همین را انتخاب کنید.</string>
     <string name="settings_updates_clean_dialog_title">نصب تمیز توصیه می‌شود</string>
     <string name="settings_updates_clean_dialog_body">اکنون می‌توانید نصب بسته نصب را ادامه دهید، اما اگر این به‌روزرسانی کتابخانه‌های بومی، حافظهٔ شبیه‌ساز یا تنظیمات هسته را تغییر می‌دهد، نصب تمیز توصیه می‌شود. پیش از حذف برنامه از ذخیره‌ها پشتیبان بگیرید.</string>
     <string name="settings_updates_download_anyway">دانلود به‌روزرسانی</string>
