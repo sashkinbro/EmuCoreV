@@ -6,6 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 class HostGamepadsStickShapingTest {
     private val epsilon = 1e-4f
@@ -17,7 +20,40 @@ class HostGamepadsStickShapingTest {
         negativeDeadzone: Float = 0f,
         antiDeadzone: Float = 0f,
         curve: Float = 1f
-    ): Float = HostGamepads.shapeStickAxis(value, deadzone, sensitivity, negativeDeadzone, antiDeadzone, curve)
+    ): Float {
+        // A straight tilt answers the same in all four directions.
+        val (x, none) = HostGamepads.shapeStick(value, 0f, deadzone, sensitivity, negativeDeadzone, antiDeadzone, curve)
+        val (zero, y) = HostGamepads.shapeStick(0f, value, deadzone, sensitivity, negativeDeadzone, antiDeadzone, curve)
+        assertEquals(0f, none, 0f)
+        assertEquals(0f, zero, 0f)
+        assertEquals(x, y, 0f)
+        return x
+    }
+
+    /** Ys and Persona 4 walk instead of running when a full diagonal tilt arrives weaker than a straight one. */
+    @Test fun fullTiltIsFullInEveryDirection() {
+        for (deadzone in listOf(0f, 0.15f, 0.3f, 0.45f)) for (degrees in 0 until 360 step 5) {
+            val angle = Math.toRadians(degrees.toDouble())
+            val inX = cos(angle).toFloat()
+            val inY = sin(angle).toFloat()
+            val (x, y) = HostGamepads.shapeStick(inX, inY, deadzone, 1f)
+            assertEquals("deadzone $deadzone, $degrees degrees", inX, x, epsilon)
+            assertEquals("deadzone $deadzone, $degrees degrees", inY, y, epsilon)
+        }
+    }
+
+    @Test fun halfTiltIsEquallyStrongInEveryDirection() {
+        for (degrees in 0 until 360 step 5) {
+            val angle = Math.toRadians(degrees.toDouble())
+            val (x, y) = HostGamepads.shapeStick((0.575 * cos(angle)).toFloat(), (0.575 * sin(angle)).toFloat(), 0.15f, 1f)
+            assertEquals("$degrees degrees", 0.5f, hypot(x, y), epsilon)
+        }
+    }
+
+    @Test fun cornersBeyondTheCircleStayFull() {
+        assertEquals(1f to -1f, HostGamepads.shapeStick(1f, -1f, 0.15f, 1f))
+        assertEquals(0f to 0f, HostGamepads.shapeStick(0.1f, -0.1f, 0.15f, 1f))
+    }
 
     @Test fun linearResponseIsIdentityWithoutShaping() {
         assertEquals(0.5f, shape(0.5f), epsilon)

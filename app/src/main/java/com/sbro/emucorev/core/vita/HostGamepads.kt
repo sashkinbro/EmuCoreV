@@ -18,9 +18,9 @@ import com.sbro.emucorev.core.InputRemapper
 import com.sbro.emucorev.core.VitaCoreConfig
 import com.sbro.emucorev.core.input.InputDeviceClassifier
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 /**
  * The gamepads of the device as the core sees them: Android input devices turned into pad registrations, buttons and
@@ -262,9 +262,13 @@ object HostGamepads {
             val pad = pads[event.deviceId] ?: return false
             if (event.actionMasked != MotionEvent.ACTION_MOVE) return true
             pad.motion.clear()
-            for ((axis, range) in pad.axes.take(4).withIndex()) {
-                val mapped = RuntimeSettings.mapStick(axis, signedAxis(event, range))
-                if (mapped != 0f) pad.motion[GamepadBindingRules.stickCode(axis, mapped > 0)] = abs(mapped)
+            for (stick in 0..1) {
+                val x = pad.axes.getOrNull(stick * 2) ?: break
+                val y = pad.axes.getOrNull(stick * 2 + 1)
+                val mapped = RuntimeSettings.mapStick(stick == 0, signedAxis(event, x), y?.let { signedAxis(event, it) } ?: 0f)
+                for ((offset, value) in mapped.toList().withIndex()) {
+                    if (value != 0f) pad.motion[GamepadBindingRules.stickCode(stick * 2 + offset, value > 0)] = abs(value)
+                }
             }
             for ((code, amount) in triggerValues(event, pad.axes)) {
                 pad.motion[code] = if (amount >= RuntimeSettings.triggerThreshold()) amount else 0f
@@ -656,12 +660,12 @@ object HostGamepads {
         fun triggerThreshold(): Float = cached.triggerThreshold
         fun swapSticks(): Boolean = cached.swapSticks
 
-        /** Dead zones, response curve, sensitivity and anti-dead zone of one stick axis (0/1 left, 2/3 right). */
-        fun mapStick(axis: Int, value: Float): Float {
+        /** Dead zones, response curve, sensitivity and anti-dead zone of one whole stick. */
+        fun mapStick(left: Boolean, x: Float, y: Float): Pair<Float, Float> {
             val settings = cached
-            val left = axis < 2
-            return shapeStickAxis(
-                value = value,
+            return shapeStick(
+                x = x,
+                y = y,
                 deadzone = settings.deadzone,
                 sensitivity = settings.analogMultiplier,
                 negativeDeadzone = (if (left) settings.leftNegativeDeadzone else settings.rightNegativeDeadzone) / 100f,
@@ -680,14 +684,10 @@ object HostGamepads {
 
     }
 
-    private fun applyDeadzone(value: Float, deadzone: Float): Float {
-        val magnitude = abs(value)
-        if (magnitude <= deadzone) return 0f
-        return ((magnitude - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)) * value.sign
-    }
-
     /**
-     * Gamepad stick shaping, in EmuCoreX's order:
+     * Gamepad stick shaping, in EmuCoreX's order, on how far the stick is tilted and not on each axis
+     * alone: a stick moves in a circle, so a full diagonal tilt is only 0.71 on each axis, and a dead
+     * zone cut from each of them would leave the diagonals weaker than the straight directions.
      *  1. Negative dead zone: expands a worn stick that never reaches full tilt.
      *  2. Inner dead zone: ignores centre noise.
      *  3. Response curve: exponent on the post-dead-zone magnitude (1 linear, above 1 finer near
@@ -695,25 +695,26 @@ object HostGamepads {
      *  4. Sensitivity: linear output scale.
      *  5. Anti-dead zone: lifts any non-zero output to a floor, so a game with its own large dead
      *     zone reacts the instant the stick moves. True centre stays 0.
+     * A pad that reports more than the circle in its corners keeps them.
      */
-    internal fun shapeStickAxis(
-        value: Float,
+    internal fun shapeStick(
+        x: Float,
+        y: Float,
         deadzone: Float,
         sensitivity: Float,
         negativeDeadzone: Float = 0f,
         antiDeadzone: Float = 0f,
         curve: Float = 1f
-    ): Float {
-        val raw = value.coerceIn(-1f, 1f)
-        val negative = negativeDeadzone.coerceIn(0f, 0.3f)
-        val expanded = if (negative > 0f) (raw / (1f - negative)).coerceIn(-1f, 1f) else raw
-        val deadzoned = applyDeadzone(expanded, deadzone)
-        if (deadzoned == 0f) return 0f
-        val exponent = curve.coerceIn(0.5f, 2f)
-        val curved = if (exponent != 1f) deadzoned.sign * abs(deadzoned).pow(exponent) else deadzoned
-        val scaled = (curved * sensitivity.coerceIn(0.5f, 2f)).coerceIn(-1f, 1f)
+    ): Pair<Float, Float> {
+        val gain = 1f / (1f - negativeDeadzone.coerceIn(0f, 0.3f))
+        val wideX = x.coerceIn(-1f, 1f) * gain
+        val wideY = y.coerceIn(-1f, 1f) * gain
+        val tilt = hypot(wideX, wideY).coerceAtMost(1f)
+        if (tilt <= deadzone) return 0f to 0f
+        val live = (tilt - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)
+        val scaled = live.pow(curve.coerceIn(0.5f, 2f)) * sensitivity.coerceIn(0.5f, 2f)
         val anti = antiDeadzone.coerceIn(0f, 0.5f)
-        if (anti <= 0f || scaled == 0f) return scaled
-        return (scaled.sign * (anti + abs(scaled) * (1f - anti))).coerceIn(-1f, 1f)
+        val factor = (anti + scaled * (1f - anti)) / tilt
+        return (wideX * factor).coerceIn(-1f, 1f) to (wideY * factor).coerceIn(-1f, 1f)
     }
 }
