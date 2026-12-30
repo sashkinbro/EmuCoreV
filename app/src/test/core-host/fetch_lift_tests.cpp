@@ -216,6 +216,32 @@ bool blend_variant(const uint32_t (&words)[N], std::vector<uint32_t> &out, bool 
 
 } // namespace
 
+// Persona 4 blends its bytes by hand (SOP2 on U8), 1200 draws a frame: refused, each of their triangles is drawn on its own behind a barrier.
+TEST(FetchLift, BytesBlendedByHandAreBlendedWhereTheAttachmentRounds) {
+    const float k[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float block[8] = {};
+    std::memcpy(block + 4, k, sizeof(k));
+    FetchLiftIo io;
+    bool attachment_rounds = true;
+    io.spec_constant = [&](uint32_t, uint32_t &value) {
+        value = attachment_rounds ? 1 : 0;
+        return true;
+    };
+    io.read_block = [&](uint32_t, uint32_t, uint32_t offset, uint32_t size, void *out) {
+        std::memcpy(out, reinterpret_cast<const uint8_t *>(block) + offset, size);
+        return true;
+    };
+    auto module = parse(kBytesBlended);
+    ASSERT_TRUE(module);
+    EXPECT_EQ(module->evaluate(io, 0xF).status, FetchLiftStatus::Blend);
+    // an attachment of another kind: the program rounds the old colour, and that is no blend. The module is asked for one kind only
+    // (PipelineCache::fetch_lift_slot).
+    attachment_rounds = false;
+    auto other = parse(kBytesBlended);
+    ASSERT_TRUE(other);
+    EXPECT_EQ(other->evaluate(io, 0xF).status, FetchLiftStatus::Refused);
+}
+
 TEST(FetchBlend, TheVariantHasTwoSourcesAndNoInputAttachment) {
     std::vector<uint32_t> words;
     ASSERT_TRUE(blend_variant(kBlendByVarying, words));

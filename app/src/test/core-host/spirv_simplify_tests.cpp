@@ -223,7 +223,7 @@ TEST(SpirvSimplify, TheLastRoundingIsLeftToTheAttachment) {
     };
     const uint32_t stored = look(3);
     ASSERT_EQ(op_of[stored], spv::OpSelect);
-    EXPECT_NE(op_of[first[stored]], spv::OpFDiv); // the colour before the rounding
+    EXPECT_EQ(op_of[first[stored]], spv::OpFMul); // the colour before the rounding, and before the limits of [0, 1]: the attachment has them too
     EXPECT_EQ(op_of[second[stored]], spv::OpFDiv); // the rounded one, for a blended draw
     // another constant, or none: the colour is what it was
     EXPECT_EQ(op_of[look(4)], spv::OpFDiv);

@@ -2109,7 +2109,7 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         spv::Id out = b.createVariable(precision, spv::StorageClassOutput, b.makeVectorType(b.makeFloatType(32), 4), "out_color");
         translate_state.interfaces.push_back(out);
         b.addDecoration(out, spv::DecorationLocation, 0);
-        if (!translate_state.hints->fetch_as_one && !translate_state.hints->fetch_as_zero && !translate_state.hints->fetch_as_blend) { // those are blended
+        if (!translate_state.hints->fetch_as_zero) { // that one is added to a float surface
             // the same colour twice here: simplify_spirv() finds the one before the last rounding, if there is one
             const spv::Id rounds = b.makeBoolConstant(false, true);
             b.addDecoration(rounds, spv::DecorationSpecId, static_cast<int>(ROUNDING_TARGET_SPECIALIZATION_ID));

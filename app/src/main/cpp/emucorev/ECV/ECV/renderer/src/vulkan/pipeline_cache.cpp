@@ -1698,8 +1698,17 @@ bool PipelineCache::adds_to_colour(const SceGxmFragmentProgram &gxm_program, con
     return program.adds_to_colour == 2;
 }
 
-std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints) {
-    const FragmentVariantKey key(fragment_program.hash, hints, static_cast<uint32_t>(fragment_program.textures_used.to_ulong()));
+// The attachment rounds a colour as a program does that packs it to bytes: not one that is encoded for an sRGB attachment
+bool attachment_rounds(VKState &state, const GxmRecordState &record) {
+    const auto host_colour = state.colour_entry(record.color_base_format);
+    return !record.is_gamma_corrected
+        && (host_colour ? host_colour->format : color::translate_surface_format(record.color_base_format)) == vk::Format::eR8G8B8A8Unorm;
+}
+
+std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints, const bool rounding_target) {
+    FragmentVariantKey key(fragment_program.hash, hints, static_cast<uint32_t>(fragment_program.textures_used.to_ulong()));
+    // the answers for an attachment that rounds are not those for another one
+    key.flags |= rounding_target ? 1u << 31 : 0u;
     const auto found = fetch_lift_modules.find(key);
     if (found != fetch_lift_modules.end())
         return found->second;
@@ -2087,11 +2096,8 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     bool with_raw_attachment = false;
     const shader::Hints fragment_hints = derive_fragment_hints(state, hints, record, *gxm_fragment_shader, vertex_program.varying_location_mask, fragment_input_mask, samples, ds.raw_dropped, with_raw_attachment);
 
-    // what the blend unit gets has to be rounded, and so has a colour that is encoded for an sRGB attachment
-    const auto host_colour = state.colour_entry(record.color_base_format);
-    const bool rounding_target = !fragment_program_gxm.is_maskupdate && !record.is_gamma_corrected && !fragment_program.blending.blendEnable
-        && !fragment_hints.fetch_as_one && !fragment_hints.fetch_as_blend && !fragment_hints.fetch_as_zero
-        && (host_colour ? host_colour->format : color::translate_surface_format(record.color_base_format)) == vk::Format::eR8G8B8A8Unorm;
+    // what the blend unit gets has to be rounded
+    const bool rounding_target = !fragment_program_gxm.is_maskupdate && !fragment_program.blending.blendEnable && attachment_rounds(state, record);
     const FragmentVariantState fragment_variant{
         .is_srgb = record.is_gamma_corrected,
         .mask_test = record.mask_test && !fragment_program_gxm.is_maskupdate,

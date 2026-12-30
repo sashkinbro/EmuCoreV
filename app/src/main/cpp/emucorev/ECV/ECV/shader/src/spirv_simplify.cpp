@@ -546,6 +546,15 @@ private:
         return node;
     }
 
+    // An attachment of bytes limits a colour to [0, 1] as well as it rounds it
+    uint32_t before_limits(const uint32_t node) const {
+        const Rec *r = source(node, spv::OpExtInst);
+        if (!r || (r->ext != GLSLstd450FClamp && r->ext != GLSLstd450NClamp) || nodes[node].width != 32)
+            return node;
+        const uint32_t lane = nodes[node].b;
+        return is_constant(operand(*r, 1, lane), 0) && is_constant(operand(*r, 2, lane), std::bit_cast<uint32_t>(1.0f)) ? operand(*r, 0, lane) : node;
+    }
+
     Value lanes_value(const uint32_t type_id, std::span<const uint32_t> list) {
         const Value v{ V_LANES, type_id, static_cast<uint32_t>(node_lists.size()), static_cast<uint32_t>(list.size()) };
         node_lists.insert(node_lists.end(), list.begin(), list.end());
@@ -2823,7 +2832,7 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
         if (is_rounding_target(lanes(args[0])[0])) {
             List<uint32_t> exact = lanes(args[1]);
             for (uint32_t &lane : exact)
-                lane = before_rounding(lane);
+                lane = before_limits(before_rounding(lane));
             const Value arms[3] = { args[0], lanes_value(args[1].type, exact), args[2] };
             values[x[2]] = lane_op(op, 0, x[1], arms, flag());
             return;

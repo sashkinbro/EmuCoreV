@@ -1075,7 +1075,9 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     hints.fetch_as_blend = false;
     hints.fetch_watched = false;
     hints.sampler_casts = false; // a sampled colour is unknown to the analysis, corrected or not
-    std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment, hints);
+    // like the pipeline of the lifted variant (compile_pipeline): bytes that the program packs its colour to are left to the attachment
+    const bool rounding_target = attachment_rounds(state, record);
+    std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment, hints, rounding_target);
     if (!slot)
         return (why = "analysis", shader::FetchLift::None);
 
@@ -1102,12 +1104,12 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     io.block_draw_data = Block::get_constants_offset(buffer_count);
     io.can_watch = state.fetch_watch.ready();
     // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off. A sampled colour is unknown to it
-    // with and without the cast corrections. A colour that is blended is rounded by the program.
-    io.spec_constant = [](uint32_t spec_id, uint32_t &value) {
+    // with and without the cast corrections.
+    io.spec_constant = [rounding_target](uint32_t spec_id, uint32_t &value) {
         if (spec_id != shader::MASK_TEST_SPECIALIZATION_ID && spec_id != shader::GAMMA_CORRECTION_SPECIALIZATION_ID && spec_id != shader::SAMPLER_CASTS_SPECIALIZATION_ID
             && spec_id != shader::ROUNDING_TARGET_SPECIALIZATION_ID)
             return false;
-        value = 0;
+        value = spec_id == shader::ROUNDING_TARGET_SPECIALIZATION_ID && rounding_target ? 1 : 0;
         return true;
     };
     io.read_block = [&](uint32_t set, uint32_t binding, uint32_t offset, uint32_t size, void *out) {

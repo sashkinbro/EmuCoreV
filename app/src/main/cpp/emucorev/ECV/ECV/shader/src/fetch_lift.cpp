@@ -1587,6 +1587,9 @@ Lane bounded_result(GLSLstd450 inst, const Lane &x, const Lane &y) {
     case GLSLstd450Exp2:
     case GLSLstd450InverseSqrt:
         return range(0.0f, inf);
+    case GLSLstd450Round:
+    case GLSLstd450RoundEven:
+        return as_range(x, lo, hi) ? range(std::round(lo), std::round(hi)) : free_lane();
     default:
         return free_lane();
     }

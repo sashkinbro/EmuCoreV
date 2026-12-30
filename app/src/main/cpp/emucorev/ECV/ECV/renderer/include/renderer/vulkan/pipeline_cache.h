@@ -111,6 +111,9 @@ uint32_t vertex_varying_location_mask(const SceGxmProgram &vertex_program);
 // GXP fragment inputs -> varying locations read (bits 0..13); used to normalize vertex_output_mask
 uint32_t fragment_varying_input_mask(const SceGxmProgram &fragment_program);
 
+// the attachment of the record rounds a colour to bytes by itself (shader::ROUNDING_TARGET_SPECIALIZATION_ID)
+bool attachment_rounds(VKState &state, const GxmRecordState &record);
+
 class PipelineCache {
     friend struct VKState;
 
@@ -120,7 +123,7 @@ public:
     // The program reads the colour it overwrites only to add something to it (shader/fetch_add.h), and nothing but that is asked of its draw.
     // Looked at once per program.
     bool adds_to_colour(const SceGxmFragmentProgram &program, const SceGxmProgram &gxp);
-    std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints);
+    std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints, bool rounding_target);
     // cull mode of a draw of this variant (a split draw culls the other facing on top of the guest mode)
     static vk::CullModeFlags draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant);
     // canonical primitive type for pipeline keys when VK_EXT_extended_dynamic_state makes topology dynamic within a topology class
