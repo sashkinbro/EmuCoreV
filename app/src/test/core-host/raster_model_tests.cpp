@@ -19,6 +19,30 @@ TEST(RegionClip, EveryModeButNoneLeavesTheTilesOfTheArea) {
     }
 }
 
+// AeternoBlade asks for the area up to ~0: the last tile was one too many, nothing was left and the game stood black.
+// Expected numbers: the registers of libgxm 3.60 (number of the tile, eight bits)
+TEST(RegionClip, ABorderFarOutsideIsTheLastTileThereIs) {
+    const auto kept = [](const uint32_t x0, const uint32_t y0, const uint32_t x1, const uint32_t y1, const uint32_t samples = 1) {
+        return region_clip(SCE_GXM_REGION_CLIP_OUTSIDE, clip_first(x0, samples), clip_first(y0, samples), clip_last(x1, samples), clip_last(y1, samples), 960, 544);
+    };
+    const Rect whole = kept(0, 0, ~0u, ~0u);
+    EXPECT_EQ(whole.x, 0);
+    EXPECT_EQ(whole.y, 0);
+    EXPECT_GE(whole.w, 960u);
+    EXPECT_GE(whole.h, 544u);
+    EXPECT_EQ(kept(64, 32, ~0u, ~0u).x, 64);
+    EXPECT_GE(kept(64, 32, ~0u, ~0u).w, 960u - 64u);
+    EXPECT_EQ(kept(0, 0, 0, 0), (Rect{ 0, 0, 32, 32 }));
+    EXPECT_EQ(kept(0, 0, 31, 31), (Rect{ 0, 0, 32, 32 }));
+    EXPECT_EQ(kept(0, 0, 32, 64), (Rect{ 0, 0, 64, 96 })); // the border itself is inside
+    EXPECT_EQ(kept(70, 70, 185, 120), (Rect{ 64, 64, 128, 64 }));
+    EXPECT_EQ(kept(0, 0, 8192, 8192), (Rect{ 0, 0, 32, 32 })); // tile 256 is tile 0 again
+    EXPECT_EQ(kept(100, 100, 50, 50), Rect{});
+    // antialiased target kept with all its samples: two pixels of the surface for one of the target
+    EXPECT_EQ(kept(70, 70, 185, 120, 2), (Rect{ 128, 128, 256, 128 }));
+    EXPECT_GE(kept(0, 0, ~0u, ~0u, 2).w, 1920u);
+}
+
 // Ridge Racer: the whole screen under INSIDE was taken for "nothing is left", the game stood black from its title on
 TEST(RegionClip, TheWholeScreenUnderInsideIsTheWholeScreen) {
     const Rect kept = region_clip(SCE_GXM_REGION_CLIP_INSIDE, 0, 0, 959, 543, 960, 544);

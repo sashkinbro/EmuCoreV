@@ -30,6 +30,14 @@ struct Rect {
 // whole tiles of 32x32 pixels: the tile of the first pixel to the tile of the last one. Ridge Racer draws its menus under
 // INSIDE with the area of the whole screen.
 constexpr int32_t CLIP_TILE = 32, CLIP_LAST = 4095; // no target is wider or higher
+// The registers hold numbers of tiles, eight bits each (libgxm of 3.60: v >> 5, uxtb). So ~0, which AeternoBlade asks for,
+// is the last tile there is, and the border itself is still inside. `samples` = pixels of the surface in one pixel of the target
+inline int32_t clip_first(const uint32_t border, const uint32_t samples) {
+    return static_cast<int32_t>(((border >> 5) & 0xFF) * CLIP_TILE * samples);
+}
+inline int32_t clip_last(const uint32_t border, const uint32_t samples) {
+    return static_cast<int32_t>((((border >> 5) & 0xFF) + 1) * CLIP_TILE * samples) - 1;
+}
 inline Rect region_clip(const SceGxmRegionClipMode mode, const int32_t x_min, const int32_t y_min, const int32_t x_max, const int32_t y_max, const uint32_t target_w, const uint32_t target_h) {
     if (mode == SCE_GXM_REGION_CLIP_NONE)
         return { 0, 0, target_w, target_h };

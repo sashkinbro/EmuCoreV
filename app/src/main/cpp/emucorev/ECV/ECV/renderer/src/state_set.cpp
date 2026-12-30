@@ -30,6 +30,7 @@
 
 #include <renderer/vulkan/functions.h>
 #include <renderer/vulkan/pipeline_fast_key.h>
+#include <renderer/vulkan/raster_model.h>
 #include <renderer/vulkan/state.h>
 #include <renderer/vulkan/types.h>
 
@@ -53,16 +54,11 @@ COMMAND_SET_STATE(region_clip) {
     else if (!has_msaa && has_downscale)
         factor = 1;
 
-    const uint32_t xMin = helper.pop<uint32_t>() * factor;
-    const uint32_t xMax = helper.pop<uint32_t>() * factor;
-    const uint32_t yMin = helper.pop<uint32_t>() * factor;
-    const uint32_t yMax = helper.pop<uint32_t>() * factor;
-
-    render_context->record.region_clip_min.x = static_cast<SceInt>(align_down(xMin, SCE_GXM_TILE_SIZEX));
-    render_context->record.region_clip_min.y = static_cast<SceInt>(align_down(yMin, SCE_GXM_TILE_SIZEY));
-    // borders are inclusive
-    render_context->record.region_clip_max.x = static_cast<SceInt>(align(xMax, SCE_GXM_TILE_SIZEX)) - 1;
-    render_context->record.region_clip_max.y = static_cast<SceInt>(align(yMax, SCE_GXM_TILE_SIZEY)) - 1;
+    namespace raster = vulkan::raster;
+    render_context->record.region_clip_min.x = raster::clip_first(helper.pop<uint32_t>(), factor);
+    render_context->record.region_clip_max.x = raster::clip_last(helper.pop<uint32_t>(), factor);
+    render_context->record.region_clip_min.y = raster::clip_first(helper.pop<uint32_t>(), factor);
+    render_context->record.region_clip_max.y = raster::clip_last(helper.pop<uint32_t>(), factor);
 
     vulkan::sync_clipping(*static_cast<vulkan::VKContext *>(render_context));
 }
