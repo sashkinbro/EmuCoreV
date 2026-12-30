@@ -5,6 +5,8 @@
 An index register counts pairs of registers in the commands that number pairs, and single registers in the ones that number
 single registers. Cel Damage HD takes one element of a matrix with such a command (OR): with pairs everywhere it was an
 element of another matrix, and the black outlines went up over half of the picture.
+
+And numbers a command carries itself: a command that writes one channel takes what stands for that channel.
 """
 from pathlib import Path
 import os, shutil, subprocess
@@ -27,11 +29,13 @@ utilities = (shader / 'usse_utilities.cpp').read_text(encoding='utf-8')
 helpers = (shader / 'usse_decode_helpers.cpp').read_text(encoding='utf-8')
 finalize = block(utilities, 'spv::Id finalize(')
 load = utilities[utilities.index('    spv::Id idx_in_arr_1 = spv::NoResult;'):]
+immediate = block(utilities[utilities.index('spv::Id load('):], '            if (dest_comp_count == 1) {')
 place = load[load.index('    bool odd_offset = false;'):load.index('    const int num_comp_in_single_float')]
 decoders = [block(helpers, 'static void double_reg('), block(helpers, 'static RegisterBank decode_src12_bank('), block(helpers, 'Operand &decode_src12(')]
 
 cpp = r'''
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -62,7 +66,8 @@ struct Builder{
  Id createCompositeConstruct(Id,const std::vector<Id>&a){std::vector<int>r;for(Id i:a)r.push_back(one(i));return make(r);}
 };}
 namespace utils{spv::Id unwrap_type(spv::Builder&,spv::Id){return 0;}}
-spv::Id get_correspond_constant_with_channel(spv::Builder&b,SwizzleChannel){return b.make({-1},true);}
+spv::Id get_correspond_constant_with_channel(spv::Builder&b,SwizzleChannel c){return b.make({c==SwizzleChannel::C_1?1:0},true);}
+spv::Id apply_modifiers(spv::Builder&b,int,int flags,spv::Id v){return flags?b.make({-b.one(v)}):v;}
 ''' + '\n'.join(decoders) + '\n' + finalize + r'''
 // every register holds its own number
 std::vector<int> read(Operand op,int index,int shift_offset,Imm4 mask){
@@ -72,6 +77,9 @@ std::vector<int> read(Operand op,int index,int shift_offset,Imm4 mask){
  const auto row=[&](spv::Id at){const int r=b.one(at)*4;return b.make({r,r+1,r+2,r+3});};
  return b.v[finalize(b,row(idx_in_arr_1),row(idx_in_arr_2),op.swizzle,finalize_offset,mask,odd_offset,any_offset)];
 }
+int one_channel(const Swizzle4&swizzle,Imm4 dest_mask,int flags){spv::Builder b;int utils=0;const int dest_comp_count=1;struct{Swizzle4 swizzle;int flags;}op{swizzle,flags};
+''' + immediate.replace('return apply_modifiers(','return b.one(apply_modifiers(').replace('channel));','channel)));') + r'''
+ return -99;}
 int main(){int checks=0,failures=0;
  const auto check=[&](bool ok,const char*what,int a,int b,int c){checks++;if(!ok&&failures++<10)printf("FAIL %s: number %d, index %d, channel %d\n",what,a,b,c);};
  for(int number=0;number<16;number++)for(int index=0;index<24;index++){
@@ -88,6 +96,10 @@ int main(){int checks=0,failures=0;
  }
  // Cel Damage HD: the third element of the first row of the second matrix (sa32), index 19 and number 15
  Operand op;decode_src12(op,Imm6(96+15),0,1,false,7,false);op.swizzle[0]=SwizzleChannel::C_X;check(read(op,19,0,1)[0]==34,"Cel Damage",15,19,0);
+ const auto zero=SwizzleChannel::C_0,unity=SwizzleChannel::C_1,x=SwizzleChannel::C_X;
+ for(int at=0;at<4;at++)for(int flags:{0,1})for(const auto rest:{x,zero}){Swizzle4 s{rest,rest,rest,rest};s[at]=unity;check(one_channel(s,Imm4(1<<at),flags)==(flags?-1:1),"the 1 of one channel",at,flags,at);
+  s={unity,unity,unity,unity};s[at]=zero;check(one_channel(s,Imm4(1<<at),flags)==0,"the 0 of one channel",at,flags,at);
+  s={unity,unity,unity,unity};s[at]=x;check(one_channel(s,Imm4(1<<at),flags)==-99,"the number itself",at,flags,at);}
  printf("%d checks, %d failures\n",checks,failures);return failures?1:0;}
 '''
 (out / 'probe.cpp').write_text(cpp, encoding='utf-8')

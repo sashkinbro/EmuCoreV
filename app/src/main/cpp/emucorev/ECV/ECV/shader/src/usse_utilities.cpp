@@ -1380,9 +1380,10 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
     if (op.bank == RegisterBank::IMMEDIATE || !get_reg_bank(params, op.bank)) {
         if (op.bank != RegisterBank::INDEXED1 && op.bank != RegisterBank::INDEXED2) {
             if (dest_comp_count == 1) {
-                if ((int)op.swizzle[0] >= (int)SwizzleChannel::C_0) {
-                    return get_correspond_constant_with_channel(b, op.swizzle[0]);
-                }
+                // the channel that is written, not the first one: Handball 16 makes the 1 of its w in .y and got 0, so nothing of its menu was drawn
+                const SwizzleChannel channel = op.swizzle[std::countr_zero(static_cast<unsigned>(dest_mask))];
+                if (channel >= SwizzleChannel::C_0)
+                    return apply_modifiers(b, utils, op.flags, get_correspond_constant_with_channel(b, channel));
             }
 
             spv::Id constant = spv::NoResult;
