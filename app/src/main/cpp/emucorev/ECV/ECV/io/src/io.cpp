@@ -85,6 +85,12 @@ static int no_device_result(const char *path) {
     return path && std::string_view(path).find(':') != std::string_view::npos ? SCE_ERROR_ERRNO_ENODEV : SCE_ERROR_ERRNO_ENOENT;
 }
 
+// The drive a path of the game names. savedata1: is there only while a save is mounted (measured on the console, twin56).
+static VitaIoDevice device_of(const IOState &io, const char *path) {
+    const auto device = device::get_device(path);
+    return device == VitaIoDevice::savedata1 && io.device_paths.savedata1.empty() ? VitaIoDevice::_INVALID : device;
+}
+
 // "savedata0:file" and "ux0:data/file": the drive itself or a folder right on it.
 static bool lies_in_a_system_folder(const char *path) {
     std::string_view rest(path);
@@ -217,6 +223,21 @@ void init_device_paths(IOState &io) {
     io.device_paths.addcont0 = "addcont/" + io.addcont;
 }
 
+bool mount_savedata(IOState &io, const fs::path &vita_fs_path, const std::string &title_id) {
+    const std::string path = "user/" + io.user_id + "/savedata/" + title_id;
+    boost::system::error_code error;
+    if (title_id.empty() || path == io.device_paths.savedata0 || !fs::is_directory(vita_fs_path / "ux0" / path, error))
+        return false;
+    io.device_paths.savedata1 = path;
+    return true;
+}
+
+bool unmount_savedata(IOState &io) {
+    const bool mounted = !io.device_paths.savedata1.empty();
+    io.device_paths.savedata1.clear();
+    return mounted;
+}
+
 void init_game_overlay(IOState &io, const fs::path &vita_fs_path) {
     io.overlay = GameOverlay::find(vita_fs_path, io.app_path, io.addcont);
     if (io.overlay)
@@ -324,8 +345,12 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
     // TODO: Handle dot-dot paths
 
     switch (device) {
-    case VitaIoDevice::savedata0: // Redirect savedata0: to ux0:user/00/savedata/<title_id>
-    case VitaIoDevice::savedata1: {
+    case VitaIoDevice::savedata1: { // Redirect savedata1: to the save another title left, see mount_savedata
+        relative_path = device::remove_device_from_path(relative_path, device, device_paths.savedata1);
+        device = VitaIoDevice::ux0;
+        break;
+    }
+    case VitaIoDevice::savedata0: { // Redirect savedata0: to ux0:user/00/savedata/<title_id>
         relative_path = device::remove_device_from_path(relative_path, device, device_paths.savedata0);
         device = VitaIoDevice::ux0;
         break;
@@ -406,7 +431,7 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
 }
 
 fs::path expand_path(IOState &io, const char *path, const fs::path &vita_fs_path) {
-    auto device = device::get_device(path);
+    auto device = device_of(io, path);
 
     const auto translated_path = translate_path(path, device, io.device_paths);
     const auto system_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
@@ -436,7 +461,7 @@ static std::shared_ptr<FileStream> stream_of(const IOState &io, const SceUID fd)
 }
 
 SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name, const bool make_folders) try {
-    auto device = device::get_device(path);
+    auto device = device_of(io, path);
     auto device_for_icase = device;
     if (device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", path);
@@ -735,7 +760,7 @@ SceOff tell_file(IOState &io, const SceUID fd, const char *export_name) {
 // Where the file of a path, or of a descriptor when there is one, lies on the host
 static int find_host_file(IOState &io, const char *file, const SceUID fd, const fs::path &vita_fs_path, const char *export_name, fs::path &file_path, unsigned int *file_mode) {
     if (fd == invalid_fd) {
-        auto device = device::get_device(file);
+        auto device = device_of(io, file);
         auto device_for_icase = device;
         if (device == VitaIoDevice::_INVALID) {
             LOG_ERROR("Cannot find device for path: {}", file);
@@ -946,7 +971,7 @@ int close_file(IOState &io, const SceUID fd, const char *export_name) {
 }
 
 int remove_file(IOState &io, const char *file, const fs::path &vita_fs_path, const char *export_name) {
-    auto device = device::get_device(file);
+    auto device = device_of(io, file);
     if (device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", file);
         return IO_ERROR(no_device_result(file));
@@ -980,7 +1005,7 @@ int remove_file(IOState &io, const char *file, const fs::path &vita_fs_path, con
 }
 
 int rename(IOState &io, const char *old_name, const char *new_name, const fs::path &vita_fs_path, const char *export_name) {
-    auto device = device::get_device(old_name);
+    auto device = device_of(io, old_name);
     if (device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", old_name);
         return IO_ERROR(no_device_result(old_name));
@@ -993,7 +1018,7 @@ int rename(IOState &io, const char *old_name, const char *new_name, const fs::pa
     }
 
     // the new name has its own device: `device` is already where the old one leads ("savedata0:" to "ux0:")
-    auto new_device = device::get_device(new_name);
+    auto new_device = device_of(io, new_name);
     if (new_device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", new_name);
         return IO_ERROR(no_device_result(new_name));
@@ -1034,7 +1059,7 @@ int rename(IOState &io, const char *old_name, const char *new_name, const fs::pa
 }
 
 SceUID open_dir(IOState &io, const char *path, const fs::path &vita_fs_path, const char *export_name) {
-    auto device = device::get_device(path);
+    auto device = device_of(io, path);
     auto device_for_icase = device;
     if (device == VitaIoDevice::_INVALID)
         return IO_ERROR(no_device_result(path));
@@ -1139,7 +1164,7 @@ SceUID read_dir(IOState &io, const SceUID fd, SceIoDirent *dent, const fs::path 
 }
 
 int create_dir(IOState &io, const char *dir, int mode, const fs::path &vita_fs_path, const char *export_name, const bool recursive) {
-    auto device = device::get_device(dir);
+    auto device = device_of(io, dir);
     if (device == VitaIoDevice::_INVALID)
         return IO_ERROR(no_device_result(dir));
     const auto translated_path = translate_path(dir, device, io.device_paths);
@@ -1184,7 +1209,7 @@ int close_dir(IOState &io, const SceUID fd, const char *export_name) {
 }
 
 int remove_dir(IOState &io, const char *dir, const fs::path &vita_fs_path, const char *export_name, const bool with_contents) {
-    auto device = device::get_device(dir);
+    auto device = device_of(io, dir);
     if (device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", dir);
         return IO_ERROR(no_device_result(dir));

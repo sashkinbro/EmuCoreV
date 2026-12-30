@@ -618,6 +618,66 @@ TEST(SaveStateIoSession, RedirectionsAndPendingResultsSurviveALoad) {
     }
 }
 
+// Jetpack Joyride Deluxe looks for the save of the older game. savedata1: showed its own save instead and it asked about one that was not there.
+TEST(SaveDataMount, TheSaveOfAnotherTitleIsThereOnlyWhileItIsMounted) {
+    const fs::path device = scratch_dir("savedata-mount");
+    FakeEnv env(device);
+    env.io.user_id = "00";
+    env.io.savedata = "PCSE00537";
+    init_device_paths(env.io);
+    const auto put = [&](const char *title, const char *text) {
+        const fs::path folder = device / "ux0/user/00/savedata" / title;
+        fs::create_directories(folder);
+        std::ofstream((folder / "SAVE").string(), std::ios::binary) << text;
+    };
+    put("PCSE00537", "own");
+    put("PCSE00001", "older");
+    const auto read = [&](IOState &io, const char *path) -> std::string {
+        const SceUID fd = open_file(io, path, SCE_O_RDONLY, device, "test");
+        if (fd < 0)
+            return std::to_string(static_cast<uint32_t>(fd));
+        char text[16]{};
+        read_file(text, io, fd, 15, "test");
+        close_file(io, fd, "test");
+        return text;
+    };
+    const std::string none = std::to_string(static_cast<uint32_t>(SCE_ERROR_ERRNO_ENODEV));
+
+    EXPECT_EQ(read(env.io, "savedata1:SAVE"), none);
+    EXPECT_EQ(open_dir(env.io, "savedata1:", device, "test"), static_cast<int>(SCE_ERROR_ERRNO_ENODEV));
+    EXPECT_FALSE(unmount_savedata(env.io));
+    EXPECT_FALSE(mount_savedata(env.io, device, "PCSE00002")); // no such save
+    EXPECT_FALSE(mount_savedata(env.io, device, "PCSE00537")); // its own
+    EXPECT_EQ(read(env.io, "savedata1:SAVE"), none);
+
+    ASSERT_TRUE(mount_savedata(env.io, device, "PCSE00001"));
+    EXPECT_EQ(read(env.io, "savedata1:SAVE"), "older");
+    EXPECT_EQ(read(env.io, "savedata0:SAVE"), "own");
+
+    // a quick save keeps the mount; without one it stays readable for older versions
+    const auto block = [](IOState &io) { ss::BufferWriter buffer; ss::io_session::write(buffer, io); return buffer.data(); };
+    const auto parse = [](const std::vector<uint8_t> &data, ss::io_session::Session &session) {
+        ss::BufferReader reader(data.data(), data.size());
+        std::string error;
+        return ss::io_session::parse(reader, session, error) && reader.remaining() == 0;
+    };
+    const std::vector<uint8_t> mounted = block(env.io);
+    EXPECT_TRUE(unmount_savedata(env.io));
+    EXPECT_EQ(read(env.io, "savedata1:SAVE"), none);
+    const std::vector<uint8_t> unmounted = block(env.io);
+    EXPECT_EQ(unmounted[4], ss::io_session::kVersion);
+    ss::io_session::Session session;
+    ASSERT_TRUE(parse(mounted, session));
+    ss::io_session::apply(env.io, session);
+    EXPECT_EQ(read(env.io, "savedata1:SAVE"), "older");
+    ASSERT_TRUE(parse(unmounted, session));
+    ss::io_session::apply(env.io, session);
+    EXPECT_EQ(read(env.io, "savedata1:SAVE"), none);
+    std::vector<uint8_t> outside = mounted;
+    outside[outside.size() - 9] = '/';
+    EXPECT_FALSE(parse(outside, session));
+}
+
 TEST(SaveStateIoSession, AnOlderStateKeepsTheRedirectionsOfTheRunningGame) {
     ss::BufferWriter buffer;
     buffer.i32(3);

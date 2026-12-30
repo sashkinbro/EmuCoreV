@@ -180,6 +180,7 @@ struct IOState {
     struct DevicePaths {
         std::string app0;
         std::string savedata0;
+        std::string savedata1; // the save of another title while the game has it mounted, else empty
         std::string addcont0;
     } device_paths;
 

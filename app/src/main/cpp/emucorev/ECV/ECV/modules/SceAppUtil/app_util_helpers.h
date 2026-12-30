@@ -50,6 +50,24 @@ struct SlotEntry {
     std::uint64_t modified_key = 0;
 };
 
+// What sceAppUtilSaveDataMount takes for the name of a title (four capitals, five digits, zeros after them up to 16 bytes)
+// and for a passcode (32 letters, digits, '-' or '_', no end mark), as apputil.suprx checks them.
+inline bool is_title_id(const char *id) {
+    if (!id || strnlen(id, 10) != 9)
+        return false;
+    for (int i = 0; i < 9; i++) {
+        if (i < 4 ? (id[i] < 'A' || id[i] > 'Z') : (id[i] < '0' || id[i] > '9'))
+            return false;
+    }
+    return std::all_of(id + 10, id + 16, [](const char c) { return c == 0; });
+}
+
+inline bool is_passcode(const char *passcode) {
+    return passcode && std::all_of(passcode, passcode + 32, [](const char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+    });
+}
+
 constexpr std::uint64_t modified_time_key(int year, int month, int day, int hour, int minute, int second, std::uint32_t microsecond) {
     std::uint64_t k = static_cast<std::uint64_t>(year);
     k = k * 13 + static_cast<std::uint64_t>(month);

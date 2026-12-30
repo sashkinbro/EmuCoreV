@@ -35,6 +35,11 @@ struct IOState;
 inline SceUID invalid_fd = -1;
 
 void init_device_paths(IOState &io);
+
+// savedata1: is the save of another title, which a game mounts to take something over from it. False if that title has no save.
+bool mount_savedata(IOState &io, const fs::path &vita_fs_path, const std::string &title_id);
+// False if none is mounted.
+bool unmount_savedata(IOState &io);
 // Looks for the files a player laid over the game (ux0:rePatch, ux0:reAddcont). After the paths of the devices are known.
 void init_game_overlay(IOState &io, const fs::path &vita_fs_path);
 // A file of the game as the game sees it: from the overlay when that has it.

@@ -42,3 +42,28 @@ TEST(AppUtilBootParam, MalformedAppVerIsZero) {
     EXPECT_EQ(app_util::boot_param_app_version("0a.05"), 0u);
     EXPECT_EQ(app_util::boot_param_app_version("001.05"), 0u);
 }
+
+// Console, twin56: a wrong name or passcode is a wrong parameter (80100600).
+TEST(AppUtilSaveDataMount, NamesAndPasscodesAreCheckedAsOnTheConsole) {
+    const auto title = [](const char *text, const char rest = 0) {
+        char id[16]{};
+        std::strncpy(id, text, sizeof(id));
+        id[12] = rest;
+        return app_util::is_title_id(id);
+    };
+    EXPECT_TRUE(title("PCSE00537"));
+    for (const char *bad : { "", "PCSE0000", "PCSE000000", "pcse00000", "PCS000000", "PCSE0000A", "../PCSE00" })
+        EXPECT_FALSE(title(bad)) << bad;
+    EXPECT_FALSE(title("PCSE00537", 'x'));
+    EXPECT_FALSE(app_util::is_title_id(nullptr));
+
+    std::string passcode(32, '0');
+    EXPECT_TRUE(app_util::is_passcode(passcode.c_str()));
+    passcode[0] = 'z', passcode[1] = 'A', passcode[2] = '-', passcode[31] = '_';
+    EXPECT_TRUE(app_util::is_passcode(passcode.c_str()));
+    passcode[31] = 0;
+    EXPECT_FALSE(app_util::is_passcode(passcode.c_str()));
+    passcode[31] = '.';
+    EXPECT_FALSE(app_util::is_passcode(passcode.c_str()));
+    EXPECT_FALSE(app_util::is_passcode(nullptr));
+}
