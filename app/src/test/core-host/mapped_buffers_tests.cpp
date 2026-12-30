@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 
 using emucorev::savestate::buffers_of_mappings;
@@ -37,6 +38,39 @@ Answer ask(const Live &live, const std::vector<Buffer> &saved) {
         answer.addresses.push_back(buffer->address);
     return answer;
 }
+struct FakeBuffer {
+    void *mapped_data;
+    uint64_t size;
+};
+
+// The room behind a range once grew while the check of the load still counted with the old 4 KiB: no save loaded any more
+TEST(MappedBuffers, TheBufferTheRendererMakesTakesASave) {
+    std::vector<uint8_t> memory(1);
+    for (const uint32_t size : { 0x1000u, 0x100000u, 0x3700000u }) {
+        const FakeBuffer made{ memory.data(), renderer::vulkan::mapped_buffer_bytes(size) };
+        EXPECT_TRUE(emucorev::savestate::mirrors_mapping(&made, size));
+        const FakeBuffer other{ memory.data(), renderer::vulkan::mapped_buffer_bytes(size + 0x1000) }, unmapped{ nullptr, made.size };
+        EXPECT_FALSE(emucorev::savestate::mirrors_mapping(&other, size));
+        EXPECT_FALSE(emucorev::savestate::mirrors_mapping(&unmapped, size));
+        EXPECT_FALSE(emucorev::savestate::mirrors_mapping<FakeBuffer>(nullptr, size));
+        EXPECT_LE(emucorev::savestate::saved_mapping_bytes(size), made.size); // the page behind the range is in the buffer
+    }
+}
+
+TEST(MappedBuffers, WhatASaveHoldsOfARangeStaysTheSame) { // or the saves of the players do not load
+    EXPECT_EQ(emucorev::savestate::saved_mapping_bytes(0x100000), 0x101000u);
+    EXPECT_EQ(emucorev::savestate::saved_mapping_bytes(0xFFFFF000u), 0x100000000ull);
+}
+
+TEST(MappedBuffers, NothingOldIsLeftBehindTheRange) {
+    constexpr uint32_t size = 0x2000;
+    std::vector<uint8_t> memory(size, 0x5A), gpu(renderer::vulkan::mapped_buffer_bytes(size) + 16, 0xEE);
+    emucorev::savestate::mirror_of_memory(gpu.data(), memory.data(), size);
+    EXPECT_TRUE(std::all_of(gpu.begin(), gpu.begin() + size, [](uint8_t b) { return b == 0x5A; }));
+    EXPECT_TRUE(std::all_of(gpu.begin() + size, gpu.end() - 16, [](uint8_t b) { return b == 0; }));
+    EXPECT_TRUE(std::all_of(gpu.end() - 16, gpu.end(), [](uint8_t b) { return b == 0xEE; }));
+}
+
 } // namespace
 
 TEST(MappedBuffers, EveryRangeGetsItsContents) {

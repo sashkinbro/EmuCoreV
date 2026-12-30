@@ -26,6 +26,7 @@
 #include <renderer/shared_memory_read.h>
 #include <renderer/types.h>
 #include <renderer/shaders.h>
+#include <renderer/vulkan/mapped_tail.h>
 #include <renderer/vulkan/functions.h>
 #include <renderer/vulkan/gpu_caps_probe.h>
 #include <renderer/vulkan/state.h>
@@ -2568,7 +2569,7 @@ void VKState::set_screen_filter(const std::string_view &filter) {
 
 bool VKState::map_memory_page_table_fallback(MemState &mem, Ptr<void> address, uint32_t size) {
     constexpr vk::BufferUsageFlags mapped_memory_flags = vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress | vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc;
-    vkutil::Buffer buffer(size + KiB(4));
+    vkutil::Buffer buffer(mapped_buffer_bytes(size, KiB(4)));
     constexpr vma::AllocationCreateInfo memory_mapped_alloc = {
         .flags = vma::AllocationCreateFlagBits::eMapped | vma::AllocationCreateFlagBits::eHostAccessRandom,
         .usage = vma::MemoryUsage::eAutoPreferHost,
@@ -2636,13 +2637,13 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
 
         // The guest range starts at the same offset inside its host page as in guest addresses, so the host pages of the buffer line
         // up with the host-page grid of guest addresses: an mprotect trap (texture/surface write traps, aligned to host pages in guest
-        // addresses) covers exactly the guest bytes it covers in the linear arena. 0 with 4 KiB host pages. 4 KiB after the range:
-        // slack for reads just past its end (as the other methods have).
+        // addresses) covers exactly the guest bytes it covers in the linear arena. 0 with 4 KiB host pages. The tail behind the
+        // range is for reads past its end (mapped_tail.h).
         const uint32_t host_page = static_cast<uint32_t>(std::max<int>(mem.host_page_size, static_cast<int>(KiB(4))));
         const uint32_t page_offset = address.address() % host_page;
         native_buffer::Import imp;
         std::string detail;
-        const native_buffer::ImportResult imported = native_buffer::import(*this, uint64_t(size) + page_offset + KiB(4), mapped_memory_flags, true, imp, detail);
+        const native_buffer::ImportResult imported = native_buffer::import(*this, mapped_buffer_bytes(size, page_offset), mapped_memory_flags, true, imp, detail);
         if (imported != native_buffer::ImportResult::Ok) {
             if (imported == native_buffer::ImportResult::Atomics)
                 ahb_atomics_broken.store(true, std::memory_order_relaxed);
@@ -2662,9 +2663,8 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
         break;
     }
     case MappingMethod::PageTable: {
-        // add 4 KiB because we can as an easy way to prevent crashes due to memory accesses right after the memory boundary
-        // also make sure later the mapped address is 4K aligned
-        vkutil::Buffer buffer(size + KiB(4));
+        // with the tail behind the range (mapped_tail.h) and 4 KiB to begin at an aligned address
+        vkutil::Buffer buffer(mapped_buffer_bytes(size, KiB(4)));
         // HostCached is required, not preferred
         constexpr vma::AllocationCreateInfo memory_mapped_alloc = {
             .flags = vma::AllocationCreateFlagBits::eMapped | vma::AllocationCreateFlagBits::eHostAccessRandom,
@@ -2815,7 +2815,7 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
                 return there;
             });
         }
-        vkutil::Buffer buffer(size + KiB(4));
+        vkutil::Buffer buffer(mapped_buffer_bytes(size));
         // copied from as well: a new surface over bytes the GPU has just written there (try_upload_guest_content)
         constexpr vk::BufferUsageFlags double_buffer_flags = mapped_memory_flags | vk::BufferUsageFlagBits::eTransferSrc;
         constexpr vma::AllocationCreateInfo double_buffer_alloc = {

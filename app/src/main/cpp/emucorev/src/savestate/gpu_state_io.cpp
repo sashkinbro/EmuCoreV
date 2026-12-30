@@ -332,14 +332,14 @@ bool capture_gpu_state(EmuEnvState &env, GpuSnapshot &snapshot, std::string &err
         }
         for (const auto &[address, mapping] : state.mapped_memories) {
             const auto *buffer = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
-            if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(mapping.size) + page_size) {
+            if (!mirrors_mapping(buffer, mapping.size)) {
                 error = "GPU mapped buffer is unavailable";
                 return false;
             }
             GpuBufferSnapshot saved{ address, mapping.size, {} };
             const auto *gpu = static_cast<const uint8_t *>(buffer->mapped_data);
             const auto *cpu = Ptr<const uint8_t>(address).get(env.mem);
-            if (!capture_gpu_buffer_pages_to_store(cpu, gpu, mapping.size, buffer->size,
+            if (!capture_gpu_buffer_pages_to_store(cpu, gpu, mapping.size, saved_mapping_bytes(mapping.size),
                     maximum_page_payload, *staged.page_store, saved.pages, error)) {
                 std::ostringstream message;
                 message << error << " (mapping address=0x" << std::hex << std::uppercase << address << std::dec
@@ -773,7 +773,7 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
         // recorded with a zero-copy method: every mirror starts as a copy of guest RAM
         for (const auto &[address, mapping] : state.mapped_memories) {
             const auto *buffer = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
-            if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(mapping.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
+            if (!mirrors_mapping(buffer, mapping.size)) { error = "invalid restored GPU mapping"; return false; }
         }
     }
     for (const auto &target : snapshot.targets) {
@@ -790,7 +790,7 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
         const GpuBufferSnapshot &saved = *entry_saved;
         const auto entry = state.mapped_memories.find(saved.address);
         const auto *buffer = std::get_if<vkutil::Buffer>(&entry->second.buffer_impl);
-        if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(saved.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
+        if (!mirrors_mapping(buffer, saved.size)) { error = "invalid restored GPU mapping"; return false; }
     }
     for (const auto &clock : snapshot.clocks)
         if (!contexts.contains(clock.address)) { error = "missing saved GPU context"; return false; }
@@ -812,8 +812,7 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
         for (auto &[address, mapping] : state.mapped_memories) {
             auto *buffer = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
             auto *gpu = static_cast<uint8_t *>(buffer->mapped_data);
-            std::memcpy(gpu, Ptr<const void>(address).get(env.mem), mapping.size);
-            std::memset(gpu + mapping.size, 0, page_size);
+            mirror_of_memory(gpu, Ptr<const void>(address).get(env.mem), mapping.size);
             state.allocator.flushAllocation(buffer->allocation, 0, buffer->size);
         }
     }
@@ -821,10 +820,9 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
         const GpuBufferSnapshot &saved = *entry_saved;
         const auto entry = state.mapped_memories.find(saved.address);
         auto *buffer = std::get_if<vkutil::Buffer>(&entry->second.buffer_impl);
-        if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(saved.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
+        if (!mirrors_mapping(buffer, saved.size)) { error = "invalid restored GPU mapping"; return false; }
         auto *gpu = static_cast<uint8_t *>(buffer->mapped_data);
-        std::memcpy(gpu, Ptr<const void>(saved.address).get(env.mem), saved.size);
-        std::memset(gpu + saved.size, 0, page_size);
+        mirror_of_memory(gpu, Ptr<const void>(saved.address).get(env.mem), saved.size);
         std::array<uint8_t, page_size> staged_page{};
         for (const auto &page : saved.pages) {
             if (page.bytes.size() == page_size) {

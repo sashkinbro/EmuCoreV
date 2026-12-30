@@ -6,7 +6,10 @@
 
 #pragma once
 
+#include <renderer/vulkan/mapped_tail.h>
+
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -33,6 +36,24 @@ bool buffers_of_mappings(const Live &live, const std::vector<Saved> &saved, std:
         return false;
     }
     return true;
+}
+
+// What a save holds of a range: its pages and the one page behind it. That is the format of every save there is and does not change with the
+// room the renderer leaves behind a range: the rest of that room is only ever read by accident and holds nothing of the game.
+constexpr uint64_t saved_mapping_bytes(const uint32_t size) {
+    return static_cast<uint64_t>(size) + 4096;
+}
+
+// Is this the buffer the renderer makes for a range of this size? Asked before anything is written into it.
+template <typename Buffer>
+bool mirrors_mapping(const Buffer *buffer, const uint32_t size) {
+    return buffer && buffer->mapped_data && buffer->size == renderer::vulkan::mapped_buffer_bytes(size);
+}
+
+// The buffer of a range as it is before the saved pages come into it: a copy of the memory of the game, nothing behind it
+inline void mirror_of_memory(uint8_t *gpu, const void *memory, const uint32_t size) {
+    std::memcpy(gpu, memory, size);
+    std::memset(gpu + size, 0, renderer::vulkan::mapped_tail_bytes);
 }
 
 } // namespace emucorev::savestate

@@ -108,7 +108,7 @@ GpuCaps probe_gpu_caps(vk::PhysicalDevice device, const std::vector<vk::Extensio
 
 ForcedPaths read_forced_paths(const std::string &flag_dir) {
     ForcedPaths f;
-#ifndef NDEBUG
+#if !defined(NDEBUG) || ECV_ORACLE // the measuring builds have no asserts but the same switches
     // host/replay/lab: ECV_FORCE_PATHS=name,name (same names as the flag files)
     if (const char *env = std::getenv("ECV_FORCE_PATHS")) {
         std::string_view list(env);

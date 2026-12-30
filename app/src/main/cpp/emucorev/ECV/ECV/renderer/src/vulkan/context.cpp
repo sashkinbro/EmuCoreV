@@ -57,6 +57,7 @@
 #include <ecv_gpu_trace.h>
 #include <thread>
 #include <android/log.h>
+#include <sys/system_properties.h>
 #endif
 
 namespace renderer::vulkan {
@@ -717,12 +718,63 @@ void VKContext::begin_next_prerender() {
     prerender_cmd.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
 }
 
+#if ECV_LAB_PROF
+// lab (setprop debug.ecv.crumb 1): every command buffer goes to the GPU alone and is waited for, so that a lost device names the work that lost it
+static bool crumbs_wanted() {
+#ifdef __ANDROID__
+    static const bool wanted = [] {
+        char text[PROP_VALUE_MAX] = {};
+        return __system_property_get("debug.ecv.crumb", text) > 0 && text[0] == '1';
+    }();
+    return wanted;
+#else
+    return false;
+#endif
+}
+
+static void crumb_wait(VKState &state, const char *where, uint64_t scene, size_t part, size_t parts) {
+    if (!crumbs_wanted())
+        return;
+    try {
+        state.general_queue.waitIdle();
+    } catch (const vk::DeviceLostError &) {
+        ecv::oracle::gpu::flush_now();
+        std::string ranges;
+        for (const auto &[start, mapping] : state.mapped_memories)
+            ranges += fmt::format(" 0x{:X}..0x{:X}", start, start + mapping.size);
+        LOG_ERROR("CRUMB mapped{}", ranges);
+        LOG_ERROR("CRUMB the GPU was lost by {} of scene {}, command buffer {} of {}", where, scene, part, parts);
+        throw;
+    }
+}
+
+// all but the last one, which goes the usual way
+static size_t crumb_submit(VKState &state, std::vector<vk::CommandBuffer> &cmds, const char *where, uint64_t scene) {
+    const size_t parts = cmds.size();
+    if (!crumbs_wanted())
+        return parts;
+    crumb_wait(state, "work submitted elsewhere, before", scene, 0, parts);
+    for (size_t i = 0; i + 1 < parts; i++) {
+        vk::SubmitInfo one{};
+        one.setCommandBuffers(cmds[i]);
+        state.general_queue.submit(one, nullptr);
+        crumb_wait(state, where, scene, i + 1, parts);
+    }
+    if (parts > 1)
+        cmds.erase(cmds.begin(), cmds.end() - 1);
+    return parts;
+}
+#endif
+
 void VKContext::split_prerender() {
     if (!is_recording || !prerender_cmd)
         return;
 
     prerender_cmd.end();
     cmdbuffers_to_submit.push_back(prerender_cmd);
+#if ECV_LAB_PROF
+    const size_t crumb_parts = crumb_submit(state, cmdbuffers_to_submit, "split_prerender", scene_timestamp);
+#endif
     vk::SubmitInfo submit_info{};
     submit_info.setCommandBuffers(cmdbuffers_to_submit);
     uint64_t timeline_value = 0;
@@ -741,6 +793,9 @@ void VKContext::split_prerender() {
         state.log_device_fault();
         throw;
     }
+#if ECV_LAB_PROF
+    crumb_wait(state, "split_prerender", scene_timestamp, crumb_parts, crumb_parts);
+#endif
     state.wait_submit_if_backpressure(timeline_value);
     state.decode_cost.on_submit(cmdbuffers_to_submit, timeline_value);
     cmdbuffers_to_submit.clear();
@@ -1623,6 +1678,9 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     vk::Fence fence = next_fence;
     next_fence = nullptr;
 
+#if ECV_LAB_PROF
+    const size_t crumb_parts = crumb_submit(state, cmdbuffers_to_submit, "stop_recording", scene_timestamp);
+#endif
     vk::SubmitInfo submit_info{};
     submit_info.setCommandBuffers(cmdbuffers_to_submit);
     // timeline submit tracking: this submit also signals the next value; the fence stays for the per-scene recycling
@@ -1660,6 +1718,9 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         state.log_device_fault();
         throw;
     }
+#if ECV_LAB_PROF
+    crumb_wait(state, "stop_recording", scene_timestamp, crumb_parts, crumb_parts);
+#endif
     state.wait_submit_if_backpressure(timeline_value);
     state.decode_cost.on_submit(cmdbuffers_to_submit, timeline_value);
     cmdbuffers_to_submit.clear();
