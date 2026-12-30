@@ -19,7 +19,7 @@ import java.io.File
 object InstallLeftovers {
     private const val TAG = "InstallLeftovers"
     private const val MIN_AGE_MS = 30 * 60 * 1000L
-    private val name = Regex("""^(.+)\.(pkg|install|patch|promote|backup)-[0-9a-fA-F-]+(_dec)?$""")
+    private val name = Regex("""^(.+)\.(pkg|install|patch|promote|backup|merge)-[0-9a-fA-F-]+(_dec)?$""")
 
     fun isLeftover(directoryName: String): Boolean = name.matches(directoryName)
 
@@ -27,6 +27,9 @@ object InstallLeftovers {
     fun ownerOf(directoryName: String): String? = name.matchEntire(directoryName)?.groupValues?.get(1)
 
     private fun isBackup(directoryName: String): Boolean = name.matchEntire(directoryName)?.groupValues?.get(2) == "backup"
+
+    /** A whole patch on its way into the game: the core finishes it at its next start (staged_install.h). Never rubbish while the game is there. */
+    fun isUnfinishedMerge(directoryName: String): Boolean = name.matchEntire(directoryName)?.groupValues?.get(2) == "merge"
 
     /** Nothing happens while an install runs. Returns how many folders were put back or deleted. */
     fun sweep(context: Context): Int {
@@ -49,7 +52,8 @@ object InstallLeftovers {
             }
             leftovers.forEach { directory ->
                 // a backup is only rubbish once the folder it was made of is there
-                val needed = isBackup(directory.name) && !File(parent, ownerOf(directory.name)!!).exists()
+                val ownerIsThere = File(parent, ownerOf(directory.name)!!).exists()
+                val needed = if (isUnfinishedMerge(directory.name)) ownerIsThere else isBackup(directory.name) && !ownerIsThere
                 if (!needed && directory.exists() && nowMs - directory.lastModified() >= MIN_AGE_MS && directory.deleteRecursively()) {
                     handled++
                     log("removed ${directory.name}")

@@ -57,6 +57,9 @@ internal data class GuestTransferRecord(
     val iconPath: String = "",
     /** Refused before downloading: not PS Vita content. */
     val unsupported: Boolean = false,
+    /** How often the update of the installed game may still be asked for; 0 when there is nothing to ask. See [GuestGamePatches]. */
+    val patchChecksLeft: Int = 0,
+    val patchCheckedAtMs: Long = 0L,
 ) {
     /** Queued with the system background downloader: the system installs it when the download completes. */
     val isSystemTask: Boolean
@@ -299,7 +302,55 @@ internal object GuestTransferLogic {
     const val BGDL_TYPE_ADDON = 0x17
     const val BGDL_TYPE_THEME = 0x0C
 
-    fun isInstallableType(type: Int): Boolean = type == BGDL_TYPE_GAME || type == BGDL_TYPE_ADDON || type == BGDL_TYPE_THEME
+    /** Ours, never the guest's: the update that follows an installed game. */
+    const val TYPE_GAME_PATCH = 0x1000
+
+    fun isInstallableType(type: Int): Boolean =
+        type == BGDL_TYPE_GAME || type == BGDL_TYPE_ADDON || type == BGDL_TYPE_THEME || type == TYPE_GAME_PATCH
+
+    const val PATCH_CHECKS = 6
+    private const val PATCH_CHECK_INTERVAL_MS = 60_000L
+    private const val PATCH_CHECK_RARE_INTERVAL_MS = 600_000L
+
+    /** A task whose package is installed; the game of a system task is followed by the question for its update. */
+    fun installedRecord(entry: GuestTransferRecord, nowMs: Long): GuestTransferRecord = entry.copy(
+        phase = GuestTransferPhase.INSTALLED.name,
+        installPercent = 100,
+        updatedAtMs = nowMs,
+        patchChecksLeft = if (entry.isSystemTask && entry.bgdlType == BGDL_TYPE_GAME) PATCH_CHECKS else 0,
+        patchCheckedAtMs = 0L,
+    )
+
+    fun isPatchCheckDue(entry: GuestTransferRecord, nowMs: Long): Boolean =
+        entry.patchChecksLeft > 0 && entry.phaseValue == GuestTransferPhase.INSTALLED &&
+            (entry.patchCheckedAtMs <= 0L || nowMs - entry.patchCheckedAtMs !in 0 until
+                (if (entry.patchChecksLeft == 1) PATCH_CHECK_RARE_INTERVAL_MS else PATCH_CHECK_INTERVAL_MS))
+
+    /** A question without a use: a server that refuses is given up in the end, a missing network ([answered] false) never, it is only asked less often. */
+    fun failedPatchCheck(entry: GuestTransferRecord, answered: Boolean, nowMs: Long): GuestTransferRecord = entry.copy(
+        patchChecksLeft = (entry.patchChecksLeft - 1).coerceAtLeast(if (answered) 0 else 1),
+        patchCheckedAtMs = nowMs,
+    )
+
+    /** The task that downloads [patch] and puts it on the game task [game] installed. */
+    fun patchRecord(game: GuestTransferRecord, patch: GamePatch, dmId: Long, filePath: String, nowMs: Long): GuestTransferRecord =
+        GuestTransferRecord(
+            key = dmId.toString(),
+            url = patch.url,
+            filePath = filePath,
+            dmId = dmId,
+            titleId = game.titleId,
+            contentId = game.contentId,
+            title = patchTitle(game, patch),
+            phase = GuestTransferPhase.QUEUED.name,
+            bytesTotal = patch.size,
+            updatedAtMs = nowMs,
+            bgdlId = game.bgdlId,
+            bgdlType = TYPE_GAME_PATCH,
+        )
+
+    fun patchTitle(game: GuestTransferRecord, patch: GamePatch): String =
+        "${game.title.ifBlank { patch.title }.ifBlank { game.titleId }} (${patch.version})"
 
     /**
      * System tasks whose package is complete and not installed yet: finished DownloadManager rows of live
@@ -308,9 +359,12 @@ internal object GuestTransferLogic {
     fun pendingInstalls(
         entries: List<GuestTransferRecord>,
         rows: Map<Long, DownloadRow>,
+        runningTitleId: String = "",
         fileExists: (String) -> Boolean,
     ): List<GuestTransferRecord> = entries.filter { entry ->
         if (!entry.isSystemTask || !fileExists(entry.filePath)) return@filter false
+        // the files of a game are not changed under it: its update waits until it is closed
+        if (entry.bgdlType == TYPE_GAME_PATCH && entry.titleId.equals(runningTitleId, ignoreCase = true)) return@filter false
         when (entry.phaseValue) {
             GuestTransferPhase.DOWNLOADED, GuestTransferPhase.INSTALLING -> true
             in LIVE_PHASES -> rows[entry.dmId]?.status == STATUS_SUCCESSFUL

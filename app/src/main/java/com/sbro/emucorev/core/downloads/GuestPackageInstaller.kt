@@ -71,7 +71,7 @@ object GuestPackageInstaller {
         lastReconcileMs = System.currentTimeMillis()
         scheduleSweepOnce(context)
         try {
-            GuestDownloads.pendingInstalls(context).forEach { entry -> schedule(context, entry.key) }
+            (GuestDownloads.pendingInstalls(context) + GuestDownloads.pendingPatchChecks(context)).forEach { entry -> schedule(context, entry.key) }
         } catch (error: Throwable) {
             Log.w(TAG, "reconcile failed", error)
         }
@@ -148,7 +148,7 @@ object GuestPackageInstaller {
         val now = System.currentTimeMillis()
         if (installed) {
             GuestDownloads.updateRecord(context, key) {
-                it.copy(phase = GuestTransferPhase.INSTALLED.name, installPercent = 100, updatedAtMs = now)
+                GuestTransferLogic.installedRecord(it, now)
             }
             // the task is done with; its package goes too, but only once the installed title is verified
             // (DownloadManager deletes the file with its row)
@@ -199,6 +199,8 @@ class GuestPackageInstallJobService : JobService() {
         scope.launch {
             try {
                 installs.withLock { GuestPackageInstaller.install(applicationContext, key) }
+                // not under the lock: a slow server must not hold up the other installs
+                GuestGamePatches.check(applicationContext, key)
             } catch (error: Throwable) {
                 Log.w("GuestPackageInstaller", "install job of $key failed", error)
             } finally {

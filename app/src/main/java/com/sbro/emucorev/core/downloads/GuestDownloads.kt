@@ -22,6 +22,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.sbro.emucorev.core.SaveStateBridge
 import java.io.File
 
 /**
@@ -304,12 +305,45 @@ object GuestDownloads {
         }
     }
 
+    /** The update [patch] of the game that task [game] installed, as a system task of its own; false when it could not be queued. */
+    internal fun downloadPatch(context: Context, game: GuestTransferRecord, patch: GamePatch): Boolean {
+        val directory = downloadsDir(context)
+        directory.mkdirs()
+        val backend = backend(context)
+        return store(context).update { entries ->
+            // asked twice, or queued by the user already
+            if (entries.any { it.url == patch.url && it.phaseValue !in setOf(GuestTransferPhase.DOWNLOAD_FAILED, GuestTransferPhase.INSTALLED) }) {
+                return@update entries to true
+            }
+            val usedNames = entries.map { File(it.filePath).name }.toSet()
+            val name = GuestTransferLogic.uniqueFileName(patch.url) { it in usedNames || File(directory, it).exists() }
+            val dmId = backend.enqueue(
+                DownloadRequestSpec(
+                    url = patch.url,
+                    headers = emptyList(),
+                    notificationTitle = GuestTransferLogic.patchTitle(game, patch),
+                    description = "",
+                    relativePath = "$DIRECTORY/$name",
+                )
+            )
+            if (dmId < 0) return@update entries to false
+            val record = GuestTransferLogic.patchRecord(game, patch, dmId, File(directory, name).absolutePath, System.currentTimeMillis())
+            GuestTransferLogic.prune(listOf(record) + entries) to true
+        }
+    }
+
+    /** Installed games whose update has not been asked for yet (or could not be). */
+    internal fun pendingPatchChecks(context: Context): List<GuestTransferRecord> {
+        val now = System.currentTimeMillis()
+        return store(context).read().filter { GuestTransferLogic.isPatchCheckDue(it, now) }
+    }
+
     /** System tasks ready to install (package complete); one registry read plus one DownloadManager query. */
     internal fun pendingInstalls(context: Context): List<GuestTransferRecord> {
         val entries = store(context).read()
         if (entries.none { it.isSystemTask }) return emptyList()
         val rows = backend(context).query(liveIds(entries.filter { it.isSystemTask }))
-        return GuestTransferLogic.pendingInstalls(entries, rows) { File(it).isFile }
+        return GuestTransferLogic.pendingInstalls(entries, rows, SaveStateBridge.runningTitleId()) { File(it).isFile }
     }
 
     internal fun record(context: Context, key: String): GuestTransferRecord? =

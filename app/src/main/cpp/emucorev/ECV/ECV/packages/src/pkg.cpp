@@ -513,6 +513,11 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
             continue;
         }
 
+        if (type == PkgType::PKG_TYPE_VITA_PATCH && staged_install::is_left_out_entry(byte_swap(entry.type), entry_data_size)) {
+            LOG_ERROR("This update is only a step from the one before it (it leaves out {}): install the whole update package", *relative_path);
+            return false;
+        }
+
         filesystem_error.clear();
         fs::create_directories(destination.parent_path(), filesystem_error);
         if (filesystem_error || !fs::is_directory(destination.parent_path())) {

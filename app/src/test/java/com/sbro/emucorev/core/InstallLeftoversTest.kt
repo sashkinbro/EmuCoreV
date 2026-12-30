@@ -27,7 +27,7 @@ class InstallLeftoversTest {
     @Test
     fun aTitleIsNotALeftoverAndALeftoverIsNotATitle() {
         listOf("PCSE00120", "PCSE00120_dec", "My.Homebrew", "VITASHELL", "x.pkg-").forEach { assertFalse(it, InstallLeftovers.isLeftover(it)) }
-        listOf("pkg", "install", "patch", "promote", "backup").forEach {
+        listOf("pkg", "install", "patch", "promote", "backup", "merge").forEach {
             assertEquals("PCSE00120", InstallLeftovers.ownerOf("PCSE00120.$it-1a2b-3c4d-5e6f-7081"))
         }
         assertTrue(InstallLeftovers.isLeftover("PCSE00120.pkg-1a2b-3c4d_dec"))
@@ -41,6 +41,15 @@ class InstallLeftoversTest {
         InstallLeftovers.sweep(folder.root, now)
         assertEquals("app/PCSE00120.backup-aa11", File(folder.root, "app/PCSE00120/eboot.bin").readText())
         assertEquals(listOf("PCSE00120"), File(folder.root, "app").list()!!.toList())
+    }
+
+    @Test
+    fun aStoppedPatchWaitsForItsGameAndGoesWithIt() {
+        directory("app/PCSE00120")
+        directory("app/PCSE00120.merge-aa11")
+        directory("app/PCSE00121.merge-bb22")
+        assertEquals(1, InstallLeftovers.sweep(folder.root, now))
+        assertEquals(setOf("PCSE00120", "PCSE00120.merge-aa11"), File(folder.root, "app").list()!!.toSet())
     }
 
     @Test

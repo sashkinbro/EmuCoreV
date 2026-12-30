@@ -86,7 +86,7 @@ internal class StorageCopy(
         private fun isNewer(a: File, b: File) = a.lastModified() - b.lastModified() > TIME_STEP_MS
 
         private fun children(folder: File) =
-            folder.listFiles().orEmpty().filterNot { InstallLeftovers.isLeftover(it.name) || it.name.endsWith(PART) }
+            folder.listFiles().orEmpty().filterNot { (InstallLeftovers.isLeftover(it.name) && !InstallLeftovers.isUnfinishedMerge(it.name)) || it.name.endsWith(PART) }
 
         private fun files(folder: File): Map<String, File> =
             folder.walkTopDown().filter { it.isFile && !it.name.endsWith(PART) }.associateBy { it.relativeTo(folder).invariantSeparatorsPath }

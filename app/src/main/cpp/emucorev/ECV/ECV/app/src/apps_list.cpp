@@ -21,6 +21,7 @@
 #include <emuenv/state.h>
 #include <io/state.h>
 #include <packages/sfo.h>
+#include <packages/staged_install.h>
 #include <util/fs.h>
 #include <util/log.h>
 
@@ -52,7 +53,9 @@ static fs::path get_apps_cache_path(const EmuEnvState &emuenv) {
 }
 
 static int64_t get_path_write_time(const fs::path &path) {
-    if (!fs::exists(path))
+    // without exceptions: one folder that cannot be read must not keep the core from starting
+    boost::system::error_code error;
+    if (!fs::exists(path, error))
         return -1;
 
     try {
@@ -72,7 +75,8 @@ static std::vector<AppCacheSource> collect_app_cache_sources(const EmuEnvState &
     for (const auto &entry : fs::directory_iterator(app_path)) {
         if (entry.path().empty() || !fs::is_directory(entry.path()) || entry.path().filename_is_dot() || entry.path().filename_is_dot_dot())
             continue;
-        if (entry.path().filename().string().ends_with("_dec"))
+        const std::string name = entry.path().filename().string();
+        if (name.ends_with("_dec") || name.find(".merge-") != std::string::npos)
             continue;
 
         const auto title_id = entry.path().filename().generic_string();
@@ -232,6 +236,7 @@ static std::vector<AppTime>::iterator find_app_time(
 } // namespace
 
 bool init_apps_list(EmuEnvState &emuenv) {
+    staged_install::finish_stopped_merges(emuenv.vita_fs_path / "ux0/app");
     if (!load_cached_apps(emuenv))
         return scan_apps(emuenv);
     return true;
