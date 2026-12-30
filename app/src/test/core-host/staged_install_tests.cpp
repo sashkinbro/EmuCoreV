@@ -148,3 +148,26 @@ TEST(StagedInstall, AStepOfAnUpdateIsKnownByTheFilesItLeavesOut) {
     EXPECT_FALSE(staged_install::is_left_out_entry(0xA0007818, 1088)); // digs.bin, in every package
     EXPECT_FALSE(staged_install::is_left_out_entry(0xA0000003, 0)); // a file that is really empty
 }
+
+// 30 Dec 2026: one icon that the emulator was not allowed to look at threw out of the library scan and the core did not
+// start at all. A name longer than any file system takes gives the same kind of answer: an error, not "absent"
+TEST(LibraryScan, AFileThatCannotBeLookedAtIsAbsentAndNothingIsThrown) {
+    Place place;
+    put(place.root / "app/PCSX00001/sce_sys/param.sfo", "sfo");
+    put(place.root / "app/loose.txt", "text");
+    const fs::path refused = place.root / "app" / std::string(5000, 'a');
+    boost::system::error_code error;
+    ASSERT_EQ(fs::status(refused, error).type(), fs::status_error) << "this system answers otherwise: the test shows nothing";
+
+    EXPECT_FALSE(fs_utils::is_there(refused));
+    EXPECT_FALSE(fs_utils::is_folder(refused));
+    EXPECT_EQ(fs_utils::write_time(refused), -1);
+    EXPECT_TRUE(fs_utils::folders_in(refused).empty());
+
+    EXPECT_TRUE(fs_utils::is_there(place.root / "app/PCSX00001/sce_sys/param.sfo"));
+    EXPECT_GT(fs_utils::write_time(place.root / "app/PCSX00001/sce_sys/param.sfo"), 0);
+    EXPECT_EQ(fs_utils::write_time(place.root / "app/none"), -1);
+    const auto folders = fs_utils::folders_in(place.root / "app");
+    ASSERT_EQ(folders.size(), 1u);
+    EXPECT_EQ(folders[0].filename().string(), "PCSX00001");
+}

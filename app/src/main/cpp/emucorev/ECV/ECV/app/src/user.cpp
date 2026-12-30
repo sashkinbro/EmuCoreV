@@ -66,15 +66,9 @@ void load_users(EmuEnvState &emuenv) {
     bool migrated_default_name = false;
 
     const auto user_path = emuenv.vita_fs_path / "ux0/user";
-    if (!fs::exists(user_path) || fs::is_empty(user_path))
-        return;
-
-    for (const auto &path : fs::directory_iterator(user_path)) {
-        if (!fs::is_directory(path))
-            continue;
-
+    for (const auto &path : fs_utils::folders_in(user_path)) {
         pugi::xml_document user_xml;
-        if (!user_xml.load_file((path.path() / "user.xml").c_str()))
+        if (!user_xml.load_file((path / "user.xml").c_str()))
             continue;
 
         const auto user_child = user_xml.child("user");
@@ -83,7 +77,7 @@ void load_users(EmuEnvState &emuenv) {
         if (!user_child.attribute("id").empty())
             user_id = user_child.attribute("id").as_string();
         else
-            user_id = path.path().stem().string();
+            user_id = path.stem().string();
 
         auto &user = user_list.users[user_id];
         user.id = user_id;

@@ -52,38 +52,19 @@ static fs::path get_apps_cache_path(const EmuEnvState &emuenv) {
     return emuenv.config_path / "gui-configs" / "apps-cache.xml";
 }
 
-static int64_t get_path_write_time(const fs::path &path) {
-    // without exceptions: one folder that cannot be read must not keep the core from starting
-    boost::system::error_code error;
-    if (!fs::exists(path, error))
-        return -1;
-
-    try {
-        return static_cast<int64_t>(fs::last_write_time(path));
-    } catch (const std::exception &e) {
-        LOG_WARN("Failed to read timestamp for '{}': {}", path, e.what());
-        return -1;
-    }
-}
-
 static std::vector<AppCacheSource> collect_app_cache_sources(const EmuEnvState &emuenv) {
     const fs::path app_path{ emuenv.vita_fs_path / "ux0/app" };
-    if (!fs::exists(app_path))
-        return {};
-
     std::vector<AppCacheSource> sources;
-    for (const auto &entry : fs::directory_iterator(app_path)) {
-        if (entry.path().empty() || !fs::is_directory(entry.path()) || entry.path().filename_is_dot() || entry.path().filename_is_dot_dot())
-            continue;
-        const std::string name = entry.path().filename().string();
+    for (const auto &folder : fs_utils::folders_in(app_path)) {
+        const std::string name = folder.filename().string();
         if (name.ends_with("_dec") || name.find(".merge-") != std::string::npos)
             continue;
 
-        const auto title_id = entry.path().filename().generic_string();
+        const auto title_id = folder.filename().generic_string();
         sources.push_back({
             .title_id = title_id,
-            .param_sfo_write_time = get_path_write_time(entry.path() / "sce_sys/param.sfo"),
-            .icon_write_time = get_path_write_time(entry.path() / "sce_sys/icon0.png"),
+            .param_sfo_write_time = fs_utils::write_time(folder / "sce_sys/param.sfo"),
+            .icon_write_time = fs_utils::write_time(folder / "sce_sys/icon0.png"),
         });
     }
 
@@ -189,7 +170,7 @@ static std::string resolve_existing_path(const EmuEnvState &emuenv, const fs::pa
         return {};
 
     if (path.is_absolute()) {
-        if (fs::exists(path))
+        if (fs_utils::is_there(path))
             return path.generic_string();
         return {};
     }
@@ -204,7 +185,7 @@ static std::string resolve_existing_path(const EmuEnvState &emuenv, const fs::pa
             continue;
 
         const fs::path candidate = root / path;
-        if (fs::exists(candidate))
+        if (fs_utils::is_there(candidate))
             return candidate.generic_string();
     }
 
@@ -244,7 +225,7 @@ bool init_apps_list(EmuEnvState &emuenv) {
 
 bool scan_apps(EmuEnvState &emuenv) {
     const fs::path app_path{ emuenv.vita_fs_path / "ux0/app" };
-    if (!fs::exists(app_path))
+    if (!fs_utils::is_there(app_path))
         return false;
 
     const auto sources = collect_app_cache_sources(emuenv);
@@ -267,7 +248,7 @@ bool scan_apps(EmuEnvState &emuenv) {
 
 bool load_cached_apps(EmuEnvState &emuenv) {
     const fs::path cache_path = get_apps_cache_path(emuenv);
-    if (!fs::exists(cache_path))
+    if (!fs_utils::is_there(cache_path))
         return false;
 
     pugi::xml_document doc;
@@ -362,7 +343,7 @@ void load_app_times(EmuEnvState &emuenv) {
 
     state.app_times.clear();
     const auto time_path{ emuenv.vita_fs_path / "ux0/user/time.xml" };
-    if (!fs::exists(time_path))
+    if (!fs_utils::is_there(time_path))
         return;
 
     pugi::xml_document doc;

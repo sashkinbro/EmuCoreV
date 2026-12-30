@@ -678,8 +678,10 @@ int write_file(SceUID fd, const void *data, const SceSize size, const IOState &i
                 if (!s.empty() && s.back() == '\n')
                     s.pop_back();
                 // Always log it. This is the guest telling us what went wrong in its own words
-                if (!s.empty())
+                if (!s.empty()) {
                     LOG_INFO("*** TTY: {}", s);
+                    LAB_IO("says: {}", s);
+                }
             }
 
             return size;

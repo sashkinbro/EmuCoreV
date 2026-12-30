@@ -22,6 +22,9 @@
 #include <fmt/format.h>
 #include <fmt/ostream.h>
 
+#include <cstdint>
+#include <vector>
+
 #ifdef _WIN32
 #define fseek _fseeki64
 #define ftell _ftelli64
@@ -36,6 +39,33 @@ namespace fs = boost::filesystem;
 #endif
 
 namespace fs_utils {
+
+// The questions of a library scan. They never throw: a file that may not be looked at (another app put it there,
+// a card with errors) counts as absent, it must not keep the emulator from starting.
+inline bool is_there(const fs::path &path) {
+    boost::system::error_code error;
+    return fs::exists(path, error) && !error;
+}
+inline bool is_folder(const fs::path &path) {
+    boost::system::error_code error;
+    return fs::is_directory(path, error) && !error;
+}
+// -1 when there is none to read
+inline int64_t write_time(const fs::path &path) {
+    boost::system::error_code error;
+    const auto time = fs::last_write_time(path, error);
+    return error ? -1 : static_cast<int64_t>(time);
+}
+// The folders right inside `path`; what cannot be read is left out
+inline std::vector<fs::path> folders_in(const fs::path &path) {
+    std::vector<fs::path> folders;
+    boost::system::error_code error;
+    for (fs::directory_iterator it(path, error), end; !error && it != end; it.increment(error)) {
+        if (is_folder(it->path()))
+            folders.push_back(it->path());
+    }
+    return folders;
+}
 
 /**
  * \brief  Construct a file name (optionally with an extension) to be placed in a Vita3K directory.
