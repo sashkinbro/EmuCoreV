@@ -296,6 +296,9 @@ private:
     std::unordered_set<uint64_t> prewarm_cold_vs_enqueued;
     std::unordered_set<uint64_t> prewarm_cold_fs_enqueued;
 
+    std::unordered_map<uint64_t, vk::Pipeline> computed_vertices;
+    vk::PipelineLayout computed_vertices_layouts[17]{};
+
     // VK_EXT_graphics_pipeline_library caches + independent descriptor set layouts + async LTO worker
     vk::PipelineLayout gpl_vert_layouts[17]{};
     vk::PipelineLayout gpl_frag_layouts[17]{};
@@ -343,6 +346,12 @@ private:
     vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false, uint64_t lto_pipeline_key = 0);
 
 public:
+    // The vertex program as a compute shader (features.compute_vertex_stores): made on the first draw with it. Render thread only.
+    struct ComputedVertices {
+        vk::Pipeline pipeline;
+        vk::PipelineLayout layout;
+    };
+    ComputedVertices retrieve_computed_vertices(const SceGxmVertexProgram &vertex_program, const shader::Hints &draw_hints, MemState &mem);
     bool uses_coherent_framebuffer_fetch() const { return support_coherent_framebuffer_fetch; }
     // start-up only, before any scene: the ROAA self-test failed; the render passes made so far (the test's) are dropped and every
     // render pass / pipeline from now on is built without the ROAA flags

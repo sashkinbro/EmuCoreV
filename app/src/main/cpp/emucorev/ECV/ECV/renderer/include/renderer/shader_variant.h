@@ -240,7 +240,7 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
                     if (attribute.streamIndex >= hints.vertex_streams->size())
                         continue;
                     const SceGxmVertexStream &stream = (*hints.vertex_streams)[attribute.streamIndex];
-                    if (!shader::vertex_attribute_is_pulled(attribute, stream))
+                    if (!hints.vertices_computed && !shader::vertex_attribute_is_pulled(attribute, stream))
                         continue;
                     put(0x50, 1);
                     put(attribute.regIndex, 2);
@@ -253,6 +253,9 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
         } else {
             put(0, 1);
         }
+        // only the compute shader of a program carries this byte
+        if (hints.vertices_computed)
+            put(0x43, 1);
     } else {
         put(canonical_color_hint_key(hints.color_format), 4);
         put(hints.raw_color_attachment_input ? 1 : 0, 1);

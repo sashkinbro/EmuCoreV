@@ -34,6 +34,9 @@ struct Hints {
     // memory itself (Vulkan with memory mapping, see shader/vertex_pull.h): the attributes with vertex_attribute_is_pulled() are then
     // read by the shader instead of the vertex input. nullptr: every attribute comes from the vertex input
     const std::vector<SceGxmVertexStream> *vertex_streams = nullptr;
+    // The vertex program as a compute shader, for its stores alone (a GPU whose vertex stage cannot write memory): it reads the index and
+    // all attributes itself (vertex_streams is set), nothing of its outputs is kept
+    bool vertices_computed = false;
     // color format of the surface, used when the GPU does not support features.support_unknown_format
     // I'm asking for the format instead of the base format as the swizzle might be used in future updates for surfaces with only 1 or 2 components
     SceGxmColorFormat color_format;

@@ -62,4 +62,14 @@ inline bool vertex_attribute_is_pulled(const SceGxmVertexAttribute &attribute, c
     return attribute.streamIndex < streams.size() && vertex_attribute_is_pulled(attribute, streams[attribute.streamIndex]);
 }
 
+// The vertex program as a compute shader (Hints::vertices_computed): one invocation computes the vertex of one index. Its push constants:
+struct ComputedVerticesConstants {
+    uint64_t indices = 0; // device address, a multiple of 2
+    uint32_t index_count = 0; // of one instance
+    uint32_t wide = 0; // 32-bit indices
+    uint32_t first = 0, end = 0; // the invocations of the whole draw (all instances one behind the other) that this dispatch computes
+};
+static_assert(sizeof(ComputedVerticesConstants) == 24);
+inline constexpr uint32_t COMPUTED_VERTICES_GROUP = 64; // invocations of a workgroup
+
 } // namespace shader

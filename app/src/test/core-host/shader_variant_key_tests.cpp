@@ -118,6 +118,29 @@ TEST(ShaderVariantKey, VertexKeyCoversEveryVertexHint) {
     EXPECT_NE(key(true, make_hints(&empty)), key(true, h)) << "empty vs absent";
 }
 
+// The compute shader of a vertex program that stores reads all attributes itself: it is another module, and there the place of an attribute
+// counts also where the vertex shader leaves it to the vertex input
+TEST(ShaderVariantKey, TheComputeShaderOfAVertexProgramIsAnotherModule) {
+    const auto attributes = make_attributes();
+    const std::vector<SceGxmVertexStream> streams(4, SceGxmVertexStream{ 32, 0 });
+    auto h = make_hints(&attributes);
+    h.vertex_streams = &streams;
+    const auto vertex = key(true, h);
+    h.vertices_computed = true;
+    const auto computed = key(true, h);
+    EXPECT_NE(vertex, computed);
+
+    auto moved = attributes;
+    moved[0].offset += 4;
+    h.attributes = &moved;
+    EXPECT_NE(key(true, h), computed);
+
+    h.attributes = &attributes;
+    const std::vector<SceGxmVertexStream> wider(4, SceGxmVertexStream{ 64, 0 });
+    h.vertex_streams = &wider;
+    EXPECT_NE(key(true, h), computed);
+}
+
 TEST(ShaderVariantKey, UnusedStateDoesNotSplitTheCache) {
     const auto attributes = make_attributes();
     const auto base = make_hints(&attributes);

@@ -227,6 +227,13 @@ spv::Id shader::usse::USSETranslatorVisitor::do_fetch_texture(const spv::Id tex,
         }
     }
 
+    if (m_spirv_params.no_derivatives && (op == spv::OpImageSampleImplicitLod || op == spv::OpImageSampleProjImplicitLod)) {
+        op = op == spv::OpImageSampleImplicitLod ? spv::OpImageSampleExplicitLod : spv::OpImageSampleProjExplicitLod;
+        params.resize(2);
+        params.push_back(spv::ImageOperandsLodMask);
+        params.push_back(lod_mode == 1 && extra1 != spv::NoResult ? extra1 : m_b.makeFloatConstant(0.0f));
+    }
+
     image_sample = m_b.createOp(op, type_f32_v[4], params);
 
     if (m_spirv_params.sampler_casts_constant != spv::NoResult && m_spirv_params.render_info_id != spv::NoResult

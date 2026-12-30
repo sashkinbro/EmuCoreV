@@ -1044,7 +1044,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             support_dyn_rendering = support_local_read = gpu_strategy.render_path == RenderPath::DynamicRendering;
             use_dynamic_rendering = support_dyn_rendering;
             // USSE buffer stores need the stage's stores-and-atomics feature (the translator drops a store the device cannot run)
-            features.support_vertex_stores = gpu_caps.vertex_stores_and_atomics;
+            features.support_vertex_stores = gpu_caps.vertex_stores_and_atomics && !forced.no_vertex_stores;
             features.support_fragment_stores = gpu_caps.fragment_stores_and_atomics;
             // the GXM mask bit (one per sample, written by mask update programs, tested by every fragment of the scene) is a storage
             // image the fragment stage writes
@@ -2170,6 +2170,7 @@ void VKState::cleanup() {
 #endif
     buffer_trapping.recent.forget_all();
     buffer_trapping.trapped_buffers.clear();
+    buffer_trapping.pieces = {};
 
     default_image.destroy();
     default_raw_image.destroy();
@@ -3516,8 +3517,28 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
     return &it->second;
 }
 
+void BufferTrapping::bring_pieces(const Address addr, uint32_t size, const bool stored, MemState &mem) {
+    const std::optional<GuestSpan> span = state.mapping_span_at(addr);
+    if (!span) {
+        LOG_ERROR("Buffer at address {} is not mapped", log_hex(addr));
+        return;
+    }
+    size = static_cast<uint32_t>(std::min<uint64_t>(size, span->end - addr));
+    uint8_t *const mirror = const_cast<uint8_t *>(state.mirror_of(static_cast<Address>(span->start), 1));
+    if (!mirror)
+        return;
+    const PieceCopies::Mapped mapped{ span->start, span->end, Ptr<const uint8_t>(static_cast<Address>(span->start)).get(mem), mirror };
+    pieces.bring(addr, size, stored, mapped, copies.scene_time(), [&](const uint32_t piece, const uint32_t bytes, const PieceCopies::Written &written) {
+        add_protect(mem, piece, bytes, MemPerm::ReadOnly, [written](Address, bool) {
+            written->store(true, std::memory_order_release);
+            return true;
+        });
+    });
+}
+
 void BufferTrapping::remove_range(Address start, Address end) {
     copies.forget_all();
+    pieces.forget(start, end);
     auto it = trapped_buffers.lower_bound(start);
     while (it != trapped_buffers.end() && it->first < end) {
         recent.forget(it->first);

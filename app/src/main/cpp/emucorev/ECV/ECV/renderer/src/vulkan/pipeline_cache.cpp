@@ -324,6 +324,9 @@ void PipelineCache::init(bool support_rasterized_order_access) {
     vk::PipelineCacheCreateInfo pipeline_info{};
     pipeline_cache = state.device.createPipelineCache(pipeline_info);
 
+    // the vertex programs that store run as compute shaders as well, with the sets of the draw
+    const vk::ShaderStageFlags vertex_stages = state.features.compute_vertex_stores() ? vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eCompute
+                                                                                      : vk::ShaderStageFlags(vk::ShaderStageFlagBits::eVertex);
     // the layout for uniforms buffer can be made here as it will always be the same
     {
         std::array<vk::DescriptorSetLayoutBinding, 4> layout_bindings;
@@ -332,7 +335,7 @@ void PipelineCache::init(bool support_rasterized_order_access) {
             .binding = 0,
             .descriptorType = vk::DescriptorType::eUniformBufferDynamic,
             .descriptorCount = 1,
-            .stageFlags = vk::ShaderStageFlagBits::eVertex,
+            .stageFlags = vertex_stages,
         };
         // Our fragment uniform (GXMRenderFragUniformBlock)
         layout_bindings[1] = vk::DescriptorSetLayoutBinding{
@@ -417,7 +420,7 @@ void PipelineCache::init(bool support_rasterized_order_access) {
                 .binding = i,
                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
                 .descriptorCount = 1,
-                .stageFlags = vk::ShaderStageFlagBits::eVertex
+                .stageFlags = vertex_stages
             };
         }
         for (uint32_t i = 1; i <= 16; i++) {
@@ -945,6 +948,13 @@ void PipelineCache::cleanup() {
         destroy_lib_map(gpl_fo_libs);
     }
 
+    for (const auto &[key, pipeline] : computed_vertices)
+        state.device.destroy(pipeline);
+    computed_vertices.clear();
+    for (vk::PipelineLayout &layout : computed_vertices_layouts) {
+        state.device.destroy(layout);
+        layout = nullptr;
+    }
     for (int i = 0; i < 17; i++)
         for (int j = 0; j < 17; j++) {
             state.device.destroy(pipeline_layouts[i][j]);
@@ -1298,6 +1308,49 @@ vk::RenderPass PipelineCache::retrieve_render_pass(vk::Format format, bool depth
 static void set_vertex_hints(shader::Hints &hints, const SceGxmVertexProgram &vertex_program, bool pull_vertex_attributes) {
     hints.attributes = &vertex_program.attributes;
     hints.vertex_streams = pull_vertex_attributes ? &vertex_program.streams : nullptr;
+}
+
+PipelineCache::ComputedVertices PipelineCache::retrieve_computed_vertices(const SceGxmVertexProgram &vertex_program, const shader::Hints &draw_hints, MemState &mem) {
+    const VertexProgram &program = *vertex_program.renderer_data;
+    vk::PipelineLayout &layout = computed_vertices_layouts[program.texture_count];
+    // the program with its attributes and streams, and the formats of its textures
+    uint64_t key = vertex_program.key_hash ^ program_hash_id(program.hash);
+    for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++) {
+        if (program.textures_used[i])
+            key = (key ^ (canonical_texture_hint_key(draw_hints.vertex_textures[i]) | (i + 1) << 16)) * 0x9E3779B97F4A7C15ull;
+    }
+    const auto [known, is_new] = computed_vertices.try_emplace(key);
+    if (!is_new)
+        return { known->second, layout };
+
+    const SceGxmProgram *const gxp = renderer::get_program(vertex_program, mem);
+    if (!gxp)
+        return {};
+    shader::Hints hints = draw_hints;
+    set_vertex_hints(hints, vertex_program, true);
+    hints.vertices_computed = true;
+    const vk::PipelineShaderStageCreateInfo shader = retrieve_shader(gxp, program.hash, true, false, mem, hints);
+    if (!shader.module)
+        return {};
+    try {
+        if (!layout) {
+            const std::array<vk::DescriptorSetLayout, 3> sets{ uniforms_layout, attachments_layout, vertex_textures_layout[program.texture_count] };
+            const vk::PushConstantRange constants{ .stageFlags = vk::ShaderStageFlagBits::eCompute, .offset = 0, .size = sizeof(shader::ComputedVerticesConstants) };
+            vk::PipelineLayoutCreateInfo info{};
+            info.setSetLayouts(sets);
+            info.setPushConstantRanges(constants);
+            layout = state.device.createPipelineLayout(info);
+        }
+        const vk::ComputePipelineCreateInfo info{
+            .stage = { .stage = vk::ShaderStageFlagBits::eCompute, .module = shader.module, .pName = shader.pName },
+            .layout = layout
+        };
+        known->second = state.device.createComputePipeline(state.pipeline_cache.driver_cache().handle, info).value;
+        LOG_INFO("Vertex program {:016x} stores to memory: it runs as a compute shader too", program_hash_id(program.hash));
+    } catch (const vk::SystemError &e) {
+        LOG_ERROR("Could not create the compute shader of the vertex program {:016x}: {}", program_hash_id(program.hash), e.what());
+    }
+    return { known->second, layout };
 }
 
 template <typename AddBinding, typename AddAttr>

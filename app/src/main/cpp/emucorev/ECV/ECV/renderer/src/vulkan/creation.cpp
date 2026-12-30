@@ -33,7 +33,7 @@ VKContext::VKContext(VKState &state, MemState &mem)
     , mem(mem)
     // with memory mapping the vertex shader reads the streams it pulls (outside the mappings: uploaded here) through their device address
     , vertex_stream_ring_buffer(vk::BufferUsageFlagBits::eVertexBuffer | (state.features.enable_memory_mapping ? vk::BufferUsageFlagBits::eShaderDeviceAddress : vk::BufferUsageFlags{}), MiB(/*128*/ 64))
-    , index_stream_ring_buffer(vk::BufferUsageFlagBits::eIndexBuffer, MiB(64))
+    , index_stream_ring_buffer(vk::BufferUsageFlagBits::eIndexBuffer | (state.features.compute_vertex_stores() ? vk::BufferUsageFlagBits::eShaderDeviceAddress : vk::BufferUsageFlags{}), MiB(64))
     , vertex_uniform_stream_ring_buffer(vk::BufferUsageFlagBits::eStorageBuffer, MiB(/*256*/ 64))
     , fragment_uniform_stream_ring_buffer(vk::BufferUsageFlagBits::eStorageBuffer, MiB(/*256*/ 64))
     // the GPU copies the constants it wrote itself into them (scene.cpp copy_gpu_constants)

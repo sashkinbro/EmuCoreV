@@ -32,6 +32,7 @@
 #include <renderer/vulkan/bound_sets.h>
 #include <renderer/vulkan/guest_copies.h>
 #include <renderer/vulkan/guest_span_set.h>
+#include <renderer/vulkan/piece_copies.h>
 #include <renderer/vulkan/recent_entries.h>
 #include <renderer/vulkan/stencil_once.h>
 #include <renderer/vulkan/buffer_store_model.h>
@@ -330,11 +331,14 @@ struct BufferTrapping {
     TrappedBuffer temp_buffer;
     // the small buffers, copied without buffer trapping
     GuestCopies copies;
+    // the uniform buffers that programs store to, and those from 64 KiB on
+    PieceCopies pieces;
 
     VKState &state;
 
     BufferTrapping(VKState &state);
     TrappedBuffer *access_buffer(Address addr, uint32_t size, MemState &mem, bool always_trap = false, bool cover_everything = false);
+    void bring_pieces(Address addr, uint32_t size, bool stored, MemState &mem);
     void remove_range(Address start, Address end);
 };
 
@@ -502,6 +506,10 @@ struct VKContext : public renderer::Context {
     std::vector<GpuConstants> gpu_constants;
     // guest memory that programs with stores write through their uniform buffers
     GuestSpanSet stored_spans;
+    // vertex programs run as compute shaders in this prerender command buffer (scene.cpp compute_vertices): their stores are not visible yet
+    bool vertices_computed = false;
+    // makes them visible to all that follows and ends the command buffer
+    void end_prerender();
 
     // used to implement the Visibility Buffer
     std::map<Address, VisibilityBuffer> visibility_buffers;

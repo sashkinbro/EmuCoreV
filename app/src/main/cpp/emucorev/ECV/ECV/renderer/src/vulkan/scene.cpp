@@ -157,10 +157,21 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
         ecv::oracle::gpu::ub_data(vertex_shader, block_num, data.address(), std::min<uint32_t>(size, program->uniform_buffer_sizes.at(block_num) * 4), data.get(mem));
 #endif
     if (context.state.features.enable_memory_mapping) {
-        const bool aliases_surface = context.state.surface_cache.sync_surface_for_gpu_read(data.address(), data_size_upload);
-        const bool shader_written = context.stored_spans.touches(data.address(), data_size_upload);
+        // a long buffer ends at the latest where a picture of the GPU begins: its bytes are not the program's data
+        const bool long_buffer = data_size_upload >= PieceCopies::long_buffer;
+        uint32_t reach = data_size_upload;
+        if (long_buffer) {
+            if (const Address limit = context.state.surface_cache.color_surface_limit(data.address()); limit > data.address())
+                reach = std::min(reach, limit - data.address());
+        }
+        const bool aliases_surface = context.state.surface_cache.sync_surface_for_gpu_read(data.address(), reach);
+        // Such a length says how far the program could reach, not what it reads or writes. Constants the GPU made go a slower way: only
+        // the bytes the draw takes out of a long buffer count, and only the begin of one that is written to
+        const shader::DrawConstants::Part &taken = program->constants.parts[block_num];
+        const bool shader_written = long_buffer ? context.stored_spans.touches(uint64_t{ data.address() } + taken.from, taken.size)
+                                                : context.stored_spans.touches(data.address(), reach);
         if (program->stores_buffers)
-            context.stored_spans.add(data.address(), data_size_upload);
+            context.stored_spans.add(data.address(), std::min(reach, PieceCopies::long_buffer));
 
         if (const shader::DrawConstants &constants = program->constants; constants.size != 0 && constants.parts[block_num].size != 0) {
             if (vertex_shader)
@@ -177,20 +188,23 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
             return;
         }
 
-        if (!aliases_surface && context.state.mapping_method == MappingMethod::DoubleBuffer) {
-            TrappedBuffer *oracle_ub = context.state.buffer_trapping.access_buffer(data.address(), data_size_upload, mem, false, true);
+        if (!aliases_surface && context.state.mapping_method == MappingMethod::DoubleBuffer
+            && (long_buffer || program->stores_buffers || context.state.buffer_trapping.pieces.holds(data.address(), reach))) {
+            context.state.buffer_trapping.bring_pieces(data.address(), reach, program->stores_buffers, mem);
+        } else if (!aliases_surface && context.state.mapping_method == MappingMethod::DoubleBuffer) {
+            TrappedBuffer *oracle_ub = context.state.buffer_trapping.access_buffer(data.address(), reach, mem, false, true);
 #if ECV_ORACLE
             if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_CHECK) && oracle_ub && oracle_ub->mapped_location && oracle_ub->size)
-                ecv::oracle::gpu::mirror_check(vertex_shader ? "uv" : "uf", data.address(), std::min<uint32_t>(oracle_ub->size, data_size_upload),
+                ecv::oracle::gpu::mirror_check(vertex_shader ? "uv" : "uf", data.address(), std::min<uint32_t>(oracle_ub->size, reach),
                     oracle_ub->mapped_location, data.get(mem));
             if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_MIRROR_VERIFY) && oracle_ub && oracle_ub->size)
-                ecv::oracle::gpu::mirror_note(vertex_shader ? "uv" : "uf", data.address(), std::min<uint32_t>(oracle_ub->size, data_size_upload), oracle_ub->mapped_location);
+                ecv::oracle::gpu::mirror_note(vertex_shader ? "uv" : "uf", data.address(), std::min<uint32_t>(oracle_ub->size, reach), oracle_ub->mapped_location);
 #else
             (void)oracle_ub;
 #endif
             if (block_num >= 0 && block_num < 32
                 && (program->dynamic_uniform_buffers & (1u << block_num)) && !context.state.has_shader_store)
-                copy_uniform_slack(context, mem, data.address(), data_size_upload);
+                copy_uniform_slack(context, mem, data.address(), reach);
         }
 
         uint64_t buffer_address = context.state.get_matching_device_address(data.address());
@@ -222,7 +236,7 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
             auto oracle_map = context.state.mapped_memories.lower_bound(data.address());
             if (oracle_map != context.state.mapped_memories.end() && data.address() < oracle_map->first + oracle_map->second.size) {
                 const uint32_t remaining = oracle_map->first + oracle_map->second.size - data.address();
-                const uint32_t copy_size = std::min<uint32_t>(remaining, data_size_upload + 16 * 1024);
+                const uint32_t copy_size = std::min<uint32_t>(remaining, reach + 16 * 1024);
                 if (oracle_cursor + copy_size > oracle_cap)
                     oracle_cursor = 0;
                 std::memcpy(reinterpret_cast<uint8_t *>(oracle_ring->mapped_data) + oracle_cursor, data.get(mem), copy_size);
@@ -239,6 +253,8 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
         }
     } else {
         const uint32_t offset_start_upload = offset * 4;
+        // copied for every draw: more than this of a buffer that is declared without an end would stop the game
+        const uint32_t copied_size = std::min(data_size_upload, 2 * PieceCopies::long_buffer);
 
         if (vertex_shader) {
             if (!context.vertex_uniform_storage_allocated) {
@@ -247,10 +263,10 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
                 context.vertex_uniform_storage_allocated = true;
             }
 
-            context.vertex_uniform_stream_ring_buffer.copy(context.prerender_cmd, data_size_upload, data.get(mem), offset_start_upload);
-            buffer_store::note_block(context.draw_store_blocks, { data.address(), data_size_upload, offset_start_upload, 0, buffer_store::Vertex, block_num });
+            context.vertex_uniform_stream_ring_buffer.copy(context.prerender_cmd, copied_size, data.get(mem), offset_start_upload);
+            buffer_store::note_block(context.draw_store_blocks, { data.address(), copied_size, offset_start_upload, 0, buffer_store::Vertex, block_num });
 #if ECV_LAB_PROF
-            ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, data_size_upload);
+            ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, copied_size);
 #endif
         } else {
             if (!context.fragment_uniform_storage_allocated) {
@@ -259,10 +275,10 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
                 context.fragment_uniform_storage_allocated = true;
             }
 
-            context.fragment_uniform_stream_ring_buffer.copy(context.prerender_cmd, data_size_upload, data.get(mem), offset_start_upload);
-            buffer_store::note_block(context.draw_store_blocks, { data.address(), data_size_upload, offset_start_upload, 0, buffer_store::Fragment, block_num });
+            context.fragment_uniform_stream_ring_buffer.copy(context.prerender_cmd, copied_size, data.get(mem), offset_start_upload);
+            buffer_store::note_block(context.draw_store_blocks, { data.address(), copied_size, offset_start_upload, 0, buffer_store::Fragment, block_num });
 #if ECV_LAB_PROF
-            ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, data_size_upload);
+            ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, copied_size);
 #endif
         }
     }
@@ -478,7 +494,7 @@ struct VertexStreamLayout {
     std::array<RealignedVertexLayout, SCE_GXM_MAX_VERTEX_STREAMS> realigned;
 };
 
-static const VertexStreamLayout &vertex_stream_layout(VertexProgram &vkvert, const SceGxmVertexProgram &vertex_program, bool memory_mapping) {
+static const VertexStreamLayout &vertex_stream_layout(VertexProgram &vkvert, const SceGxmVertexProgram &vertex_program, bool memory_mapping, bool computed) {
     if (vkvert.stream_layout && vkvert.stream_layout->memory_mapping == memory_mapping)
         return *vkvert.stream_layout;
 
@@ -493,6 +509,9 @@ static const VertexStreamLayout &vertex_stream_layout(VertexProgram &vkvert, con
             layout->pulled[attribute.streamIndex] = true;
             continue;
         }
+        // the compute shader of the program reads all of them itself, the vertex shader does not
+        if (computed)
+            layout->pulled[attribute.streamIndex] = true;
         layout->fetched[attribute.streamIndex] = true;
         const uint32_t component_size = gxm::attribute_format_size(static_cast<SceGxmAttributeFormat>(attribute.format));
         layout->attribute_ranges[attribute.streamIndex].push_back({ attribute.offset, component_size * attribute.componentCount });
@@ -505,6 +524,42 @@ static const VertexStreamLayout &vertex_stream_layout(VertexProgram &vkvert, con
     }
     vkvert.stream_layout = std::move(layout);
     return *vkvert.stream_layout;
+}
+
+// A GPU whose vertex stage cannot write memory (every Mali): a vertex program that stores runs as a compute shader as well, once for
+// each index, ahead of the passes of the scene. Its draw goes on without the stores. The console has the vertices of a scene computed
+// before the first pixel too, and a game that reads them waits for another scene.
+static void compute_vertices(VKContext &context, MemState &mem, const SceGxmVertexProgram &vertex_program, const uint64_t indices, const uint32_t count, const uint32_t instance_count, const SceGxmIndexFormat format) {
+    VKState &state = context.state;
+    const uint16_t texture_count = vertex_program.renderer_data->texture_count;
+    const PipelineCache::ComputedVertices program = state.pipeline_cache.retrieve_computed_vertices(vertex_program, context.shader_hints, mem);
+    if (!program.pipeline || indices == 0)
+        return;
+
+    namespace sync = vkutil::sync;
+    // after the draws that still read the vertices of the last time, the uploads, and the programs before this one
+    sync::Batch before;
+    before.global(sync::S::eTransfer | sync::S::eComputeShader | sync::S::eVertexInput | sync::S::eVertexShader, sync::A::eTransferWrite | sync::A::eShaderWrite,
+        sync::S::eComputeShader, sync::A::eShaderRead | sync::A::eShaderWrite | sync::A::eUniformRead);
+    before.flush(context.prerender_cmd);
+
+    context.prerender_cmd.bindPipeline(vk::PipelineBindPoint::eCompute, program.pipeline);
+    const std::array<uint32_t, 4> offsets{ context.vertex_info_uniform_buffer.data_offset, context.fragment_info_uniform_buffer.data_offset };
+    context.prerender_cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, program.layout, 0, 1, &context.global_set, 2, offsets.data());
+    if (texture_count != 0)
+        context.prerender_cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, program.layout, 2, 1, &context.last_vert_texture_descriptor, 0, nullptr);
+
+    shader::ComputedVerticesConstants constants{ .indices = indices, .index_count = count, .wide = format == SCE_GXM_INDEX_FORMAT_U32 };
+    const uint64_t total = uint64_t{ count } * instance_count;
+    const uint64_t most = uint64_t{ state.physical_device_properties.limits.maxComputeWorkGroupCount[0] } * shader::COMPUTED_VERTICES_GROUP;
+    for (uint64_t first = 0; first < total; first += most) {
+        const uint64_t part = std::min(total - first, most);
+        constants.first = static_cast<uint32_t>(first);
+        constants.end = static_cast<uint32_t>(first + part);
+        context.prerender_cmd.pushConstants(program.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(constants), &constants);
+        context.prerender_cmd.dispatch(static_cast<uint32_t>((part + shader::COMPUTED_VERTICES_GROUP - 1) / shader::COMPUTED_VERTICES_GROUP), 1, 1);
+    }
+    context.vertices_computed = true;
 }
 
 // max_index: known for the double buffer (its index buffer trap caches it); the other mapped methods scan the index buffer only when a
@@ -520,7 +575,7 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     VertexProgram *vkvert = vertex_program.renderer_data.get();
     const bool memory_mapping = context.state.features.enable_memory_mapping;
 
-    const VertexStreamLayout &layout = vertex_stream_layout(*vkvert, vertex_program, memory_mapping);
+    const VertexStreamLayout &layout = vertex_stream_layout(*vkvert, vertex_program, memory_mapping, vkvert->stores_buffers && context.state.features.compute_vertex_stores());
     const int max_stream_idx = layout.max_stream_idx;
     const auto &stream_attribute_ranges = layout.attribute_ranges;
     const auto &fetch_attributes = layout.fetch_attributes;
@@ -579,6 +634,11 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     if (double_buffer) {
         for (int i = 0; i < max_stream_idx; i++) {
             if (state.vertex_streams[i].data) {
+                // vertices that a program has computed: the guest's memory has older ones
+                if (BufferTrapping &trapping = context.state.buffer_trapping; trapping.pieces.holds(state.vertex_streams[i].data.address(), static_cast<uint32_t>(state.vertex_streams[i].size))) {
+                    trapping.bring_pieces(state.vertex_streams[i].data.address(), static_cast<uint32_t>(state.vertex_streams[i].size), false, mem);
+                    continue;
+                }
                 // on the PS Vita, shader stores are used most of the time to write to a vertex buffer
                 TrappedBuffer *oracle_tb = context.state.buffer_trapping.access_buffer(state.vertex_streams[i].data.address(), static_cast<uint32_t>(state.vertex_streams[i].size), mem, context.state.has_shader_store);
 #if ECV_ORACLE
@@ -1494,7 +1554,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
         // We don't want to defer cases where we draw a whole quad over the screen as these draws could be necessary
         // to be able to see anything
-        bool can_be_whole_quad = instance_count == 1 && count <= 6;
+        // The same goes for vertices that the program computes for other draws: left out, those draw garbage
+        const bool draw_at_once = (instance_count == 1 && count <= 6) || vert_program->renderer_data->stores_buffers;
 
         // The Vita uses the front or the back depth state of the face a primitive hits. Vulkan can not do that per face (stencil
         // aside): if the guest gives the faces different state, draw once per facing with the other facing culled.
@@ -1514,7 +1575,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #if ECV_LAB_PROF
         const uint64_t prof_lookup_t0 = prof::on() ? prof::now_ns() : 0;
 #endif
-        vk::Pipeline new_pipeline = context.state.pipeline_cache.retrieve_pipeline(context, type, !can_be_whole_quad, mem, passes.variant[0]);
+        vk::Pipeline new_pipeline = context.state.pipeline_cache.retrieve_pipeline(context, type, !draw_at_once, mem, passes.variant[0]);
 #if ECV_LAB_PROF
         if (prof_lookup_t0) {
             prof::g_ctr[prof::C_pipeline_lookup_ns].fetch_add(prof::now_ns() - prof_lookup_t0, std::memory_order_relaxed);
@@ -1525,7 +1586,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
         vk::Pipeline new_split = nullptr;
         if (passes.count == 2 && new_pipeline != nullptr) {
-            new_split = context.state.pipeline_cache.retrieve_pipeline(context, type, !can_be_whole_quad, mem, passes.variant[1]);
+            new_split = context.state.pipeline_cache.retrieve_pipeline(context, type, !draw_at_once, mem, passes.variant[1]);
 #if ECV_LAB_PROF
             prof::count(prof::C_pipeline_lookups);
 #endif
@@ -1727,6 +1788,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
     // create, update and bind descriptors (uniforms and textures)
     draw_bind_descriptors(context, mem);
+
+    if (vert_program->renderer_data->stores_buffers && context.state.features.compute_vertex_stores()) {
+        const uint64_t index_address = indices_mapped ? context.state.get_matching_device_address(indices.address())
+                                                      : context.state.device.getBufferAddress(vk::BufferDeviceAddressInfo{ .buffer = context.index_stream_ring_buffer.handle() }) + context.index_stream_ring_buffer.data_offset;
+        compute_vertices(context, mem, *vert_program, index_address, static_cast<uint32_t>(count), instance_count, format);
+    }
 
     const auto apply_eds_state = [&](dsmodel::PassVariant variant) {
         if (!context.state.use_extended_dynamic_state && !context.state.use_vertex_input_dynamic_state)

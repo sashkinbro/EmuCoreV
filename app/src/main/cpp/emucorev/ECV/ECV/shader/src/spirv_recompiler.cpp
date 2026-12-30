@@ -374,7 +374,7 @@ static const SceGxmVertexAttribute *find_pulled_attribute(const TranslationState
         if (attribute.regIndex != reg_index || attribute.streamIndex >= hints->vertex_streams->size())
             continue;
         stream = &(*hints->vertex_streams)[attribute.streamIndex];
-        return vertex_attribute_is_pulled(attribute, *stream) ? &attribute : nullptr;
+        return hints->vertices_computed || vertex_attribute_is_pulled(attribute, *stream) ? &attribute : nullptr;
     }
     return nullptr;
 }
@@ -388,7 +388,7 @@ static uint32_t pulled_stream_slot_count(const TranslationState &translation_sta
 
     uint32_t slots = 0;
     for (const SceGxmVertexAttribute &attribute : *hints->attributes) {
-        if (attribute.streamIndex < hints->vertex_streams->size() && vertex_attribute_is_pulled(attribute, (*hints->vertex_streams)[attribute.streamIndex]))
+        if (attribute.streamIndex < hints->vertex_streams->size() && (hints->vertices_computed || vertex_attribute_is_pulled(attribute, (*hints->vertex_streams)[attribute.streamIndex])))
             slots = std::max<uint32_t>(slots, attribute.streamIndex + 1u);
     }
     return slots;
@@ -1360,7 +1360,8 @@ static void copy_uniform_block_to_register(spv::Builder &builder, spv::Id sa_ban
 static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProgram &program, utils::SpirvUtilFunctions &utils,
     const FeatureState &features, TranslationState &translation_state, SceGxmProgramType program_type, NonDependentTextureQueryCallInfos &texture_queries) {
     SpirvShaderParameters spv_params = {};
-    spv_params.buffer_stores_supported = program_type == SceGxmProgramType::Vertex ? features.support_vertex_stores : features.support_fragment_stores;
+    spv_params.buffer_stores_supported = program_type == SceGxmProgramType::Vertex ? features.support_vertex_stores || translation_state.hints->vertices_computed : features.support_fragment_stores;
+    spv_params.no_derivatives = program_type == SceGxmProgramType::Vertex && translation_state.hints->vertices_computed;
     const SceGxmProgramParameter *const gxp_parameters = program.program_parameters();
 
     // Make array type. TODO: Make length configurable
@@ -1697,7 +1698,12 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         const SceGxmVertexAttribute *pulled_attribute = (semantic == SCE_GXM_PARAMETER_SEMANTIC_INDEX || semantic == SCE_GXM_PARAMETER_SEMANTIC_INSTANCE)
             ? nullptr
             : find_pulled_attribute(translation_state, features, index, pulled_stream);
-        const spv::StorageClass var_storage = pulled_attribute ? spv::StorageClassPrivate : spv::StorageClassInput;
+        // a compute shader has no vertex input at all: what the renderer has no attribute for is 0 there
+        const bool computed = !translation_state.is_fragment && translation_state.hints->vertices_computed;
+        const spv::StorageClass var_storage = pulled_attribute || computed ? spv::StorageClassPrivate : spv::StorageClassInput;
+        const auto create_input = [&](const spv::Id type) {
+            return b.createVariable(spv::NoPrecision, var_storage, type, name.c_str(), computed ? b.makeNullConstant(type) : spv::NoResult);
+        };
 
         spv::Id var;
         VarToReg var_to_reg = {};
@@ -1726,12 +1732,12 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
             } else {
                 type = utils::make_vector_or_scalar_type(b, u32, num_comp);
             }
-            var = b.createVariable(spv::NoPrecision, var_storage, type, name.c_str());
+            var = create_input(type);
 
             var_to_reg.size = num_comp;
             var_to_reg.dtype = unsigned_matching_type;
         } else {
-            var = b.createVariable(spv::NoPrecision, var_storage, param_type, name.c_str());
+            var = create_input(param_type);
 
             var_to_reg.size = input.array_size * input.component_count;
             var_to_reg.dtype = input_type;
@@ -1759,6 +1765,15 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         var_to_reg.var = var;
         var_to_reg.location = location;
         translation_state.var_to_regs.push_back(var_to_reg);
+
+        if (computed) {
+            const spv::Id type = b.getContainedTypeId(b.getTypeId(var));
+            if ((semantic == SCE_GXM_PARAMETER_SEMANTIC_INDEX || semantic == SCE_GXM_PARAMETER_SEMANTIC_INSTANCE) && b.isScalarType(type)) {
+                const spv::Id index = b.createLoad(semantic == SCE_GXM_PARAMETER_SEMANTIC_INDEX ? translation_state.vertex_index_id : translation_state.instance_index_id, spv::NoPrecision);
+                b.createStore(b.isUintType(type) ? index : b.createUnaryOp(b.isFloatType(type) ? spv::OpConvertUToF : spv::OpBitcast, type, index), var);
+            }
+            return;
+        }
 
         switch (semantic) {
         case SCE_GXM_PARAMETER_SEMANTIC_INDEX:
@@ -2530,7 +2545,7 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
     // fallthrough
     case Vertex:
         entry_point_name = "main_vs";
-        execution_model = spv::ExecutionModelVertex;
+        execution_model = translation_state.hints->vertices_computed ? spv::ExecutionModelGLCompute : spv::ExecutionModelVertex;
         break;
     case Fragment:
         entry_point_name = "main_fs";
@@ -2579,13 +2594,19 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
         }
     }
 
+    const bool computed = execution_model == spv::ExecutionModelGLCompute;
+    if (computed) {
+        b.addExecutionMode(spv_func_main, spv::ExecutionModeLocalSize, COMPUTED_VERTICES_GROUP, 1, 1);
+        utils::begin_computed_vertex(b, utils, translation_state.interfaces, translation_state.vertex_index_id, translation_state.instance_index_id);
+    }
+
     // Generate parameters
     SpirvShaderParameters parameters = create_parameters(b, program, utils, features, translation_state, program_type, texture_queries);
 
     if (!translation_state.is_maskupdate) {
         if (program.is_fragment()) {
             end_hook_func = make_frag_finalize_function(b, parameters, program, utils, features, translation_state);
-        } else {
+        } else if (!computed) {
             end_hook_func = make_vert_finalize_function(b, parameters, program, utils, features, translation_state);
         }
 

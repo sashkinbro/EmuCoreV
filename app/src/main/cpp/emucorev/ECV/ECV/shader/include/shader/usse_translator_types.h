@@ -95,6 +95,9 @@ struct SpirvShaderParameters {
     // the device allows stores to buffers in this shader stage (vertexPipelineStoresAndAtomics / fragmentStoresAndAtomics); without it
     // a store instruction is dropped instead of emitting SPIR-V the device cannot run
     bool buffer_stores_supported = true;
+    // a compute shader (Hints::vertices_computed) has no derivatives: a sample without a level of detail takes the first one, as it does in
+    // a vertex shader
+    bool no_derivatives = false;
 
     // ids for the given fields in the uniform block container
     int buffer_addresses_id;

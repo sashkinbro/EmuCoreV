@@ -18,6 +18,9 @@
 #include <shader/usse_utilities.h>
 #include <shader/vertex_pull.h>
 
+#include <array>
+#include <cstddef>
+
 namespace shader::usse::utils {
 
 static spv::Id get_read_only_uint_buffer(spv::Builder &b, SpirvUtilFunctions &utils) {
@@ -123,6 +126,65 @@ std::vector<spv::Id> pull_vertex_elements(spv::Builder &b, const SpirvShaderPara
         elements.push_back(value);
     }
     return elements;
+}
+
+void begin_computed_vertex(spv::Builder &b, SpirvUtilFunctions &utils, std::vector<spv::Id> &interfaces, spv::Id &vertex_index, spv::Id &instance_index) {
+    const spv::Id u32 = b.makeUintType(32);
+    const spv::Id uvec2 = b.makeVectorType(u32, 2);
+    const spv::Id uvec3 = b.makeVectorType(u32, 3);
+    const spv::Id boolean = b.makeBoolType();
+
+    // ComputedVerticesConstants
+    const spv::Id block = b.makeStructType({ uvec2, u32, u32, u32, u32 }, "ComputedVertices");
+    b.addDecoration(block, spv::DecorationBlock);
+    constexpr std::array<uint32_t, 5> offsets{ offsetof(ComputedVerticesConstants, indices), offsetof(ComputedVerticesConstants, index_count),
+        offsetof(ComputedVerticesConstants, wide), offsetof(ComputedVerticesConstants, first), offsetof(ComputedVerticesConstants, end) };
+    for (uint32_t i = 0; i < offsets.size(); i++)
+        b.addMemberDecoration(block, i, spv::DecorationOffset, static_cast<int>(offsets[i]));
+    const spv::Id constants = b.createVariable(spv::NoPrecision, spv::StorageClassPushConstant, block, "computed_vertices");
+    const auto constant = [&](const int i) {
+        return b.createLoad(create_access_chain(b, spv::StorageClassPushConstant, constants, { b.makeIntConstant(i) }), spv::NoPrecision);
+    };
+
+    const spv::Id invocation = b.createVariable(spv::NoPrecision, spv::StorageClassInput, uvec3, "gl_GlobalInvocationID");
+    b.addDecoration(invocation, spv::DecorationBuiltIn, spv::BuiltInGlobalInvocationId);
+    interfaces.push_back(invocation);
+    vertex_index = b.createVariable(spv::NoPrecision, spv::StorageClassPrivate, u32, "computed_vertex_index");
+    instance_index = b.createVariable(spv::NoPrecision, spv::StorageClassPrivate, u32, "computed_instance_index");
+
+    const spv::Id number = b.createBinOp(spv::OpIAdd, u32, b.createCompositeExtract(b.createLoad(invocation, spv::NoPrecision), u32, 0), constant(3));
+    spv::Builder::If behind(b.createBinOp(spv::OpUGreaterThanEqual, boolean, number, constant(4)), spv::SelectionControlMaskNone, b);
+    b.makeReturn(false);
+    behind.makeEndIf();
+
+    const spv::Id count = constant(1);
+    b.createStore(b.createBinOp(spv::OpUDiv, u32, number, count), instance_index);
+    const spv::Id place = b.createBinOp(spv::OpUMod, u32, number, count);
+
+    // the 32-bit word the index is in, and the half of it
+    const spv::Id wide = b.createBinOp(spv::OpINotEqual, boolean, constant(2), b.makeUintConstant(0));
+    const spv::Id size_shift = b.createTriOp(spv::OpSelect, u32, wide, b.makeUintConstant(2), b.makeUintConstant(1));
+    const spv::Id address = add_uvec2_uint(b, constant(0), b.createBinOp(spv::OpShiftLeftLogical, u32, place, size_shift));
+    const spv::Id address_low = b.createCompositeExtract(address, u32, 0);
+    const spv::Id word_address = b.createCompositeInsert(b.createBinOp(spv::OpBitwiseAnd, u32, address_low, b.makeUintConstant(~0b11u)), address, uvec2, 0);
+    const auto read = [&](const spv::Id at) {
+        const spv::Id buffer = b.createUnaryOp(spv::OpBitcast, get_read_only_uint_buffer(b, utils), at);
+        const spv::Id word = create_access_chain(b, spv::StorageClassPhysicalStorageBuffer, buffer, { b.makeIntConstant(0), b.makeIntConstant(0) });
+        return b.createLoad(word, spv::NoPrecision, spv::MemoryAccessAlignedMask, spv::ScopeMax, 4);
+    };
+    const spv::Id word = read(word_address);
+    const spv::Id upper = b.createBinOp(spv::OpINotEqual, boolean, b.createBinOp(spv::OpBitwiseAnd, u32, address_low, b.makeUintConstant(2)), b.makeUintConstant(0));
+    const spv::Id half = b.createTriOp(spv::OpSelect, u32, upper, b.createBinOp(spv::OpShiftRightLogical, u32, word, b.makeUintConstant(16)),
+        b.createBinOp(spv::OpBitwiseAnd, u32, word, b.makeUintConstant(0xFFFF)));
+    // 32-bit indices may lie at a multiple of 2 as well: the other half is in the next word
+    b.createStore(half, vertex_index);
+    spv::Builder::If long_index(wide, spv::SelectionControlMaskNone, b);
+    b.createStore(word, vertex_index);
+    spv::Builder::If split(upper, spv::SelectionControlMaskNone, b);
+    const spv::Id next = read(add_uvec2_uint(b, word_address, b.makeUintConstant(4)));
+    b.createStore(b.createBinOp(spv::OpBitwiseOr, u32, half, b.createBinOp(spv::OpShiftLeftLogical, u32, next, b.makeUintConstant(16))), vertex_index);
+    split.makeEndIf();
+    long_index.makeEndIf();
 }
 
 } // namespace shader::usse::utils

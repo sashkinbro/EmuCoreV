@@ -76,6 +76,7 @@
 #include <renderer/functions.h>
 #include <renderer/state.h>
 #include <renderer/types.h>
+#include <renderer/uniform_block.h>
 #include <renderer/yuv.h>
 #include <renderer/vulkan/types.h>
 #include <util/host_float_mode.h>
@@ -3716,36 +3717,25 @@ EXPORT(int, sceGxmDisplayQueueFinish) {
 }
 
 static void gxmSetUniformBuffers(renderer::State &state, GxmState &gxm, SceGxmContext *context, const SceGxmProgram &program, std::span<UniformBuffer> buffers, const UniformBufferSizes &sizes, const MemState &mem) {
+    static_assert(renderer::guessed_uniform_words == SCE_GXM_MAX_UB_IN_FLOAT_UNIT);
     for (size_t i = 0; i < buffers.size(); i++) {
         if (!buffers[i] || sizes.at(i) == 0) {
             continue;
         }
 
-        uint32_t bytes_to_copy = sizes.at(i) * 4;
-        if (sizes.at(i) == SCE_GXM_MAX_UB_IN_FLOAT_UNIT) {
-            // The region containing the address is the last one starting at or before it
+        // The region containing the address is the last one starting at or before it
+        uint64_t region_end = 0;
+        if (sizes.at(i) >= renderer::guessed_uniform_words) {
             const std::shared_lock regions_lock(gxm.memory_mapped_regions_mutex);
-            auto ite = gxm.memory_mapped_regions.upper_bound(buffers[i].address());
-            if (ite != gxm.memory_mapped_regions.begin()) {
-                --ite;
-                if ((ite->first + ite->second.size) > buffers[i].address()) {
-                    // Bound the size
-                    bytes_to_copy = std::min<uint32_t>(ite->first + ite->second.size - buffers[i].address(), bytes_to_copy);
-                }
-            }
-
-            // Check other UB friends and bound the size
-            for (size_t j = 0; j < buffers.size(); j++) {
-                if (i == j) {
-                    continue;
-                }
-
-                if (buffers[j].address() > buffers[i].address()) {
-                    bytes_to_copy = std::min<std::uint32_t>(buffers[j].address() - buffers[i].address(), bytes_to_copy);
-                }
+            const auto next = gxm.memory_mapped_regions.upper_bound(buffers[i].address());
+            if (next != gxm.memory_mapped_regions.begin()) {
+                const auto region = std::prev(next);
+                region_end = uint64_t{ region->first } + region->second.size;
             }
         }
-        renderer::set_uniform_buffer(state, context->renderer.get(), !program.is_fragment(), i, bytes_to_copy, buffers[i]);
+        const uint32_t bytes = renderer::uniform_block_bytes(sizes.at(i), buffers[i].address(), region_end, buffers);
+        // the braces refuse a parameter that is too narrow for the size
+        renderer::set_uniform_buffer(state, context->renderer.get(), !program.is_fragment(), i, { bytes }, buffers[i]);
     }
 }
 

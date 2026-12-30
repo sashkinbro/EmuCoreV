@@ -738,7 +738,9 @@ static void crumb_wait(VKState &state, const char *where, uint64_t scene, size_t
     try {
         state.general_queue.waitIdle();
     } catch (const vk::DeviceLostError &) {
+#if ECV_ORACLE
         ecv::oracle::gpu::flush_now();
+#endif
         std::string ranges;
         for (const auto &[start, mapping] : state.mapped_memories)
             ranges += fmt::format(" 0x{:X}..0x{:X}", start, start + mapping.size);
@@ -766,11 +768,23 @@ static size_t crumb_submit(VKState &state, std::vector<vk::CommandBuffer> &cmds,
 }
 #endif
 
+void VKContext::end_prerender() {
+    if (vertices_computed) {
+        namespace sync = vkutil::sync;
+        sync::Batch after;
+        after.global(sync::S::eComputeShader, sync::A::eShaderWrite, sync::S::eVertexInput | sync::S::eVertexShader | sync::S::eFragmentShader | sync::S::eComputeShader | sync::S::eTransfer,
+            sync::A::eVertexAttributeRead | sync::A::eIndexRead | sync::A::eShaderRead | sync::A::eShaderWrite | sync::A::eTransferRead);
+        after.flush(prerender_cmd);
+        vertices_computed = false;
+    }
+    prerender_cmd.end();
+}
+
 void VKContext::split_prerender() {
     if (!is_recording || !prerender_cmd)
         return;
 
-    prerender_cmd.end();
+    end_prerender();
     cmdbuffers_to_submit.push_back(prerender_cmd);
 #if ECV_LAB_PROF
     const size_t crumb_parts = crumb_submit(state, cmdbuffers_to_submit, "split_prerender", scene_timestamp);
@@ -1576,7 +1590,7 @@ void VKContext::abandon_empty_recording() {
     if (in_renderpass)
         stop_render_pass();
     state.decode_cost.discard(prerender_cmd);
-    prerender_cmd.end();
+    end_prerender();
     render_cmd.end();
     scene_parts.clear();
     prerender_cmd = nullptr;
@@ -1646,7 +1660,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         batch.flush(render_cmd);
     }
 
-    prerender_cmd.end();
+    end_prerender();
     render_cmd.end();
 #if ECV_ORACLE
     if (submit)

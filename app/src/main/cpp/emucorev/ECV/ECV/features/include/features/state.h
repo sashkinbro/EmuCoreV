@@ -41,6 +41,11 @@ struct FeatureState {
     bool half_arithmetic = false; ///< The device computes with 16-bit floats (shaderFloat16): F16 instructions run on the halves themselves instead of widening, computing and packing again
     bool preserve_half_nan = false; ///< preserve_float_nan for 16-bit floats
 
+    // the vertex programs that store run as compute shaders as well (scene.cpp compute_vertices)
+    bool compute_vertex_stores() const {
+        return enable_memory_mapping && !support_vertex_stores;
+    }
+
     bool is_programmable_blending_supported() const {
         return support_shader_interlock || support_texture_barrier || direct_fragcolor;
     }

@@ -141,7 +141,7 @@ struct Device {
 };
 namespace vma { using Allocation=int; }
 struct VKContext {uint64_t frame_timestamp=1,prerender_decode_bytes=0;vk::Fence next_fence;vk::CommandBuffer prerender_cmd;std::vector<vk::CommandBuffer> cmdbuffers_to_submit;
- void split_prerender(){} void begin_next_prerender(){}};
+ void split_prerender(){} void begin_next_prerender(){} void end_prerender(){prerender_cmd.end();}};
 struct VKState {
  void* context=nullptr;Device device;struct {void submit(vk::SubmitInfo,vk::Fence){}} general_queue;
  struct {int images=0;void destroyImage(vk::Image,vma::Allocation){++images;}} allocator;

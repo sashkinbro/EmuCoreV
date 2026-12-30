@@ -114,6 +114,10 @@ struct VertexPullRequest {
 // reads as 0.
 std::vector<spv::Id> pull_vertex_elements(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunctions &utils, const VertexPullRequest &request);
 
+// The begin of a vertex program that runs as a compute shader (Hints::vertices_computed), in its entry point: ends the invocations behind
+// the last vertex and sets the two private variables (uint) to the index of the vertex and to its instance
+void begin_computed_vertex(spv::Builder &b, SpirvUtilFunctions &utils, std::vector<spv::Id> &interfaces, spv::Id &vertex_index, spv::Id &instance_index);
+
 spv::Id add_uvec2_uint(spv::Builder &b, spv::Id vec, spv::Id to_add);
 spv::Id add_uvec2_int(spv::Builder &b, spv::Id vec, spv::Id to_add_signed);
 size_t dest_mask_to_comp_count(shader::usse::Imm4 dest_mask);

@@ -764,7 +764,7 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
             assert(tracked || current_fence == staging_buffer->waiting_fence);
             // special case, all the staging buffer are occupied by the current scene
             // submit the command buffer and wait for it
-            context->prerender_cmd.end();
+            context->end_prerender();
             context->cmdbuffers_to_submit.push_back(context->prerender_cmd);
 
             vk::SubmitInfo submit_info{};
