@@ -684,16 +684,22 @@ object HostGamepads {
 
     }
 
+    private const val EDGE_BEGIN = 0.8f
+    private const val EDGE_FULL = 0.93f
+
     /**
      * Gamepad stick shaping, in EmuCoreX's order, on how far the stick is tilted and not on each axis
      * alone: a stick moves in a circle, so a full diagonal tilt is only 0.71 on each axis, and a dead
      * zone cut from each of them would leave the diagonals weaker than the straight directions.
      *  1. Negative dead zone: expands a worn stick that never reaches full tilt.
-     *  2. Inner dead zone: ignores centre noise.
-     *  3. Response curve: exponent on the post-dead-zone magnitude (1 linear, above 1 finer near
+     *  2. Outer edge: many pads stop a little short of full tilt, mostly on the diagonals, and a game
+     *     that runs only at full tilt would walk. The last part of the way gets there earlier;
+     *     anything below it stays as it is.
+     *  3. Inner dead zone: ignores centre noise.
+     *  4. Response curve: exponent on the post-dead-zone magnitude (1 linear, above 1 finer near
      *     the centre, below 1 faster).
-     *  4. Sensitivity: linear output scale.
-     *  5. Anti-dead zone: lifts any non-zero output to a floor, so a game with its own large dead
+     *  5. Sensitivity: linear output scale.
+     *  6. Anti-dead zone: lifts any non-zero output to a floor, so a game with its own large dead
      *     zone reacts the instant the stick moves. True centre stays 0.
      * A pad that reports more than the circle in its corners keeps them.
      */
@@ -711,7 +717,8 @@ object HostGamepads {
         val wideY = y.coerceIn(-1f, 1f) * gain
         val tilt = hypot(wideX, wideY).coerceAtMost(1f)
         if (tilt <= deadzone) return 0f to 0f
-        val live = (tilt - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)
+        val reached = if (tilt <= EDGE_BEGIN) tilt else (EDGE_BEGIN + (tilt - EDGE_BEGIN) * (1f - EDGE_BEGIN) / (EDGE_FULL - EDGE_BEGIN)).coerceAtMost(1f)
+        val live = (reached - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)
         val scaled = live.pow(curve.coerceIn(0.5f, 2f)) * sensitivity.coerceIn(0.5f, 2f)
         val anti = antiDeadzone.coerceIn(0f, 0.5f)
         val factor = (anti + scaled * (1f - anti)) / tilt

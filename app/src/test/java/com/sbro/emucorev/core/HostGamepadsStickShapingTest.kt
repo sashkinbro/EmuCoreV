@@ -42,6 +42,26 @@ class HostGamepadsStickShapingTest {
         }
     }
 
+    /** Persona 4 walked with a pad that tilts to 95 % on the diagonals. */
+    @Test fun aPadThatStopsShortOfFullTiltStillReachesIt() {
+        for (reach in listOf(0.94f, 0.95f, 0.98f)) for (degrees in 0 until 360 step 5) {
+            val angle = Math.toRadians(degrees.toDouble())
+            val (x, y) = HostGamepads.shapeStick((reach * cos(angle)).toFloat(), (reach * sin(angle)).toFloat(), 0.15f, 1f)
+            assertEquals("reach $reach, $degrees degrees", 1f, hypot(x, y), epsilon)
+        }
+    }
+
+    @Test fun theOuterEdgeHasNoStepAndLeavesTheRestAlone() {
+        assertEquals(0.8f, shape(0.8f), epsilon)
+        var last = 0f
+        for (step in 0..1000) {
+            val out = shape(step / 1000f)
+            assertTrue("step $step", out > last - epsilon && out - last < 0.0025f)
+            last = out
+        }
+        assertEquals(1f, last, epsilon)
+    }
+
     @Test fun halfTiltIsEquallyStrongInEveryDirection() {
         for (degrees in 0 until 360 step 5) {
             val angle = Math.toRadians(degrees.toDouble())
