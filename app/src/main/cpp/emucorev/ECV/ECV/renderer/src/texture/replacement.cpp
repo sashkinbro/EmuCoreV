@@ -626,12 +626,13 @@ void TextureCache::refresh_available_textures() {
         return;
 
     auto look_through_folder = [&]<typename F>(const fs::path &folder, F on_texture_found) {
-        fs::create_directories(folder);
+        boost::system::error_code unread;
+        fs::create_directories(folder, unread);
 
         // iterate through all the files, and list the png/dds inside
-        for (const auto &file_entry : fs::recursive_directory_iterator(folder)) {
-            const fs::path &file = file_entry.path();
-            if (!fs::is_regular_file(file))
+        for (fs::recursive_directory_iterator it(folder, unread), end; !unread && it != end; it.increment(unread)) {
+            const fs::path &file = it->path();
+            if (!fs_utils::is_file(file))
                 continue;
 
             uint64_t hash;

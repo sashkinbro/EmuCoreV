@@ -41,7 +41,7 @@ std::string fontmgr::s_firmware_font_dir;
 int fontmgr::s_system_lang = 0;
 
 static bool file_exists(const std::string &path) {
-    return fs::exists(fs::path(path));
+    return fs_utils::is_there(fs::path(path));
 }
 
 void codepage::initialize_glyphs(char32_t codepage_id, float font_size, const std::vector<uint8_t> &ttf_data, int font_index) {

@@ -27,7 +27,9 @@ Patches get_patches(fs::path &path, const std::string &titleid, const std::strin
     // Find a file in the path with the titleid
     Patches patches;
 
-    for (auto &entry : fs::directory_iterator(path)) {
+    boost::system::error_code unread;
+    for (fs::directory_iterator it(path, unread), end; !unread && it != end; it.increment(unread)) {
+        const auto &entry = *it;
         auto filename = fs_utils::path_to_utf8(entry.path().filename());
         // Just in case users decide to use lowercase filenames
         std::transform(filename.begin(), filename.end(), filename.begin(), ::toupper);

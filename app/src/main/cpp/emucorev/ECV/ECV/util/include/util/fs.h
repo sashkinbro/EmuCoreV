@@ -40,7 +40,7 @@ namespace fs = boost::filesystem;
 
 namespace fs_utils {
 
-// The questions of a library scan. They never throw: a file that may not be looked at (another app put it there,
+// The questions of a library scan, of a start and of the files of a game. They never throw: a file that may not be looked at (another app put it there,
 // a card with errors) counts as absent, it must not keep the emulator from starting.
 inline bool is_there(const fs::path &path) {
     boost::system::error_code error;
@@ -49,6 +49,14 @@ inline bool is_there(const fs::path &path) {
 inline bool is_folder(const fs::path &path) {
     boost::system::error_code error;
     return fs::is_directory(path, error) && !error;
+}
+inline bool is_file(const fs::path &path) {
+    boost::system::error_code error;
+    return fs::is_regular_file(path, error) && !error;
+}
+inline bool is_empty(const fs::path &path) {
+    boost::system::error_code error;
+    return fs::is_empty(path, error) || error;
 }
 // -1 when there is none to read
 inline int64_t write_time(const fs::path &path) {

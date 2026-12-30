@@ -691,7 +691,7 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
     auto system_path = device::construct_emulated_path(device, translated_module_path, emuenv.vita_fs_path, emuenv.io.redirect_stdio);
 
     if (module_path.starts_with("os0:kd/")) {
-        if (!fs::exists(system_path)) {
+        if (!fs_utils::is_there(system_path)) {
             SceKernelBootimageInfo *bootimage_info = Ptr<SceKernelBootimageInfo>(emuenv.kernel.export_nids[nid_sceKernelBootimageInfo]).get(emuenv.mem);
             if (bootimage_info) {
                 for (SceSize i = 0; i < bootimage_info->number; i++) {
@@ -708,7 +708,7 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
     }
 
     const auto over = emuenv.io.overlay ? emuenv.io.overlay->instead_of(system_path) : fs::path{};
-    if (over.empty() && emuenv.io.case_isens_find_enabled && !fs::exists(system_path)) {
+    if (over.empty() && emuenv.io.case_isens_find_enabled && !fs_utils::is_there(system_path)) {
         // Attempt a case-insensitive file search.
         const auto original_translated_module_path = translated_module_path;
         const auto cached_path = find_in_cache(emuenv.io, string_utils::tolower(translated_module_path.string()));

@@ -19,6 +19,7 @@
 
 #include <io/functions.h>
 #include <io/state.h>
+#include <io/vfs.h>
 
 #include <gtest/gtest.h>
 
@@ -86,6 +87,36 @@ struct Game {
 };
 
 } // namespace
+
+// A path the system refuses to look at (a folder without the rights for it, here a name longer than it takes) is a file
+// that is not there. An exception out of any of these ended the emulator without a word.
+TEST(FilesOfAGame, APathTheSystemRefusesIsAnswered) {
+    Game game;
+    boost::system::error_code error;
+    const std::string name(40000, 'a');
+    ASSERT_EQ(fs::status(game.root / "ux0" / name, error).type(), fs::status_error) << "this system answers otherwise: the test shows nothing";
+
+    for (const std::string &path : { "ux0:" + name, "app0:" + name }) {
+        SCOPED_TRACE(path.substr(0, 5));
+        const char *file = path.c_str();
+        SceIoStat stat{};
+        EXPECT_LT(open_file(game.io, file, SCE_O_RDONLY, game.root, "test"), 0);
+        EXPECT_LT(stat_file(game.io, file, &stat, game.root, "test"), 0);
+        EXPECT_LT(open_dir(game.io, file, game.root, "test"), 0);
+        EXPECT_NO_THROW(open_file(game.io, file, SCE_O_WRONLY | SCE_O_CREAT, game.root, "test", true));
+        EXPECT_NO_THROW(change_stat(game.io, file, &stat, SCE_CST_SIZE, game.root, "test"));
+        EXPECT_NO_THROW(create_dir(game.io, file, 0777, game.root, "test"));
+        EXPECT_NO_THROW(create_dir(game.io, file, 0777, game.root, "test", true));
+        EXPECT_NO_THROW(remove_file(game.io, file, game.root, "test"));
+        EXPECT_NO_THROW(remove_dir(game.io, file, game.root, "test"));
+        EXPECT_NO_THROW(remove_dir(game.io, file, game.root, "test", true));
+        EXPECT_NO_THROW(rename(game.io, file, "ux0:data/b", game.root, "test"));
+        EXPECT_NO_THROW(rename(game.io, "ux0:app/PCSE00001/eboot.bin", file, game.root, "test"));
+    }
+    EXPECT_EQ(vfs::get_directory_used_size(VitaIoDevice::ux0, name, game.root), 0u);
+    EXPECT_TRUE(fs_utils::is_empty(game.root / name));
+    EXPECT_FALSE(fs_utils::is_file(game.root / name));
+}
 
 TEST(GameOverlay, AGameWithoutOneHasNone) {
     Game game;

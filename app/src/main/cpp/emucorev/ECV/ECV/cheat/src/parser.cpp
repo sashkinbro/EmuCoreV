@@ -128,15 +128,17 @@ static bool has_section(const fs::path &path, const std::string &wanted) {
 }
 
 fs::path find_cheat_file(const fs::path &cheats_dir, const std::string &title_id) {
-    if (title_id.empty() || !fs::is_directory(cheats_dir))
+    if (title_id.empty() || !fs_utils::is_folder(cheats_dir))
         return {};
 
     const auto wanted = string_utils::toupper(title_id);
     std::vector<fs::path> packs;
     std::vector<fs::path> databases;
 
-    for (const auto &entry : fs::directory_iterator(cheats_dir)) {
-        if (!fs::is_regular_file(entry.path()))
+    boost::system::error_code unread;
+    for (fs::directory_iterator it(cheats_dir, unread), end; !unread && it != end; it.increment(unread)) {
+        const auto &entry = *it;
+        if (!fs_utils::is_file(entry.path()))
             continue;
 
         const auto filename = string_utils::toupper(fs_utils::path_to_utf8(entry.path().filename()));
@@ -281,7 +283,7 @@ bool is_safe_title_id(std::string_view title_id) {
 bool import_cheat_file(const fs::path &source, const fs::path &target, const std::string &title_id) {
     fs::path temporary;
     try {
-        if (!is_safe_title_id(title_id) || !fs::is_regular_file(source))
+        if (!is_safe_title_id(title_id) || !fs_utils::is_file(source))
             return false;
         fs::create_directories(target.parent_path());
         temporary = target.parent_path() / fs::unique_path(".cheat-import-%%%%-%%%%-%%%%.tmp");

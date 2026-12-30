@@ -277,7 +277,7 @@ static std::optional<std::string> open_film(EmuEnvState &emuenv, AvPlayerState &
         std::erase_if(player_info->films, [&](const auto &film) { return !player_info->in_use(film.first); });
         player_info->films[host] = { path, by_game };
     };
-    if ((fs::exists(file_path) && !read_by_game) || !files.open_file || !files.close_file || !files.read_file || !files.file_size) {
+    if ((fs_utils::is_there(file_path) && !read_by_game) || !files.open_file || !files.close_file || !files.read_file || !files.file_size) {
         remember(file_path.string(), false);
         return file_path.string();
     }
@@ -348,7 +348,7 @@ static void reopen_films(EmuEnvState &emuenv, AvPlayerState &state, SceUID threa
         const auto host = open_film(emuenv, state, thread, player_info, film.path, film.read_by_game);
         const auto player_lock = lock_player(player_info);
         auto &player = player_info->player;
-        if (host && fs::exists(*host)) {
+        if (host && fs_utils::is_there(*host)) {
             if (hosts.empty() && player_info->reopen_playing) {
                 player.resume(*host, player_info->reopen_video, player_info->reopen_audio);
                 LOG_INFO("A film goes on after the load: {}", film.path);

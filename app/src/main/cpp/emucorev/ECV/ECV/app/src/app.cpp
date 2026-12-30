@@ -44,7 +44,7 @@ namespace {
 constexpr uint32_t perf_frames_size = 20;
 
 bool has_installed_firmware_content(const fs::path &path) {
-    return fs::exists(path) && fs::is_directory(path) && !fs::is_empty(path);
+    return fs_utils::is_folder(path) && !fs_utils::is_empty(path);
 }
 
 } // namespace
@@ -250,7 +250,7 @@ void prepare_game_launch_overlay(EmuEnvState &emuenv) {
     renderer.precompile_complete.store(false, std::memory_order_relaxed);
 
     const auto bg_path = emuenv.vita_fs_path / "ux0/app" / emuenv.io.app_path / "sce_sys/pic0.png";
-    if (fs::exists(bg_path))
+    if (fs_utils::is_there(bg_path))
         renderer.precompile_bg_path = fs_utils::path_to_utf8(bg_path);
 
     renderer.precompile_pipelines = 0;

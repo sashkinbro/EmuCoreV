@@ -66,13 +66,8 @@ std::vector<std::string> list_collection_ids(const CollectionSource &source) {
     std::vector<std::string> ids;
     const fs::path conf_root = trophy_base_path(source) / "conf";
 
-    if (!fs::exists(conf_root) || fs::is_empty(conf_root))
-        return ids;
-
-    for (const auto &entry : fs::directory_iterator(conf_root)) {
-        if (fs::is_directory(entry))
-            ids.push_back(entry.path().filename().string());
-    }
+    for (const auto &folder : fs_utils::folders_in(conf_root))
+        ids.push_back(folder.filename().string());
 
     return ids;
 }
@@ -96,7 +91,7 @@ bool load_collection(const CollectionSource &source, const std::string &np_com_i
 
     initialize_locked_progress(loaded.context);
 
-    if (fs::exists(dat_path)) {
+    if (fs_utils::is_there(dat_path)) {
         const SceUID fh = open_file(*source.io,
             loaded.context.trophy_progress_output_file_path.c_str(),
             SCE_O_RDONLY, source.vita_fs_path, "trophy_collection");
@@ -115,7 +110,7 @@ bool load_collection(const CollectionSource &source, const std::string &np_com_i
     }
 
     const auto localized_sfm = fmt::format("TROP_{:0>2d}.SFM", source.lang);
-    const fs::path sfm_path = fs::exists(conf_path / localized_sfm)
+    const fs::path sfm_path = fs_utils::is_there(conf_path / localized_sfm)
         ? conf_path / localized_sfm
         : conf_path / "TROP.SFM";
 
@@ -129,7 +124,7 @@ bool load_collection(const CollectionSource &source, const std::string &np_com_i
     loaded.title = root.child("title-name").text().as_string();
 
     const auto localized_icon = fmt::format("ICON0_{:0>2d}.PNG", source.lang);
-    loaded.icon_path = fs::exists(conf_path / localized_icon)
+    loaded.icon_path = fs_utils::is_there(conf_path / localized_icon)
         ? fs_utils::path_to_utf8(conf_path / localized_icon)
         : fs_utils::path_to_utf8(conf_path / "ICON0.PNG");
 

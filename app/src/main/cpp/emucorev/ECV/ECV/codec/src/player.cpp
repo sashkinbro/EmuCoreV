@@ -281,7 +281,7 @@ std::vector<uint8_t> PlayerState::receive_video() {
 }
 
 void PlayerState::queue(const std::string &path) {
-    if (fs::exists(path)) {
+    if (fs_utils::is_there(path)) {
         LOG_INFO("Queued video: '{}'.", path);
         if (video_playing.empty())
             switch_video(path);
