@@ -21,6 +21,7 @@
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/gpu_resource_cleanup.h>
 #include <renderer/functions.h>
+#include <renderer/depth_samples.h>
 #include <renderer/transfer_fill.h>
 #include <renderer/transfer_model.h>
 #include <renderer/vulkan/colour_format_model.h>
@@ -2988,16 +2989,13 @@ DepthStencilSurfaceCacheInfo *VKSurfaceCache::find_depth_stencil_entry(const Sce
 
 SurfaceRetrieveResult VKSurfaceCache::retrieve_depth_stencil_for_framebuffer(SceGxmDepthStencilSurface *depth_stencil, const uint32_t width, const uint32_t height) {
     // when writing we use the render target size which is already upscaled
-    int32_t memory_width = static_cast<int32_t>(width / state.res_multiplier);
-    int32_t memory_height = static_cast<int32_t>(height / state.res_multiplier);
+    // MSAA: the depth buffer in memory is never downscaled, whatever the colour surface does
+    const VKContext *const drawing = reinterpret_cast<VKContext *>(state.context);
+    const DepthSamples samples = DepthSamples::of(target->multisample_mode, drawing && !drawing->record.color_surface.downscale);
+    const int32_t memory_width = static_cast<int32_t>(samples.samples_across(static_cast<uint32_t>(width / state.res_multiplier)));
+    const int32_t memory_height = static_cast<int32_t>(samples.samples_down(static_cast<uint32_t>(height / state.res_multiplier)));
 
     const SurfaceTiling tiling = (depth_stencil->get_type() == SCE_GXM_DEPTH_STENCIL_SURFACE_LINEAR) ? SurfaceTiling::Linear : SurfaceTiling::Tiled;
-
-    // check if MSAA is used, the depth buffer is never downscaled
-    if (target->multisample_mode != SCE_GXM_MULTISAMPLE_NONE)
-        memory_height *= 2;
-    if (target->multisample_mode == SCE_GXM_MULTISAMPLE_4X)
-        memory_width *= 2;
 
     const bool is_stencil_only = depth_stencil->depth_data.address() == 0;
     DepthStencilSurfaceCacheInfo *cached_info = nullptr;
@@ -3026,6 +3024,15 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_depth_stencil_for_framebuffer(Sce
             || cached_info->texture.format != state.ds_format_for(dsmodel::ds_class(depth_stencil->get_format()));
 
         if (!need_remake) {
+            // a quick save of an older build brings this size doubled twice
+            if (target->multisample_mode != SCE_GXM_MULTISAMPLE_NONE && cached_info->texture.width == width && cached_info->texture.height == height
+                && cached_info->memory_height != memory_height && cached_info->memory_height > 0) {
+                cached_info->total_bytes = cached_info->total_bytes / cached_info->memory_height * memory_height;
+                cached_info->memory_width = memory_width;
+                cached_info->memory_height = memory_height;
+                cached_info->multisample_mode = target->multisample_mode;
+            }
+
             // MSAA passes rasterise at the sample rate, so a pass whose colour surface downscales
             // draws through a viewport half the size of the pass that filled the shared depth/stencil
             constexpr bool disable_ds_resample = false;
@@ -3282,10 +3289,10 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_tex
     observe_sampled_depth(cached_info.texture);
 
     // take MSAA into account
-    if (cached_info.multisample_mode != SCE_GXM_MULTISAMPLE_NONE)
-        height /= 2;
-    if (cached_info.multisample_mode == SCE_GXM_MULTISAMPLE_4X)
-        width /= 2;
+    const DepthSamples samples = DepthSamples::of_picture(cached_info.multisample_mode, cached_info.texture.height,
+        static_cast<uint32_t>(cached_info.memory_height * state.res_multiplier));
+    width = samples.pixels_across(width);
+    height = samples.pixels_down(height);
 
     const bool is_stencil = can_be_stencil;
 
@@ -3399,8 +3406,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_tex
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
     vk::CommandBuffer cmd_buffer = context->prerender_cmd;
 
-    delta_row_samples *= state.res_multiplier;
-    delta_col_samples *= state.res_multiplier;
+    delta_row_samples = samples.pixels_down(static_cast<uint32_t>(delta_row_samples * state.res_multiplier));
+    delta_col_samples = samples.pixels_across(static_cast<uint32_t>(delta_col_samples * state.res_multiplier));
 
     read_only.depth_view.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst, vkutil::ds_subresource_range);
 
