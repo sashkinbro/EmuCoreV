@@ -319,7 +319,8 @@ static std::optional<std::string> open_film(EmuEnvState &emuenv, AvPlayerState &
     free(emuenv.mem, buf);
     temp_file.close();
     thread->run_callback(files.close_file.address(), { files.user_data });
-    const bool whole = fs::file_size(host) == file_size;
+    boost::system::error_code size_error; // no room for the copy: the film is left out, nothing is thrown
+    const bool whole = fs::file_size(host, size_error) == file_size && !size_error;
     if (whole)
         remember(host, true);
     else

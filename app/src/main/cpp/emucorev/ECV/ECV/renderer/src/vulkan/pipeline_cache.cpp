@@ -2716,7 +2716,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 }
 
 vk::ShaderModule PipelineCache::load_cached_shader_module(const Sha256Hash &hash) {
-    if (!fs::exists(state.shaders_path) || fs::is_empty(state.shaders_path))
+    if (!fs_utils::is_there(state.shaders_path) || fs_utils::is_empty(state.shaders_path))
         return nullptr;
 
     Sha256Hash shader_hash;

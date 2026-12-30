@@ -109,8 +109,10 @@ private:
         fs::recursive_directory_iterator entry(over, error), end;
         for (; !error && entry != end; entry.increment(error)) {
             const std::string relative = string_utils::tolower(entry->path().generic_path().string().substr(skipped));
-            const bool folder = fs::is_directory(entry->symlink_status());
-            if (stays_the_games(relative) || (!folder && !fs::is_regular_file(entry->symlink_status()))) {
+            boost::system::error_code refused; // such an entry is neither a folder nor a file
+            const fs::file_status status = entry->symlink_status(refused);
+            const bool folder = fs::is_directory(status);
+            if (stays_the_games(relative) || (!folder && !fs::is_regular_file(status))) {
                 if (folder)
                     entry.disable_recursion_pending();
                 continue;

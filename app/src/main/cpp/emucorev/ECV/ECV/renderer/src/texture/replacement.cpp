@@ -443,7 +443,7 @@ bool TextureCache::import_configure_texture() {
     const std::string file_name = fmt::format("{:016X}.{}", hash, loading_texture.is_dds ? "dds" : "png");
     fs::path import_name = *loading_texture.folder_path / file_name;
 
-    if (!fs::exists(import_name)) {
+    if (!fs_utils::is_there(import_name)) {
         LOG_ERROR("Texture {} was listed as available but was not found", file_name);
         return false;
     }
