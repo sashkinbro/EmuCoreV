@@ -93,6 +93,8 @@ struct SavedataState {
     std::vector<SceAppUtilSaveDataSlotEmptyParam *> list_empty_param = { nullptr };
     uint32_t slot_list_size = 0;
     uint32_t list_style;
+    uint32_t focus_pos = 0; // SceSaveDataDialogFocusPos
+    uint32_t focus_id = 0;
     std::string list_title;
     uint32_t selected_save = 0;
     bool draw_info_window = false;
@@ -117,12 +119,13 @@ struct DialogState {
     SceCommonDialogStatus status = SCE_COMMON_DIALOG_STATUS_NONE;
     SceCommonDialogStatus substatus = SCE_COMMON_DIALOG_STATUS_NONE;
     SceCommonDialogResult result = SCE_COMMON_DIALOG_RESULT_OK;
-    ImeState ime;
+    // {}: what no dialog has filled yet goes into a quick save as well
+    ImeState ime{};
     Ime *active_ime = nullptr; // non-owning
-    MsgState msg;
+    MsgState msg{};
     NetcheckState netcheck;
-    TrophyState trophy;
-    SavedataState savedata;
+    TrophyState trophy{};
+    SavedataState savedata{};
     stub_dialog::Core stub;
     CommonDialogConfig config;
 

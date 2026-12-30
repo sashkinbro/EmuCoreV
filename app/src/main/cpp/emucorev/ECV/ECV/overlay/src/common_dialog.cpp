@@ -18,6 +18,7 @@
 #include <lang/state.h>
 #include <overlay/common_dialog.h>
 
+#include <dialog/save_list.h>
 #include <dialog/state.h>
 #include <dialog/types.h>
 #include <ime/state.h>
@@ -670,8 +671,7 @@ void common_dialog_overlay::build_savedata_list(DialogState &dialog, int date_fo
     m_list_title = sd.list_title;
 
     m_save_slots.clear();
-    m_selected_slot = 0;
-    m_scroll_offset = 0;
+    std::vector<save_list::Row> rows;
 
     for (uint32_t i = 0; i < sd.slot_list_size; i++) {
         const bool has_data = (sd.slot_info.size() > i && sd.slot_info[i].isExist == 1);
@@ -723,7 +723,11 @@ void common_dialog_overlay::build_savedata_list(DialogState &dialog, int date_fo
         entry->bg.border_radius = 0;
 
         m_save_slots.push_back(std::move(entry));
+        rows.push_back({ sd.slot_id.size() > i ? sd.slot_id[i] : 0, has_data, has_date ? sd.date[i] : SceDateTime{} });
     }
+
+    m_selected_slot = save_list::focused_row(rows, sd.focus_pos, sd.focus_id);
+    m_scroll_offset = std::max(0, m_selected_slot - k_max_visible_slots + 1);
 }
 
 void common_dialog_overlay::build_savedata_fixed(DialogState &dialog, int date_format) {

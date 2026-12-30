@@ -19,6 +19,7 @@
 
 #include "stub_dialog_calls.h"
 
+#include <dialog/save_list.h>
 #include <dialog/state.h>
 #include <dialog/stub_dialog.h>
 #include <dialog/types.h>
@@ -1323,6 +1324,8 @@ EXPORT(int, sceSaveDataDialogContinue, const SceSaveDataDialogParam *p) {
     case SCE_SAVEDATA_DIALOG_MODE_LIST:
         emuenv.common_dialog.savedata.mode_to_display = SCE_SAVEDATA_DIALOG_MODE_LIST;
         list_param = p->listParam.get(emuenv.mem);
+        emuenv.common_dialog.savedata.focus_pos = list_param->focusPos;
+        emuenv.common_dialog.savedata.focus_id = list_param->focusId;
         if (list_param->slotListSize > 0) {
             emuenv.common_dialog.savedata.slot_list_size = std::min(list_param->slotListSize, emuenv.common_dialog.savedata.slot_list_size);
             slot_list.resize(emuenv.common_dialog.savedata.slot_list_size);
@@ -1462,6 +1465,8 @@ EXPORT(int, sceSaveDataDialogInit, const SceSaveDataDialogParam *p) {
         const uint32_t slot_list_size = std::min(list_param->slotListSize, (uint32_t)SCE_SAVEDATA_DIALOG_SLOTLIST_MAXSIZE);
         emuenv.common_dialog.savedata.slot_list_size = slot_list_size;
         emuenv.common_dialog.savedata.list_style = list_param->itemStyle;
+        emuenv.common_dialog.savedata.focus_pos = list_param->focusPos;
+        emuenv.common_dialog.savedata.focus_id = list_param->focusId;
 
         slot_list.resize(slot_list_size);
         initialize_savedata_vectors(emuenv, slot_list_size);
@@ -1484,7 +1489,7 @@ EXPORT(int, sceSaveDataDialogInit, const SceSaveDataDialogParam *p) {
 
         const std::span slots(list_param->slotList.get(emuenv.mem), slot_list_size);
         const bool has_invalid_id = std::ranges::any_of(slots, [](const SceAppUtilSaveDataSlot &slot) {
-            return slot.id >= SCE_APPUTIL_SAVEDATA_SLOT_MAX;
+            return !save_list::slot_id_allowed(slot.id);
         });
 
         if (has_invalid_id) {
