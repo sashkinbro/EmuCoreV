@@ -56,7 +56,7 @@ data class PublicPlayerDevice(
 object ProfileDeviceInfoProvider {
     private const val PREFS = "profile_device"
     private const val DEVICE_ID = "device_id"
-    const val CORE_VERSION = "ECV 0.6"
+    const val CORE_VERSION = "ECV 0.7"
     const val UPSTREAM_CORE_VERSION = "Vita3K 0.2.1"
 
     fun current(context: Context, isPublic: Boolean = false): PlayerDevice {
