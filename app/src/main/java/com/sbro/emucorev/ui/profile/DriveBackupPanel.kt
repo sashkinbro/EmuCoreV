@@ -259,7 +259,7 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
                     }
                 }
             }
-            TextButton(onClick = { uriHandler.openUri("https://drive.google.com/drive/my-drive") }) {
+            TextButton(onClick = { val _ = runCatching { uriHandler.openUri("https://drive.google.com/drive/my-drive") } }) {
                 Text(stringResource(R.string.drive_open)); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
             }
         }
@@ -280,24 +280,7 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
         }
     }
     restore?.let { copy ->
-        var categories by remember(copy.id) { mutableStateOf(DriveBackupArchive.ALL_CATEGORIES) }
-        AlertDialog(onDismissRequest = { restore = null }, title = { Text(stringResource(R.string.drive_restore)) },
-            text = {
-                // The branded dialog scrolls its own content; a nested verticalScroll would get an unbounded height.
-                Column {
-                    Text(stringResource(R.string.drive_restore_warning))
-                    if (copy.coreVersion != ProfileDeviceInfoProvider.CORE_VERSION) Text(stringResource(R.string.drive_core_warning), color = MaterialTheme.colorScheme.error)
-                    listOf("settings" to R.string.drive_category_settings, "customization" to R.string.drive_category_style,
-                        "save-data" to R.string.drive_category_save_data, "trophies" to R.string.drive_category_states,
-                        "per-game" to R.string.drive_category_patches, "cheats" to R.string.drive_category_cheats).forEach { (key, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(key in categories, onCheckedChange = { categories = if (it) categories + key else categories - key })
-                            Text(stringResource(label))
-                        }
-                    }
-                }
-            }, confirmButton = { TextButton(enabled = categories.isNotEmpty(), onClick = { viewModel.restore(copy, categories); restore = null }) { Text(stringResource(R.string.drive_restore)) } },
-            dismissButton = { TextButton(onClick = { restore = null }) { Text(stringResource(R.string.drive_cancel)) } })
+        DriveRestoreDialog(copy, onRestore = { viewModel.restore(copy, it); restore = null }, onDismiss = { restore = null })
     }
     if (disconnect || delete != null) AlertDialog(onDismissRequest = { disconnect = false; delete = null },
         title = { Text(stringResource(if (disconnect) R.string.drive_disconnect else R.string.drive_delete)) },
@@ -307,6 +290,28 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
             disconnect = false; delete = null
         }) { Text(stringResource(if (disconnect) R.string.drive_disconnect else R.string.drive_delete)) } },
         dismissButton = { TextButton(onClick = { disconnect = false; delete = null }) { Text(stringResource(R.string.drive_cancel)) } })
+}
+
+@Composable
+internal fun DriveRestoreDialog(copy: DriveBackupEntry, onRestore: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    var categories by remember(copy.id) { mutableStateOf(DriveBackupArchive.ALL_CATEGORIES) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.drive_restore)) },
+        text = {
+            // The branded dialog scrolls its own content; a nested verticalScroll would get an unbounded height.
+            Column {
+                Text(stringResource(R.string.drive_restore_warning))
+                if (copy.coreVersion != ProfileDeviceInfoProvider.CORE_VERSION) Text(stringResource(R.string.drive_core_warning), color = MaterialTheme.colorScheme.error)
+                listOf("settings" to R.string.drive_category_settings, "customization" to R.string.drive_category_style,
+                    "save-data" to R.string.drive_category_save_data, "trophies" to R.string.drive_category_states,
+                    "per-game" to R.string.drive_category_patches, "cheats" to R.string.drive_category_cheats).forEach { (key, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(key in categories, onCheckedChange = { categories = if (it) categories + key else categories - key })
+                        Text(stringResource(label))
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(enabled = categories.isNotEmpty(), onClick = { onRestore(categories) }) { Text(stringResource(R.string.drive_restore)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.drive_cancel)) } })
 }
 
 @Composable

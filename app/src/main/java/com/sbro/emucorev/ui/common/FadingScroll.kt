@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -124,7 +125,24 @@ fun Modifier.fadingVerticalScroll(
         height = fadeHeight,
         edgeAlpha = edgeAlpha
     )
+    .withinEndlessHeight()
     .verticalScroll(state, enabled)
+
+/**
+ * Inside something that scrolls the same way, a dialog for one, there is no end to the height, and [verticalScroll]
+ * answers that with a crash. With an end that is only far away it takes the height of its content, and the outer
+ * one does the scrolling.
+ */
+private fun Modifier.withinEndlessHeight(): Modifier = layout { measurable, constraints ->
+    val content = measurable.measure(
+        if (constraints.hasBoundedHeight) constraints
+        else constraints.copy(maxHeight = maxOf(constraints.minHeight, FarAwayHeightPx))
+    )
+    layout(content.width, content.height) { content.place(0, 0) }
+}
+
+/** Sizes are packed: this much still leaves room for any width a screen has. */
+private const val FarAwayHeightPx = 60_000
 
 /**
  * The vertical counterpart of the horizontal strips' edge fade: content fades out at the top and the

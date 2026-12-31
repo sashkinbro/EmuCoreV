@@ -184,13 +184,14 @@ class DriveBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
                 Result.success()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
+                // An error too, say no memory left for a big copy: the user has to see that it failed.
                 val reason = when (error) {
                     is DriveBackupException -> error.reason
                     is IOException -> "network"
                     else -> "failed"
                 }
-                store.update { it.copy(lastError = reason, needsAuthorization = reason == "auth") }
+                val _ = runCatching { store.update { it.copy(lastError = reason, needsAuthorization = reason == "auth") } }
                 if (reason in setOf("network", "busy") && runAttemptCount < 8) Result.retry() else Result.failure()
             } finally { DriveBackupWork.operation.value = DriveOperation() }
         }
