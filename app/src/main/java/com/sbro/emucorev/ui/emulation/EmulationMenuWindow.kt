@@ -8,6 +8,7 @@ import com.sbro.emucorev.core.AppMotion
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
 import android.view.Window
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -43,16 +44,28 @@ private fun sendMenuKey(host: ViewGroup, event: android.view.KeyEvent): Boolean 
     return composition.requestFocusFromTouch()
 }
 
+private fun standAbove(window: Window, height: Int) {
+    val now = window.attributes
+    val gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+    if (now.gravity == gravity && now.y == height) return
+    now.gravity = gravity
+    now.y = height
+    window.attributes = now
+}
+
 /**
  * The game controls use a software Activity window to avoid game-driver HWUI fence ANRs.
  * A scrolling menu needs its own accelerated window rather than rasterizing the whole game
  * display on the input thread. Keep key focus in the Activity for its Back/gamepad handlers.
+ * With [above] the window is only as high as its content and stands that many pixels over the lower edge of the
+ * screen: the display chip reads a strip instead of one more whole screen.
  */
 @Composable
 internal fun EmulationMenuWindow(
     hidden: Boolean = false,
     /** Receives a function that delivers key events to the menu (null again when the window closes). */
     registerKeyDispatcher: ((((android.view.KeyEvent) -> Boolean)?) -> Unit)? = null,
+    above: Int? = null,
     content: @Composable () -> Unit
 ) {
     val anchor = LocalView.current
@@ -70,7 +83,7 @@ internal fun EmulationMenuWindow(
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        if (AppMotion.total(MotionKind.GAME_MENU) == 0f) window.setWindowAnimations(0)
+        if (above != null || AppMotion.total(MotionKind.GAME_MENU) == 0f) window.setWindowAnimations(0)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val host = ComposeView(anchor.context).apply {
             setParentCompositionContext(compositionContext)
@@ -79,12 +92,14 @@ internal fun EmulationMenuWindow(
             setViewTreeSavedStateRegistryOwner(anchor.findViewTreeSavedStateRegistryOwner())
             setContent { WindowAwareRipple { currentContent() } }
         }
-        dialog.setContentView(host, WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
+        val width = ViewGroup.LayoutParams.MATCH_PARENT
+        val height = if (above == null) width else ViewGroup.LayoutParams.WRAP_CONTENT
+        dialog.setContentView(host, WindowManager.LayoutParams(width, height))
+        above?.let { standAbove(window, it) }
         dialog.setCancelable(false)
         dialog.show()
         registerKeyDispatcher?.invoke { event -> sendMenuKey(host, event) }
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        window.setLayout(width, height)
         WindowCompat.getInsetsController(window, host).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -103,6 +118,7 @@ internal fun EmulationMenuWindow(
     }
     SideEffect {
         dialogRef[0]?.let { dialog ->
+            above?.let { height -> dialog.window?.let { standAbove(it, height) } }
             if (hidden) {
                 dialog.hide()
             } else {

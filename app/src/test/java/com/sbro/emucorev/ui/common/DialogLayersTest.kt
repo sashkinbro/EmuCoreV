@@ -63,4 +63,22 @@ class DialogLayersTest {
         pass(1000)
         assertEquals(listOf(true), calls)
     }
+
+    @Test fun anEmptyWindowOfTheControlsIsSkippedWithoutAnyDialog() {
+        layers.onMenuShown(true)
+        layers.onControlsEmpty(true)
+        assertEquals(listOf(true), calls)
+        layers.onDialogShown(true) // a dialog over the menu changes nothing any more
+        layers.onDialogShown(false)
+        pass(1000)
+        assertEquals(listOf(true), calls)
+        layers.onControlsEmpty(false)
+        assertEquals("what appears there is in sight at once", listOf(true, false), calls)
+    }
+
+    @Test fun theKeyboardNeedsNoMenu() {
+        layers.onControlsEmpty(true)
+        layers.onControlsEmpty(false)
+        assertEquals(listOf(true, false), calls)
+    }
 }

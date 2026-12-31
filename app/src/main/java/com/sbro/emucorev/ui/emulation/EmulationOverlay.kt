@@ -1345,6 +1345,21 @@ fun EmulationOverlayHost(
             )
         }
 
+        val ownWindowEmpty = OverlayContent(
+            menuOpen = menuOpen,
+            systemKeyboard = nativeImeActive && !activity.useBuiltInKeyboard,
+            builtInKeyboard = nativeImeActive && activity.useBuiltInKeyboard,
+            quickBar = showQuickBar && menuButtonVisible,
+            controlsEditor = controlsEditMode,
+            guide = guide.isOpen,
+            question = exitDialogVisible || pendingSaveStateAction != null || saveStateFailure != null,
+            busy = activity.exitInProgress || saveStateBusy || autoSaving || waitingForStateFrame || launchStateLoading.active
+        ).nothing
+        DisposableEffect(activity, ownWindowEmpty) {
+            activity.setOverlayEmpty(ownWindowEmpty)
+            onDispose { activity.setOverlayEmpty(false) }
+        }
+
         // The game-menu edge handle and its quick-actions dock (EmuCoreX); set up in Settings → Controls.
         SideEffect {
             quickDockTapGuard.open = quickDockOpen

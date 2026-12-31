@@ -373,6 +373,9 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
 
     override fun onDialogShown(shown: Boolean) = dialogLayers.onDialogShown(shown)
 
+    /** The overlay has nothing to draw in the Activity's own window (the menu and the keyboard have windows of their own). */
+    fun setOverlayEmpty(empty: Boolean) = dialogLayers.onControlsEmpty(empty)
+
     fun dispatchOverlayBack(): Boolean = overlayBackHandler?.invoke() == true
 
     fun setOverlayMenuButtonRevealHandler(handler: (() -> Unit)?) {
