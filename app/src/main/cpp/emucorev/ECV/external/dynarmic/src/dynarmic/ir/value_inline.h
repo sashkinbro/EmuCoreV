@@ -27,9 +27,11 @@ inline bool Value::IsIdentity() const {
 }
 
 inline bool Value::IsImmediate() const {
-    if (IsIdentity())
-        return inner.inst->GetArg(0).IsImmediate();
-    return type != Type::Opaque;
+    // (a loop: a function that calls itself is never put into its callers)
+    Value value = *this;
+    while (value.IsIdentity())
+        value = value.inner.inst->GetArg(0);
+    return value.type != Type::Opaque;
 }
 
 inline bool Value::IsEmpty() const {
@@ -37,11 +39,10 @@ inline bool Value::IsEmpty() const {
 }
 
 inline Type Value::GetType() const {
-    if (IsIdentity())
-        return inner.inst->GetArg(0).GetType();
-    if (type == Type::Opaque)
-        return inner.inst->GetType();
-    return type;
+    Value value = *this;
+    while (value.IsIdentity())
+        value = value.inner.inst->GetArg(0);
+    return value.type == Type::Opaque ? GetTypeOf(value.inner.inst->GetOpcode()) : value.type;
 }
 
 inline Inst* Value::GetInst() const {

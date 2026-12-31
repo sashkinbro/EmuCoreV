@@ -417,6 +417,7 @@ private:
     const HostLocInfo& InfoAt(size_t place) const;
     std::optional<size_t> PlaceOf(const IR::Inst* value) const;
     std::optional<HostLoc> ValueLocation(const IR::Inst* value) const;
+    bool IsSomewhere(const IR::Inst* value) const;
     HostLocInfo& ValueInfo(HostLoc host_loc);
     HostLocInfo& ValueInfo(const IR::Inst* value);
 

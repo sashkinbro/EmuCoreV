@@ -149,9 +149,9 @@ bool RegAlloc::WasValueDefined(IR::Inst* inst) const {
 }
 
 void RegAlloc::DefineAsGuestRegister(IR::Inst* inst, size_t guest_reg) {
+    ASSERT(!IsSomewhere(inst));
     inst->SetDefined();
 
-    ASSERT(!ValueLocation(inst));
     auto& info = gprs[HostRegisterOfGuest(guest_reg)];
     info.values.push_back(inst);
     info.expected_uses += inst->UseCount();
@@ -263,9 +263,9 @@ size_t RegAlloc::LowBits(const IR::Inst* value) const {
 }
 
 void RegAlloc::DefineAsGuestVector(IR::Inst* inst, size_t guest_q) {
+    ASSERT(!IsSomewhere(inst));
     inst->SetDefined();
 
-    ASSERT(!ValueLocation(inst));
     auto& info = fprs[HostVectorOfGuest(guest_q)];
     info.values.push_back(inst);
     info.expected_uses += inst->UseCount();
@@ -501,9 +501,8 @@ bool RegAlloc::IsLastUse(const Argument& arg) {
 }
 
 void RegAlloc::DefineAsExisting(IR::Inst* inst, Argument& arg) {
+    ASSERT(!IsSomewhere(inst));
     inst->SetDefined();
-
-    ASSERT(!ValueLocation(inst));
 
     if (arg.value.IsImmediate()) {
         inst->ReplaceUsesWith(arg.value);
@@ -516,9 +515,9 @@ void RegAlloc::DefineAsExisting(IR::Inst* inst, Argument& arg) {
 }
 
 void RegAlloc::DefineAsRegister(IR::Inst* inst, oaknut::Reg reg) {
+    ASSERT(!IsSomewhere(inst));
     inst->SetDefined();
 
-    ASSERT(!ValueLocation(inst));
     auto& info = reg.is_vector() ? fprs[reg.index()] : gprs[reg.index()];
     ASSERT(info.IsCompletelyEmpty());
     info.values.push_back(inst);
@@ -737,9 +736,8 @@ int RegAlloc::RealizeReadImpl(const IR::Value& value) {
 
 template<HostLoc::Kind kind>
 int RegAlloc::RealizeWriteImpl(const IR::Inst* value) {
+    ASSERT(!IsSomewhere(value));
     value->SetDefined();
-
-    ASSERT(!ValueLocation(value));
 
     if constexpr (kind == HostLoc::Kind::Gpr) {
         return AllocateResultGpr(value);
@@ -1023,6 +1021,11 @@ std::optional<size_t> RegAlloc::PlaceOf(const IR::Inst* value) const {
         }
     }
     return std::nullopt;
+}
+
+// To look for a value that is nowhere takes longest, and every new one is asked about: nothing gets a place before it is defined
+bool RegAlloc::IsSomewhere(const IR::Inst* value) const {
+    return value->IsDefined() && PlaceOf(value).has_value();
 }
 
 std::optional<HostLoc> RegAlloc::ValueLocation(const IR::Inst* value) const {
