@@ -28,6 +28,7 @@
 #include <renderer/shaders.h>
 #include <renderer/vulkan/mapped_tail.h>
 #include <renderer/vulkan/functions.h>
+#include <renderer/vulkan/finish_wait.h>
 #include <renderer/vulkan/gpu_caps_probe.h>
 #include <renderer/vulkan/state.h>
 #include <renderer/vulkan/frame_runtime_reset.h>
@@ -1862,8 +1863,7 @@ static bool try_secondary_commands(VKState &s) {
         primary.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost, {}, to_host, {}, {});
         primary.end();
         s.general_queue.submit(vk::SubmitInfo{ .commandBufferCount = 1, .pCommandBuffers = &primary }, fence);
-        if (s.device.waitForFences(fence, VK_TRUE, 2'000'000'000ull) != vk::Result::eSuccess)
-            s.device.waitIdle();
+        wait_until_done(s.device, fence);
         result.invalidate();
         uint32_t got = 0;
         std::memcpy(&got, result.mapped_data, sizeof(got));

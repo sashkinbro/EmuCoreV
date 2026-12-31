@@ -17,6 +17,7 @@
 
 #include <renderer/vulkan/native_buffer.h>
 
+#include <renderer/vulkan/finish_wait.h>
 #include <renderer/vulkan/native_buffer_memory.h>
 #include <renderer/vulkan/state.h>
 #include <renderer/vulkan/zero_copy_selftest_spv.h>
@@ -400,9 +401,8 @@ ZeroCopyMeasurement run_selftest(VKState &state, double &ms, std::string &note) 
             cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eHost, {}, to_host, {}, {});
             cmd.end();
             state.general_queue.submit(vk::SubmitInfo{ .commandBufferCount = 1, .pCommandBuffers = &cmd }, fence);
-            if (device.waitForFences(fence, VK_TRUE, 2'000'000'000ull) != vk::Result::eSuccess) {
+            if (!wait_until_done(device, fence)) {
                 note = fmt::format("GPU round {} did not finish; ", round);
-                device.waitIdle();
                 m.rounds = 0; // nothing proven
                 break;
             }

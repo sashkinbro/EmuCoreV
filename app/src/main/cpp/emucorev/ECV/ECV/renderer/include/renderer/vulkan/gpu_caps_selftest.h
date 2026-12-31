@@ -34,6 +34,7 @@
 
 #include <vkutil/vkutil.h>
 
+#include <renderer/vulkan/finish_wait.h>
 #include <renderer/vulkan/gpu_caps_selftest_spv.h>
 
 #include <algorithm>
@@ -511,10 +512,10 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             cb_.end();
             const vk::SubmitInfo si{ .commandBufferCount = 1, .pCommandBuffers = &cb_ };
             in.queue.submit(si, r.fence);
-            const vk::Result wr = dev.waitForFences(r.fence, VK_TRUE, 10ull * 1000 * 1000 * 1000);
+            const bool done = wait_until_done(dev, r.fence);
             dev.resetFences(r.fence);
             dev.freeCommandBuffers(r.cmd_pool, cb_);
-            return wr == vk::Result::eSuccess;
+            return done;
         };
 
         auto image_barrier = [&](vk::CommandBuffer c, vk::Image img, vk::ImageLayout from, vk::ImageLayout to, vk::AccessFlags sa, vk::AccessFlags da,
