@@ -305,7 +305,7 @@ void capture_services(EmuEnvState &emuenv, ServicesSnapshot &s) {
     {
         auto &live = emuenv.app.services;
         const std::lock_guard<std::mutex> lock(live.mutex);
-        s.app = { live.apputil_inited, live.start_event_waiting, live.photo_mounted, live.music_mounted, live.bgm_port_acquired,
+        s.app = { live.apputil_inited, false, live.photo_mounted, live.music_mounted, live.bgm_port_acquired,
             live.screenshot_enabled, live.screenshot_param_set, live.screenshot_photo_title, live.screenshot_game_title,
             live.screenshot_game_comment, live.screenshot_overlay_path, live.screenshot_overlay_x, live.screenshot_overlay_y };
     }
@@ -420,7 +420,6 @@ void restore_services(EmuEnvState &emuenv, const ServicesSnapshot &s) {
         auto &live = emuenv.app.services;
         const std::lock_guard<std::mutex> lock(live.mutex);
         live.apputil_inited = s.app.apputil_inited;
-        live.start_event_waiting = s.app.start_event_waiting;
         live.photo_mounted = s.app.photo_mounted;
         live.music_mounted = s.app.music_mounted;
         live.bgm_port_acquired = s.app.bgm_port_acquired;

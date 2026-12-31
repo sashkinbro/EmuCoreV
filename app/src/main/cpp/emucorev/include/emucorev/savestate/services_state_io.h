@@ -56,7 +56,7 @@ struct ServicesSnapshot {
     std::vector<Directory> directories;
 
     struct App {
-        bool apputil_inited = false, start_event_waiting = true, photo_mounted = false, music_mounted = false;
+        bool apputil_inited = false, unused = false, photo_mounted = false, music_mounted = false; // unused: files of 0.3.5 to 0.3.7 hold a value there
         bool bgm_port_acquired = false, screenshot_enabled = true, screenshot_param_set = false;
         std::string photo_title, game_title, game_comment, overlay_path;
         int32_t overlay_x = 0, overlay_y = 0;

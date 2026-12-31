@@ -38,12 +38,8 @@ EXPORT(SceInt32, __sceAppMgrGetAppState, SceAppMgrAppState *appState, SceUInt32 
     // Never write past the structure, whatever size the guest claims.
     memset(appState, 0, std::min<SceUInt32>(sizeofSceAppMgrAppState, sizeof(SceAppMgrAppState)));
 
-    // The only event is the start of the application (sceAppUtilReceiveAppEvent). The system sends none here,
-    // and no system UI is ever drawn over the running title.
-    if (sizeofSceAppMgrAppState >= offsetof(SceAppMgrAppState, appEventNum) + sizeof(appState->appEventNum)) {
-        const std::lock_guard<std::mutex> lock(emuenv.app.services.mutex);
-        appState->appEventNum = emuenv.app.services.start_event_waiting ? 1 : 0;
-    }
+    // No events wait and no system UI is drawn over the running title. A game started from its page on the console has none either (measured):
+    // only a start by a link, an invitation or a gift is an event, and PixelJunk Shooter goes online at once when it sees one.
     return 0;
 }
 

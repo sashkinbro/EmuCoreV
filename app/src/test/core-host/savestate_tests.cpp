@@ -1534,7 +1534,7 @@ ss::ServicesSnapshot sample_services() {
     s.present = true;
     s.threads = { { 7, 160, 0x10000 }, { 9, 100, 0x20000 } };
     s.event_flags = { { 11, 5 } };
-    s.app.start_event_waiting = false;
+    s.app.unused = true;
     s.app.photo_title = "фото";
     s.dialog.type = 2;
     s.dialog.status = 1;
@@ -1641,7 +1641,7 @@ TEST(SaveStateServices, EveryBlockComesBackAndTheBytesAreStable) {
     ASSERT_TRUE(ss::parse_services(first.data(), parsed, error)) << error;
     EXPECT_TRUE(parsed.present);
     EXPECT_EQ(parsed.threads[1].affinity, 0x20000);
-    EXPECT_FALSE(parsed.app.start_event_waiting);
+    EXPECT_TRUE(parsed.app.unused); // the place of it in the file stays
     EXPECT_EQ(parsed.dialog.slots[1].icon, original.dialog.slots[1].icon);
     EXPECT_EQ(parsed.keyboard.text, original.keyboard.text);
     EXPECT_EQ(parsed.np.trophies[0].file, 5);

@@ -323,17 +323,13 @@ EXPORT(int, sceAppUtilReceiveAppEvent, SceAppUtilAppEventParam *eventParam) {
     TRACY_FUNC(sceAppUtilReceiveAppEvent, eventParam);
     if (!eventParam)
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
-    std::memset(eventParam, 0, sizeof(*eventParam));
-
-    // Measured on the console: the first event is the start of the game itself, then there are none, which is an error. Games ask until they
-    // get one.
     const std::lock_guard<std::mutex> lock(emuenv.app.services.mutex);
-    if (!emuenv.app.services.start_event_waiting)
-        return static_cast<int>(SCE_APPMGR_ERROR_NO_EVENT);
-    emuenv.app.services.start_event_waiting = false;
-    const std::string start = "psgm:play?titleid=" + emuenv.io.title_id;
-    std::memcpy(eventParam->dat, start.data(), std::min(start.size(), sizeof(eventParam->dat) - 1));
-    return 0;
+    if (!emuenv.app.services.apputil_inited)
+        return RET_ERROR(SCE_APPUTIL_ERROR_NOT_INITIALIZED);
+
+    // Measured on the console, a game started from its page: no event at all, which is an error (games ask until they get it).
+    std::memset(eventParam, 0, sizeof(*eventParam));
+    return static_cast<int>(SCE_APPMGR_ERROR_NO_EVENT);
 }
 
 EXPORT(int, sceAppUtilResetCookieWebBrowser) {

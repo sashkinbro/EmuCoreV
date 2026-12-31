@@ -121,7 +121,7 @@ void directory_fields(F &f, ServicesSnapshot &s) {
 template <typename F>
 void app_fields(F &f, ServicesSnapshot &s) {
     auto &a = s.app;
-    f(a.apputil_inited); f(a.start_event_waiting); f(a.photo_mounted); f(a.music_mounted);
+    f(a.apputil_inited); f(a.unused); f(a.photo_mounted); f(a.music_mounted);
     f(a.bgm_port_acquired); f(a.screenshot_enabled); f(a.screenshot_param_set);
     f(a.photo_title); f(a.game_title); f(a.game_comment); f(a.overlay_path);
     f(a.overlay_x); f(a.overlay_y);
