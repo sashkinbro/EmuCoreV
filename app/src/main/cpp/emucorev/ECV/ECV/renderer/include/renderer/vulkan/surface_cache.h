@@ -26,6 +26,7 @@
 #include <renderer/gxm_types.h>
 #include <renderer/vulkan/surface_policy.h>
 #include <renderer/vulkan/unread_pictures.h>
+#include <renderer/vulkan/word_split.h>
 #include <util/containers.h>
 #include <vkutil/objects.h>
 
@@ -122,6 +123,7 @@ struct GuestTrapState {
 
 // a new frame waits until the GPU has finished the one this many before it
 constexpr int MAX_FRAMES_RENDERING = 3;
+constexpr uint32_t REINTERPRET_SETS_PER_FRAME = 64; // pictures of 32 bits written out of surfaces of 64 (word_split.h)
 
 // One staging buffer per frame in flight: the GPU may still read the one of the frame before.
 struct SurfaceUploadStaging {
@@ -361,17 +363,6 @@ struct SurfaceRetrieveResult {
     vkutil::Image *raw_image = nullptr;
 };
 
-// for use with the surface_cast_reinterpret shader
-struct ReinterpretPushConstants {
-    uint32_t out_width;
-    uint32_t out_height;
-    uint32_t scaled_store_w;
-    uint32_t scaled_store_h;
-    uint32_t ratio;
-    uint32_t half_index;
-    uint32_t interleave;
-};
-
 class VKSurfaceCache {
 private:
     friend struct SurfaceCacheSnapshotAccess;
@@ -571,6 +562,8 @@ private:
     vk::DescriptorPool reinterpret_desc_pool = nullptr;
     std::vector<vk::DescriptorSet> reinterpret_desc_sets;
     uint32_t reinterpret_desc_idx = 0;
+    uint64_t reinterpret_frame = ~uint64_t{ 0 };
+    uint32_t reinterpret_in_frame = 0;
     // point sampler used to texelFetch the store inside the reinterpret shader
     vk::Sampler reinterpret_sampler = nullptr;
 

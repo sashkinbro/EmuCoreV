@@ -2328,7 +2328,9 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
     const uint32_t guard_native_store_col = bytes_per_pixel_in_store ? (guard_native_byte_offset / bytes_per_pixel_in_store) : 0u;
     const uint32_t guard_ratio = bytes_per_pixel_requested ? (bytes_per_pixel_in_store / bytes_per_pixel_requested) : 0u;
 
-    const bool use_compute_deinterleave = state.res_multiplier != 1.0f
+    // (at the console's own size the words are written where they lie in memory: no copy into a buffer and back, 5 ms a frame of Uncharted on an Adreno 610)
+    const uint32_t guard_pitch = bytes_per_pixel_in_store ? stride_bytes / bytes_per_pixel_in_store : 0u;
+    const bool use_compute_deinterleave = (state.res_multiplier != 1.0f || (width <= guard_ratio * guard_pitch && height <= info.height))
         && bytes_per_pixel_in_store == 8 && bytes_per_pixel_requested == 4 && guard_ratio == 2
         && guard_native_store_col == 0 && start_sourced_line == 0
         && (guard_sub_texel_byte % bytes_per_pixel_requested) == 0
@@ -2508,7 +2510,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             // The compute de-interleave writes R32_UINT words. A STORAGE usage is only valid when every view of the image has a
             // storage-capable format (VUID-VkImageViewCreateInfo-usage-02275: an sRGB view has none): then the pass writes the image
             // through an R32_UINT view (created lazily at dispatch), else it writes an R32_UINT scratch image that is copied over.
-            casted->reinterpret_direct = use_compute_deinterleave && !casted_is_rgba8
+            casted->reinterpret_direct = use_compute_deinterleave
                 && (optimal_format_features(casted->texture.format) & vk::FormatFeatureFlagBits::eStorageImage);
             if (casted->reinterpret_direct) {
                 casted->texture.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eStorage, resulting_swizzle, vk::ImageCreateFlagBits::eMutableFormat);
@@ -2526,7 +2528,9 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             }
 
             if (casted_is_rgba8) {
+                const vk::ImageViewUsageCreateInfo only_sampled{ .usage = vk::ImageUsageFlagBits::eSampled }; // an sRGB view is no storage view
                 vk::ImageViewCreateInfo alt_view_info{
+                    .pNext = casted->reinterpret_direct ? &only_sampled : nullptr,
                     .image = casted->texture.image,
                     .viewType = vk::ImageViewType::e2D,
                     .format = (casted->texture.format == vk::Format::eR8G8B8A8Srgb) ? vk::Format::eR8G8B8A8Unorm : vk::Format::eR8G8B8A8Srgb,
@@ -2558,6 +2562,18 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                                start_x, start_sourced_line, data_delta, stride_bytes](vk::CommandBuffer cmd_buffer, bool in_order) {
             ColorSurfaceCacheInfo &info = *info_ptr;
             CastedTexture *casted = &info.casted_textures[casted_index];
+            // the descriptor sets go round: a frame that needs more of them than its share copies through a buffer, as the other formats do
+            bool split_words = use_compute_deinterleave;
+            if (split_words && state.res_multiplier == 1.0f) {
+                const uint64_t frame = static_cast<const VKContext *>(state.context)->frame_timestamp;
+                if (reinterpret_frame != frame) {
+                    reinterpret_frame = frame;
+                    reinterpret_in_frame = 0;
+                }
+                split_words = reinterpret_in_frame < REINTERPRET_SETS_PER_FRAME;
+                reinterpret_in_frame += split_words;
+            }
+            const bool split_direct = split_words && casted->reinterpret_direct;
             // the copy it holds is that of the surface but for what was drawn since
             const vkutil::Image *known_source = casted->source_raw ? info.raw_image.get() : &info.texture;
             const bool up_to_date_around = in_order && !casted_is_new && known_source && casted->source_id != 0 && casted->source_id == known_source->sync.content_id;
@@ -2565,9 +2581,9 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             if (up_to_date_around)
                 casted->texture.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
             else if (casted_is_new)
-                casted->texture.transition_to(cmd_buffer, casted->reinterpret_direct ? vkutil::ImageLayout::StorageImage : vkutil::ImageLayout::TransferDst);
+                casted->texture.transition_to(cmd_buffer, split_direct ? vkutil::ImageLayout::StorageImage : vkutil::ImageLayout::TransferDst);
             else
-                casted->texture.transition_to_discard(cmd_buffer, casted->reinterpret_direct ? vkutil::ImageLayout::StorageImage : vkutil::ImageLayout::TransferDst);
+                casted->texture.transition_to_discard(cmd_buffer, split_direct ? vkutil::ImageLayout::StorageImage : vkutil::ImageLayout::TransferDst);
 
             if (bytes_per_pixel_requested == bytes_per_pixel_in_store) {
                 const int32_t src_w = static_cast<int32_t>(std::min<uint32_t>(width, info.width - start_x));
@@ -2671,7 +2687,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 const uint32_t native_byte_offset = data_delta % stride_bytes;
                 const uint32_t sub_texel_byte = native_byte_offset % bytes_per_pixel_in_store;
 
-                if (use_compute_deinterleave) {
+                if (split_words) {
                     ensure_reinterpret_pipeline();
 
                     const uint32_t half_index = sub_texel_byte / bytes_per_pixel_requested;
@@ -2728,14 +2744,16 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     writes[1].setImageInfo(cast_ii);
                     state.device.updateDescriptorSets(writes, {});
 
-                    ReinterpretPushConstants pc{
+                    const WordSplit pc{
                         .out_width = width,
                         .out_height = height,
-                        .scaled_store_w = info.texture.width,
-                        .scaled_store_h = info.texture.height,
+                        .store_width = info.texture.width,
+                        .store_height = info.texture.height,
                         .ratio = ratio,
                         .half_index = half_index,
-                        .interleave = (!info.has_phase_view && width == ratio * info.texture.width) ? 1u : 0u
+                        .order = state.res_multiplier == 1.0f ? WordOrder::AsInMemory
+                            : (!info.has_phase_view && width == ratio * info.texture.width) ? WordOrder::Pairs : WordOrder::OneHalf,
+                        .store_pitch = stride_bytes / bytes_per_pixel_in_store
                     };
                     cmd_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, reinterpret_pipeline);
                     cmd_buffer.bindDescriptorSets(vk::PipelineBindPoint::eCompute, reinterpret_pipeline_layout, 0, dset, {});
@@ -5296,7 +5314,7 @@ void VKSurfaceCache::ensure_reinterpret_pipeline() {
     vk::PushConstantRange push_range{
         .stageFlags = vk::ShaderStageFlagBits::eCompute,
         .offset = 0,
-        .size = sizeof(ReinterpretPushConstants)
+        .size = sizeof(WordSplit)
     };
     vk::PipelineLayoutCreateInfo pl_info{};
     pl_info.setSetLayouts(reinterpret_desc_layout);
@@ -5314,7 +5332,7 @@ void VKSurfaceCache::ensure_reinterpret_pipeline() {
     };
     reinterpret_pipeline = state.device.createComputePipeline(state.pipeline_cache.driver_cache().handle, pipeline_info).value;
 
-    constexpr uint32_t NB_SETS = 256;
+    constexpr uint32_t NB_SETS = REINTERPRET_SETS_PER_FRAME * 4; // more frames than are ever on their way
     std::array<vk::DescriptorPoolSize, 2> pool_sizes{
         vk::DescriptorPoolSize{ vk::DescriptorType::eCombinedImageSampler, NB_SETS },
         vk::DescriptorPoolSize{ vk::DescriptorType::eStorageImage, NB_SETS }

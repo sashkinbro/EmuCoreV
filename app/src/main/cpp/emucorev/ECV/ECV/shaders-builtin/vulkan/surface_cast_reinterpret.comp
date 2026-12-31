@@ -26,7 +26,8 @@ layout(push_constant) uniform PushConstants {
     uint scaled_store_h; // store rows at the current resolution
     uint ratio;          // bppStore / bppReq  (== 2 here)
     uint half_index;     // which 32-bit word of each store texel this view reads
-    uint interleave;     // 1 = interleave both words per column, 0 = duplicate word[half_index]
+    uint order;          // WordOrder of renderer/vulkan/word_split.h: 0 = word[half_index] everywhere, 1 = both words side by side, 2 = as in memory
+    uint store_pitch;    // store texels from one row to the next
 } pc;
 
 layout(set = 0, binding = 0) uniform usampler2D u_store;
@@ -38,23 +39,33 @@ void main() {
     if (x >= pc.out_width || y >= pc.out_height)
         return;
 
+    // WordSplit::at of renderer/vulkan/word_split.h
     uint s = x / pc.ratio;
+    uint ys = y;
+    uint word_idx = (pc.order == 1u) ? (x % pc.ratio) : pc.half_index;
+    if (pc.order == 2u) {
+        const uint place = x + pc.half_index;
+        s = place / pc.ratio;
+        word_idx = place % pc.ratio;
+        if (s >= pc.store_pitch) {
+            s -= pc.store_pitch;
+            ys++;
+        }
+    }
     if (s >= pc.scaled_store_w)
         s = pc.scaled_store_w - 1u;
-
-    uint ys = y;
     if (ys >= pc.scaled_store_h)
         ys = pc.scaled_store_h - 1u;
 
     const uvec2 words = texelFetch(u_store, ivec2(int(s), int(ys)), 0).xy;
-    // Two cast layouts, chosen by the caller per consumer style:
-    //  interleave=1: cast[2j] = lo word, cast[2j+1] = hi word of store texel j — for games
+    // Two layouts of a scaled picture, chosen by the caller per consumer style:
+    //  order=1: cast[2j] = lo word, cast[2j+1] = hi word of store texel j — for games
     //    that bind ONE view and select the word with half-texel UV offsets (COD:BOD,
     //    Resistance; paired with the shader-side UV re-anchor at res multipliers != 1).
-    //  interleave=0: every column = word[half_index] — for games that bind a separate
+    //  order=0: every column = word[half_index] — for games that bind a separate
     //    byte-offset view per word and sample with plain UVs (AC3L); any UV then lands on
     //    the word that view addresses, at any resolution.
-    const uint word_idx = (pc.interleave != 0u) ? (x % pc.ratio) : pc.half_index;
+    // A picture in its own size has the words where the console has them (order=2).
     const uint word = (word_idx == 0u) ? words.x : words.y;
 
     imageStore(u_cast, ivec2(int(x), int(y)), uvec4(word, 0u, 0u, 0u));
