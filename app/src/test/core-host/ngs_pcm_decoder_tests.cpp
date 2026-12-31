@@ -18,8 +18,8 @@
 // The NGS player's PCM / HE-ADPCM decoder (codec/src/pcm.cpp) against a straightforward per-sample reference of the
 // decoder as it was written before the frame-pair and direct-conversion paths: HE-ADPCM must give the same samples and
 // the same predictor history for any data, and stereo S16 -> float must be the exact scale by 2^-15.
-// Mono S16 -> stereo float applies the up-mix gain of libswresample (sqrt(1/2) as a float, checked against the library on a
-// device by NgsPcmParity.MonoToStereoFloatMatchesLibswresample).
+// A sound of one channel is as loud as one of two, and the channel map says where the channels go: measured on the console
+// (twin59, twin60). Before, a single channel came 3 dB too quiet and the map was not read.
 #include <codec/state.h>
 
 #include <gtest/gtest.h>
@@ -121,6 +121,7 @@ TEST(NgsPcmDecoder, HeAdpcmMatchesTheReferenceAndKeepsItsHistoryAcrossCalls) {
             PCMDecoderState decoder(48000.0f);
             decoder.he_adpcm = true;
             decoder.source_channels = channels;
+            decoder.channel_map = channel_map_of(0, channels == 1 ? 0 : 1, channels);
             History ref_hist[2];
             std::vector<float> got;
             std::vector<int16_t> expected;
@@ -145,11 +146,11 @@ TEST(NgsPcmDecoder, HeAdpcmMatchesTheReferenceAndKeepsItsHistoryAcrossCalls) {
                 for (size_t i = 0; i < got.size(); i++)
                     ASSERT_EQ(got[i], static_cast<float>(expected[i]) * (1.0f / 32768.0f)) << "sample " << i << " stable " << stable;
             } else {
-                // mono is duplicated to both channels: the left/right pair carries the decoded sample at the centre up-mix gain
+                // a single channel on both sides, at its own loudness
                 ASSERT_EQ(got.size(), expected.size() * 2);
                 for (size_t i = 0; i < expected.size(); i++) {
                     ASSERT_EQ(got[i * 2], got[i * 2 + 1]) << "sample " << i;
-                    ASSERT_EQ(got[i * 2], static_cast<float>(expected[i]) * (1.0f / 32768.0f) * 0.70710678118654752440f) << "sample " << i << " stable " << stable;
+                    ASSERT_EQ(got[i * 2], static_cast<float>(expected[i]) * (1.0f / 32768.0f)) << "sample " << i << " stable " << stable;
                 }
             }
         }
@@ -203,6 +204,47 @@ TEST(NgsPcmDecoder, StereoS16IsTheExactScaleBy2PowerMinus15) {
     ASSERT_EQ(out.size(), pcm.size());
     for (size_t i = 0; i < pcm.size(); i++)
         ASSERT_EQ(out[i], static_cast<float>(pcm[i]) / 32768.0f);
+}
+
+// What the console answers for a sound of one channel (1000) and of two (1000, 3000), the same for the player and for ATRAC9.
+TEST(NgsPcmDecoder, ChannelsGoWhereTheMapSendsThemAsOnTheConsole) {
+    static const struct {
+        int channels, left, right, heard_left, heard_right;
+    } console[] = {
+        { 1, 0, 0, 1000, 1000 }, { 1, 0, 1, 1000, 0 }, { 1, 1, 0, 0, 1000 }, { 1, 1, 1, 0, 0 }, { 1, -1, 0, 0, 1000 }, { 1, 0, -1, 1000, 0 },
+        { 1, 2, 0, 1000, 0 }, { 1, 0, 2, 1000, 0 }, { 2, 0, 0, 1000, 1000 }, { 2, 0, 1, 1000, 3000 }, { 2, 1, 0, 3000, 1000 }, { 2, 1, 1, 3000, 3000 },
+        { 2, -1, 0, 0, 1000 }, { 2, 0, -1, 1000, 0 }, { 2, 2, 0, 1000, 0 }, { 2, 0, 2, 1000, 0 }
+    };
+    for (const auto &c : console) {
+        PCMDecoderState decoder(48000.0f);
+        decoder.source_channels = c.channels;
+        decoder.channel_map = channel_map_of(static_cast<int8_t>(c.left), static_cast<int8_t>(c.right), c.channels);
+        constexpr int frames = 11; // not a multiple of the block of any fast path
+        std::vector<int16_t> pcm;
+        for (int i = 0; i < frames * c.channels; i++)
+            pcm.push_back(c.channels == 2 && i % 2 ? 3000 : 1000);
+        std::vector<float> out;
+        ASSERT_TRUE(decoder.send_append(reinterpret_cast<const uint8_t *>(pcm.data()), static_cast<uint32_t>(pcm.size() * 2), out));
+        ASSERT_EQ(out.size(), static_cast<size_t>(frames) * 2);
+        for (int i = 0; i < frames; i++) {
+            ASSERT_EQ(out[i * 2] * 32768.0f, static_cast<float>(c.heard_left)) << c.channels << " channels, map " << c.left << " " << c.right;
+            ASSERT_EQ(out[i * 2 + 1] * 32768.0f, static_cast<float>(c.heard_right)) << c.channels << " channels, map " << c.left << " " << c.right;
+        }
+    }
+    // the parameters as the firmware gives them, before the game writes its own: still heard
+    EXPECT_EQ(channel_map_of(-1, -1, 1), (ChannelMap{ 0, 0 }));
+    EXPECT_EQ(channel_map_of(-1, -1, 2), (ChannelMap{ 0, 1 }));
+}
+
+TEST(NgsPcmDecoder, ThePeakIsThatOfTheSoundWhereverItGoes) {
+    const std::vector<int16_t> pcm = { 0, 0, 100, -16384, 0, 8192, 5, 5, 0, 0, 1, 1 };
+    std::vector<float> out(pcm.size());
+    EXPECT_EQ(spread_s16_to_stereo(pcm.data(), out.data(), 6, 2, { 0, 1 }), 0.5f);
+    EXPECT_EQ(spread_s16_to_stereo(pcm.data(), out.data(), 6, 2, { 0, 0 }), 0.5f);
+    std::vector<float> wide(pcm.size() * 2);
+    EXPECT_EQ(spread_s16_to_stereo(pcm.data(), wide.data(), 12, 1, { -1, 0 }), 0.5f);
+    EXPECT_EQ(wide[6], 0.0f);
+    EXPECT_EQ(wide[7], -0.5f);
 }
 
 TEST(NgsPcmDecoder, MisalignedHeAdpcmIsRejected) {

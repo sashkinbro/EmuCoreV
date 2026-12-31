@@ -20,10 +20,6 @@
 
 #include <util/log.h>
 
-#if defined(__aarch64__) && defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
-
 /* PSVita ADPCM table */
 static const int16_t hevag_coefs[128][4] = {
     { 0, 0, 0, 0 },
@@ -347,45 +343,6 @@ int PCMDecoderState::decode_he_adpcm(const std::uint8_t *data, const std::uint32
     return static_cast<int>(frame_count * he_adpcm_samples_per_frame / src_ch);
 }
 
-// S16 -> float for stereo input is exact (every S16 value is a float and the scale is a power of two), so it is the same
-// number libswresample produces for the same samples.
-static void convert_s16_to_float(const std::int16_t *source, float *dest, const std::uint32_t sample_count) {
-    std::uint32_t i = 0;
-#if defined(__aarch64__) && defined(__ARM_NEON)
-    const float32x4_t vscale = vdupq_n_f32(1.0f / 32768.0f);
-    for (; i + 8 <= sample_count; i += 8) {
-        const int16x8_t s16 = vld1q_s16(source + i);
-        vst1q_f32(dest + i, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(s16))), vscale));
-        vst1q_f32(dest + i + 4, vmulq_f32(vcvtq_f32_s32(vmovl_high_s16(s16)), vscale));
-    }
-#endif
-    for (; i < sample_count; i++)
-        dest[i] = static_cast<float>(source[i]) * (1.0f / 32768.0f);
-}
-
-// Mono S16 -> stereo float as libswresample converts it (mono layout to stereo layout, S16 to float): the sample scaled
-// by 2^-15 and by the up-mix gain of a centre channel (sqrt(1/2) as a float) on both channels. The test
-// NgsPcmParity.MonoToStereoFloatMatchesLibswresample compares all 65536 inputs with the library on a device.
-static void convert_mono_s16_to_stereo_float(const std::int16_t *source, float *dest, const std::uint32_t frames) {
-    constexpr float center_gain = 0.70710678118654752440f;
-    std::uint32_t i = 0;
-#if defined(__aarch64__) && defined(__ARM_NEON)
-    const float32x4_t vscale = vdupq_n_f32(1.0f / 32768.0f);
-    const float32x4_t vgain = vdupq_n_f32(center_gain);
-    for (; i + 4 <= frames; i += 4) {
-        const int16x4_t s16 = vld1_s16(source + i);
-        const float32x4_t v = vmulq_f32(vmulq_f32(vcvtq_f32_s32(vmovl_s16(s16)), vscale), vgain);
-        const float32x4x2_t stereo{ v, v };
-        vst2q_f32(dest + static_cast<std::size_t>(i) * 2, stereo);
-    }
-#endif
-    for (; i < frames; i++) {
-        const float v = static_cast<float>(source[i]) * (1.0f / 32768.0f) * center_gain;
-        dest[i * 2] = v;
-        dest[i * 2 + 1] = v;
-    }
-}
-
 bool PCMDecoderState::prepare_samples(const std::uint8_t *data, const std::uint32_t size, const std::int16_t *&samples, std::uint32_t &frames) {
     if (he_adpcm) {
         const int decoded = decode_he_adpcm(data, size);
@@ -406,14 +363,8 @@ bool PCMDecoderState::send(const uint8_t *data, uint32_t size) {
     if (!prepare_samples(data, size, samples, produced_samples))
         return false;
 
-    if (source_channels == 2) {
-        final_result.resize(sizeof(float) * produced_samples * 2);
-        convert_s16_to_float(samples, reinterpret_cast<float *>(final_result.data()), produced_samples * 2);
-        return true;
-    }
-
     final_result.resize(sizeof(float) * produced_samples * 2);
-    convert_mono_s16_to_stereo_float(samples, reinterpret_cast<float *>(final_result.data()), produced_samples);
+    spread_s16_to_stereo(samples, reinterpret_cast<float *>(final_result.data()), produced_samples, source_channels, channel_map);
     return true;
 }
 
@@ -425,10 +376,7 @@ bool PCMDecoderState::send_append(const uint8_t *data, uint32_t size, std::vecto
 
     const std::size_t old_size = out.size();
     out.resize(old_size + static_cast<std::size_t>(frames) * 2);
-    if (source_channels == 2)
-        convert_s16_to_float(samples, out.data() + old_size, frames * 2);
-    else
-        convert_mono_s16_to_stereo_float(samples, out.data() + old_size, frames);
+    spread_s16_to_stereo(samples, out.data() + old_size, frames, source_channels, channel_map);
     return true;
 }
 

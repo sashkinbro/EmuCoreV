@@ -281,6 +281,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
         logical->starved_ticks = 0;
 
         runtime->decoder->source_channels = params->channels;
+        runtime->decoder->channel_map = channel_map_of(params->channel_map[0], params->channel_map[1], params->channels);
         runtime->decoder->source_frequency = params->playback_frequency;
         // Enable ADPCM mode on the decoder if needed, and restore state
         runtime->decoder->he_adpcm = (params->type == ParameterAudioTypeADPCM); // the firmware default type is -1 (not set): PCM

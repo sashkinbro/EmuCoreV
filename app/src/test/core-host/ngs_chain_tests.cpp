@@ -150,9 +150,12 @@ struct NgsChain : testing::TestWithParam<bool> {
         alignas(64) static unsigned char no_kernel[64]; // there is no callback, so nothing asks it
         system->voice_scheduler.update(*reinterpret_cast<KernelState *>(no_kernel), mem, 1);
         const auto *mix = reinterpret_cast<const float *>(master->inputs.data(0));
-        const auto loud = [&](const int at) { return static_cast<int>(std::lround(std::fabs(mix[at * 2]) * 32768.0f / 0.70710678f)); };
+        right = static_cast<int>(std::lround(std::fabs(mix[1]) * 32768.0f));
+        const auto loud = [&](const int at) { return static_cast<int>(std::lround(std::fabs(mix[at * 2]) * 32768.0f)); };
         return { loud(0), loud(GRAIN - 1) };
     }
+
+    int right = 0; // the first sample of the right channel after update()
 
     // both kinds of voice report the same six numbers
     const SceNgsPlayerStates &told() {
@@ -226,6 +229,20 @@ TEST_P(NgsChain, ABufferFilledAFewUpdatesLaterIsPlayed) {
     EXPECT_GT(told().bytes_consumed_since_key_on, 0);
     if (!atrac())
         EXPECT_EQ(heard, SECOND);
+}
+
+// twin59 (rack of two channels): a sound of one channel at its full loudness, only where the map sends it
+TEST_P(NgsChain, ASoundOfOneChannelGoesWhereTheMapSaysAtItsFullLoudness) {
+    if (atrac())
+        GTEST_SKIP() << "no data of that kind here, the rule is tested in ngs_pcm_decoder_tests";
+    params<SceNgsPlayerParams>()->channel_map[0] = 0;
+    params<SceNgsPlayerParams>()->channel_map[1] = 1;
+    play({ { 1, 32, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 } });
+    EXPECT_EQ(update().first, 1000);
+    EXPECT_EQ(right, 0);
+    params<SceNgsPlayerParams>()->channel_map[1] = 0;
+    EXPECT_EQ(update().first, 1000);
+    EXPECT_EQ(right, 1000);
 }
 
 INSTANTIATE_TEST_SUITE_P(Voices, NgsChain, testing::Bool(), [](const auto &kind) { return kind.param ? "Atrac9" : "Player"; });

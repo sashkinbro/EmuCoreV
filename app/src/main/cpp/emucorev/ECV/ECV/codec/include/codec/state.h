@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <codec/channel_map.h>
 #include <codec/stream_history.h>
 #include <cstdint>
 #include <mutex>
@@ -289,6 +290,9 @@ public:
     ADPCMHistory adpcm_history[2] = {};
 
     std::uint32_t source_channels;
+
+    // where the channels of the sound go
+    ChannelMap channel_map;
 
     /**
      * @brief Playback rate of the input audio stream without modifications

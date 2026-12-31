@@ -30,68 +30,7 @@ extern "C" {
 #include <cmath>
 #include <cstring>
 
-#if defined(__aarch64__) && defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
-
 namespace ngs {
-
-namespace {
-// Direct S16 -> interleaved stereo F32 + fused peak computation, matching libswresample
-// (stereo: s * 2^-15; mono->stereo: s * 2^-15 * sqrt(1/2) on both channels).
-inline float convert_s16_to_stereo_f32_and_peak(const int16_t *src, float *dst, const uint32_t frames, const uint32_t channels) {
-    constexpr float scale = 1.0f / 32768.0f;
-    float peak = 0.0f;
-    uint32_t i = 0;
-
-    if (channels == 1) {
-        constexpr float center_gain = 0.70710678118654752440f;
-#if defined(__aarch64__) && defined(__ARM_NEON)
-        const float32x4_t vscale = vdupq_n_f32(scale);
-        const float32x4_t vgain = vdupq_n_f32(center_gain);
-        float32x4_t vpeak = vdupq_n_f32(0.0f);
-        for (; i + 4 <= frames; i += 4) {
-            const int16x4_t s16 = vld1_s16(src + i);
-            const int32x4_t s32 = vmovl_s16(s16);
-            const float32x4_t vf = vmulq_f32(vmulq_f32(vcvtq_f32_s32(s32), vscale), vgain);
-            vpeak = vmaxq_f32(vpeak, vabsq_f32(vf));
-            const float32x4x2_t stereo{ vf, vf };
-            vst2q_f32(dst + static_cast<size_t>(i) * 2, stereo);
-        }
-        peak = vmaxvq_f32(vpeak);
-#endif
-        for (; i < frames; ++i) {
-            const float v = static_cast<float>(src[i]) * scale * center_gain;
-            peak = std::max(peak, std::abs(v));
-            dst[i * 2] = v;
-            dst[i * 2 + 1] = v;
-        }
-        return peak;
-    }
-
-    const uint32_t total_samples = frames * 2;
-#if defined(__aarch64__) && defined(__ARM_NEON)
-    const float32x4_t vscale = vdupq_n_f32(scale);
-    float32x4_t vpeak = vdupq_n_f32(0.0f);
-    for (; i + 8 <= total_samples; i += 8) {
-        const int16x8_t s16 = vld1q_s16(src + i);
-        const float32x4_t vf0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(s16))), vscale);
-        const float32x4_t vf1 = vmulq_f32(vcvtq_f32_s32(vmovl_high_s16(s16)), vscale);
-        vpeak = vmaxq_f32(vpeak, vabsq_f32(vf0));
-        vpeak = vmaxq_f32(vpeak, vabsq_f32(vf1));
-        vst1q_f32(dst + i, vf0);
-        vst1q_f32(dst + i + 4, vf1);
-    }
-    peak = vmaxvq_f32(vpeak);
-#endif
-    for (; i < total_samples; ++i) {
-        const float v = static_cast<float>(src[i]) * scale;
-        peak = std::max(peak, std::abs(v));
-        dst[i] = v;
-    }
-    return peak;
-}
-} // namespace
 
 static uint32_t playback_step(const SceNgsAT9Params &params, const ModuleData &data) {
     return RateConverter::step_of(params.playback_frequency, params.playback_scalar, data.parent->rack->system->sample_rate);
@@ -317,10 +256,10 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         DecoderSize decoder_size;
         runtime->decoder->receive(runtime->temporary_bytes.data(), &decoder_size);
 
-        const float frame_peak = convert_s16_to_stereo_f32_and_peak(
+        const float frame_peak = spread_s16_to_stereo(
             reinterpret_cast<const int16_t *>(runtime->temporary_bytes.data()),
             reinterpret_cast<float *>(runtime->decoded_superframe_samples.data() + decoded_superframe_pos),
-            decoder_size.samples, channel_count);
+            decoder_size.samples, channel_count, channel_map_of(params->channel_map[0], params->channel_map[1], channel_count));
         sf_peak = std::max(sf_peak, frame_peak);
 
         decoded_superframe_pos += decoder_size.samples * sizeof(float) * 2;

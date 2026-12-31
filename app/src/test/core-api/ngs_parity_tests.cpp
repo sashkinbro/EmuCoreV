@@ -283,27 +283,3 @@ TEST(NgsReverbParity, SpeedStereo) {
     printf("[ speed ] reverb 512 frames stereo: before %7.2f us, now %7.2f us (x%.2f)\n", before_us, after_us, before_us / after_us);
 }
 
-// ---------------------------------------------------------------- mono S16 -> stereo float (NGS player decoder)
-
-TEST(NgsPcmParity, MonoToStereoFloatMatchesLibswresample) {
-    AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
-    AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
-    SwrContext *swr = nullptr;
-    ASSERT_EQ(0, swr_alloc_set_opts2(&swr, &stereo, AV_SAMPLE_FMT_FLT, 48000, &mono, AV_SAMPLE_FMT_S16, 48000, 0, nullptr));
-    ASSERT_GE(swr_init(swr), 0);
-    std::vector<int16_t> in(65536);
-    for (int i = 0; i < 65536; i++)
-        in[i] = static_cast<int16_t>(i - 32768);
-    std::vector<float> out(in.size() * 2, 0.0f);
-    uint8_t *o = reinterpret_cast<uint8_t *>(out.data());
-    const uint8_t *i8 = reinterpret_cast<const uint8_t *>(in.data());
-    ASSERT_EQ(swr_convert(swr, &o, static_cast<int>(in.size()), &i8, static_cast<int>(in.size())), static_cast<int>(in.size()));
-    swr_free(&swr);
-    // the formula of codec/src/pcm.cpp (convert_mono_s16_to_stereo_float)
-    int mismatches = 0;
-    for (size_t k = 0; k < in.size(); k++) {
-        const float v = static_cast<float>(in[k]) * (1.0f / 32768.0f) * 0.70710678118654752440f;
-        mismatches += out[k * 2] != v || out[k * 2 + 1] != v;
-    }
-    EXPECT_EQ(mismatches, 0);
-}
