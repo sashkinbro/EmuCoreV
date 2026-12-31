@@ -32,6 +32,7 @@ cpp = r'''
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <utility>
 namespace fs {
@@ -42,6 +43,7 @@ using std::filesystem::copy_options;
 using std::filesystem::create_directories;
 using std::filesystem::exists;
 using std::filesystem::is_regular_file;
+using std::filesystem::remove;
 using std::filesystem::remove_all;
 using std::filesystem::temp_directory_path;
 }
@@ -51,18 +53,22 @@ static bool is_there(const fs::path &path) {
     return std::filesystem::exists(path, error) && !error;
 }
 }
-struct SceNpDrmLicense { char content_id[0x30]; char rest[0x1d0]; };
+struct SceNpDrmLicense { char content_id[0x30]; char rest[0xcc]; int32_t sku_flag; char signature[0x100]; };
 static_assert(sizeof(SceNpDrmLicense) == 0x200);
 struct EmuEnvState {
     fs::path vita_fs_path;
     std::string license_content_id;
     std::string license_title_id;
+    struct { std::map<std::string, SceNpDrmLicense> rif; } license;
 };
+namespace boost::system { using std::error_code; }
+static int32_t byte_swap(int32_t value) { return static_cast<int32_t>(__builtin_bswap32(static_cast<uint32_t>(value))); }
 namespace fmt {
 template <typename T> std::string format(const std::string &, const T &value) { return value + ".rif"; }
 }
 #define LOG_ERROR(...) ((void)0)
 #define LOG_INFO(...) ((void)0)
+#define LOG_WARN(...) ((void)0)
 #include <packages/license_text.h>
 static bool validate_zrif(const std::string &key) { return key.size() > 100; }
 static std::string made_from; // the key a licence was asked to be made from
@@ -73,6 +79,7 @@ for marker in (
     "static std::string key_of_text_file",
     "static bool get_license_content_ids",
     "bool copy_license",
+    "void get_license",
 ):
     cpp += block(marker) + "\n"
 cpp += r'''
@@ -147,6 +154,23 @@ int main() {
     const std::string key = "KO5ifR1dQ" + std::string(120, 'x');
     { std::ofstream f(text, std::ios::binary); f << key << "\r\n"; }
     passed &= check(copy_license(env, text) && made_from == key, "the key of a text file makes the licence");
+
+    // what a game is told about its trial (sceAppUtilAppParamGetInt)
+    const std::string game = "PCSA00069";
+    fs::create_directories(env.vita_fs_path / "ux0/app" / game / "sce_sys/retail/livearea");
+    get_license(env, game, "UP9000-PCSA00069_00-PSALLSTARSBATTLE");
+    passed &= check(env.license.rif.at(game).sku_flag == 0, "a copy without a license is no trial, whatever pages it brings");
+    for (const int32_t sku : { 1, 3 }) {
+        const std::string id = "UP9000-PCSA00070_00-PSALLSTARSBATTLE";
+        const fs::path rif = root / "sku.rif";
+        write_license(rif, id);
+        { std::fstream f(rif, std::ios::binary | std::ios::in | std::ios::out); f.seekp(0xFC); const int32_t big = byte_swap(sku); f.write(reinterpret_cast<const char *>(&big), 4); }
+        passed &= check(copy_license(env, rif), "license with a trial flag copied");
+        env.license.rif.clear();
+        get_license(env, "PCSA00070", id);
+        passed &= check(env.license.rif.at("PCSA00070").sku_flag == sku, "trial and full version are what the license says");
+        fs::remove_all(env.vita_fs_path / "ux0/license");
+    }
 
     fs::remove_all(root);
     return passed ? 0 : 1;
