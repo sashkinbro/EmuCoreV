@@ -318,8 +318,10 @@ AudioSubmitResult AAudioAdapter::try_audio_output(AudioOutPort &out_port, const 
     }
     const bool put = port.push(buffer, static_cast<size_t>(port.len_bytes));
 #ifdef ECV_ORACLE
-    if (put && ecv::oracle::lab::audio_armed())
+    if (put && ecv::oracle::lab::audio_armed()) {
         ecv::oracle::lab::audio_submitted(&port, port.len_microseconds, get_rest_sample(port), port.stream_freq);
+        ecv::oracle::lab::audio_heard(static_cast<const int16_t *>(buffer), static_cast<size_t>(port.len_bytes) / sizeof(int16_t), port.channels, port.gain_left.load(std::memory_order_relaxed));
+    }
 #endif
     return put ? AudioSubmitResult::submitted : AudioSubmitResult::error;
 }

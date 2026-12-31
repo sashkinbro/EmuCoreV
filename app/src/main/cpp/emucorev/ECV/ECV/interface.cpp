@@ -1003,6 +1003,15 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
 
     init_device_paths(emuenv.io);
     if (!is_native_library(launch_request) && !is_native_trophies(launch_request)) {
+#if ECV_ORACLE && defined(__ANDROID__)
+        // Lab: what a game wrote for itself can be read in <files>/lab-saves, and with dbg-fresh-user it starts as on its first day.
+        boost::system::error_code lab_error;
+        if (fs::exists(emuenv.log_path / "dbg-saves-out", lab_error))
+            fs::copy(emuenv.vita_fs_path / "ux0/user" / emuenv.io.user_id / "savedata" / emuenv.io.savedata, emuenv.log_path / "lab-saves" / emuenv.io.savedata,
+                fs::copy_options::recursive | fs::copy_options::overwrite_existing, lab_error);
+        if (fs::exists(emuenv.log_path / "dbg-fresh-user", lab_error))
+            emuenv.io.user_id = "lab";
+#endif
         init_savedata_app_path(emuenv.io, emuenv.vita_fs_path);
         init_game_overlay(emuenv.io, emuenv.vita_fs_path);
     }
