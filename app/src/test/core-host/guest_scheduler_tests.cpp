@@ -626,9 +626,10 @@ TEST(GuestScheduler, EveryWaiterForACoreInHostWorkGetsItsTurn) {
     sched.reset();
 }
 
-TEST(GuestScheduler, NoWakeupIsLostUnderMixedLoad) {
+// hogs: every third thread goes on until it is told to make room
+static void mixed_load(const Timing timing, const bool hogs) {
     // a waiter without a timer that misses its wakeup would hang this test
-    Scheduler sched(fake_stop);
+    Scheduler sched(fake_stop, timing);
     std::array<std::atomic<int>, USER_CORES> owners{};
     std::atomic<int> errors{ 0 };
     std::vector<std::thread> threads;
@@ -642,7 +643,8 @@ TEST(GuestScheduler, NoWakeupIsLostUnderMixedLoad) {
                 if (owners[core].fetch_add(1) != 0)
                     errors++;
                 bool wanted = false;
-                for (int spin = 0; spin < (i * 7 + t) % 40 && !wanted; spin++)
+                const int spins = hogs && t % 3 == 0 ? 20000 : (i * 7 + t) % 40;
+                for (int spin = 0; spin < spins && !wanted; spin++)
                     wanted = sched.may_have_to_yield(core);
                 owners[core].fetch_sub(1);
                 if (wanted && sched.yield_if_wanted(cpu.ticket))
@@ -664,4 +666,17 @@ TEST(GuestScheduler, NoWakeupIsLostUnderMixedLoad) {
     EXPECT_EQ(errors.load(), 0);
     EXPECT_EQ(sched.running(), 0);
     EXPECT_EQ(sched.waiting(), 0);
+}
+
+TEST(GuestScheduler, NoWakeupIsLostUnderMixedLoad) {
+    mixed_load({}, false);
+}
+
+// the same with threads that are relieved all the time
+TEST(GuestScheduler, NoWakeupIsLostWhenStarvedThreadsAreRelieved) {
+    Timing timing;
+    timing.min_slice = std::chrono::microseconds(0);
+    timing.starved_after = std::chrono::microseconds(30);
+    timing.relief = std::chrono::microseconds(10);
+    mixed_load(timing, true);
 }
