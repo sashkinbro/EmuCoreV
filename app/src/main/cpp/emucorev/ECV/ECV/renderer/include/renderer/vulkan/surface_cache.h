@@ -37,6 +37,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <unordered_map>
 
 struct SwsContext;
@@ -210,9 +211,10 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     // staging buffers used to load guest memory content into the surface image
     SurfaceUploadStaging upload_staging;
 
-    // Swizzled, and a smaller picture at the same place is read while this one is drawn: the game makes the levels of a texture in its memory.
-    // Such a surface is declared far larger than what it holds, other data lies behind that. total_bytes ends where its levels end.
-    bool holds_levels = false;
+    // Levels: the game makes the levels of a texture in the memory of this swizzled surface. It is declared far larger than what it holds, other
+    // data lies behind that. total_bytes ends where its levels end.
+    SwizzledUse swizzled_use = SwizzledUse::Unknown;
+    bool holds_levels() const { return swizzled_use == SwizzledUse::Levels; }
 
     // a surface sync has written every byte of the surface to the mapped buffer (render thread only)
     bool mirror_complete = false;
@@ -518,6 +520,10 @@ private:
     bool raw_copy_chosen = true; // choose_raw_copy()
     void drop_raw_image(ColorSurfaceCacheInfo &info);
     void copy_into_raw_image(ColorSurfaceCacheInfo &info, vk::CommandBuffer cmd);
+
+    // Copies points between pictures whose points have the same size, whatever their formats: every bit stays. `to` is in the layout for that.
+    // Where the driver needs a buffer for it, `kept` is that buffer, made here and kept by the caller; without it one is made for this copy.
+    void copy_bits(vk::CommandBuffer cmd, const vkutil::Image &from, vk::ImageLayout from_layout, const vkutil::Image &to, std::span<const vk::ImageCopy> copies, vkutil::Buffer *kept = nullptr);
 
     // The picture of a swizzled surface that a larger or smaller one at the same place takes over (swizzled_part.h)
     struct TakenOver {

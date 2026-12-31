@@ -146,6 +146,8 @@ struct DriverFacts {
     // Adreno (every driver): the vertex fetch reads a component at any address, as the GPU of the console does. Mali reads wrong bytes
     // where a component that is not aligned crosses a cache line.
     bool fetches_unaligned_vertices = false;
+    // Adreno (the stock driver and Turnip): a copy between images of different formats goes through a picture made for it (bit_copies.h)
+    bool converting_copies_allocate = false;
     // desktop NVIDIA: mprotect works on buffers imported with VK_EXT_external_memory_host
     bool mprotect_on_imported_host_memory = false;
 };
@@ -169,6 +171,7 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     f.fixed_texture_decode_budget = is_arm_proprietary(id);
     f.stencil_ops_lost = is_arm_proprietary(id);
     f.fetches_unaligned_vertices = qualcomm;
+    f.converting_copies_allocate = qualcomm;
     f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
     return f;
 }
@@ -411,6 +414,7 @@ struct ForcedPaths {
     bool base_dynamic_state = false; // act as a driver without extended dynamic state
     bool roaa = false, input_attachment = false, copy_snapshot = false; // pick this fbfetch rung (only rungs of the chosen render path)
     bool vertex_clamp_depth = false; // act as a driver without depth clamp / clip distances
+    bool copies_by_buffer = false; // act as a driver whose copies between formats allocate (bit_copies.h)
     bool no_blit = false; // act as a driver without BLIT_SRC/BLIT_DST format features (surface cache blits are drawn or copied)
     bool double_buffer = false; // act as a driver whose zero-copy mapping self-test failed (guest RAM mirrored in a double buffer)
     bool zero_copy = false; // use the zero-copy native buffer where its self-test passed (A/B with zero_copy_mapping_default off)
@@ -619,6 +623,7 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else if (name == "copy-snapshot") f.copy_snapshot = true;
     else if (name == "vertex-clamp-depth") f.vertex_clamp_depth = true;
     else if (name == "no-blit") f.no_blit = true;
+    else if (name == "copies-by-buffer") f.copies_by_buffer = true;
     else if (name == "double-buffer") f.double_buffer = true;
     else if (name == "no-mapping") f.no_mapping = true;
     else if (name == "zero-copy") f.zero_copy = true;
@@ -632,6 +637,6 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else return false;
     return true;
 }
-inline constexpr std::array<std::string_view, 19> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy", "sync-compile", "no-secondary", "no-vertex-stores", "acc-interlock", "acc-sync", "acc-all" };
+inline constexpr std::array<std::string_view, 20> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "no-blit", "copies-by-buffer", "double-buffer", "no-mapping", "zero-copy", "sync-compile", "no-secondary", "no-vertex-stores", "acc-interlock", "acc-sync", "acc-all" };
 
 } // namespace renderer::vulkan

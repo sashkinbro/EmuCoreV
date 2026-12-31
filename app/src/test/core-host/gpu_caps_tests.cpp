@@ -355,6 +355,8 @@ TEST(GpuDriverFacts, QualcommFactsComeFromTheDriverIdAndTheVersionOnlyWithoutIt)
     EXPECT_TRUE(driver_facts({ vendor_id_qualcomm, 0, 24u << 22 }).swapchain_storage_unsupported);
     EXPECT_TRUE(blob.fetches_unaligned_vertices); // the vertex fetch of the GPU, whatever the driver
     EXPECT_TRUE(turnip.fetches_unaligned_vertices);
+    EXPECT_TRUE(blob.converting_copies_allocate);
+    EXPECT_TRUE(turnip.converting_copies_allocate);
 }
 
 TEST(GpuDriverFacts, OtherVendorsGetNoQualcommWorkaround) {
@@ -363,6 +365,7 @@ TEST(GpuDriverFacts, OtherVendorsGetNoQualcommWorkaround) {
     EXPECT_FALSE(mali.present_gui_in_own_pass);
     EXPECT_FALSE(mali.swapchain_storage_unsupported);
     EXPECT_FALSE(mali.fetches_unaligned_vertices);
+    EXPECT_FALSE(mali.converting_copies_allocate);
     const DriverFacts nvidia = driver_facts({ vendor_id_nvidia, 4, 0 });
     EXPECT_TRUE(nvidia.mprotect_on_imported_host_memory);
     EXPECT_FALSE(nvidia.custom_driver_capable);

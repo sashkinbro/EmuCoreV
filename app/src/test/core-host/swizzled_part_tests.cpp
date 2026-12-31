@@ -84,6 +84,29 @@ TEST(SwizzledPart, HalfOfAShadowMapIsNoTextureWithLevels) {
     EXPECT_FALSE(renderer::vulkan::is_plain_part({ 1024, 512 }, { 256, 256 }, 1));
 }
 
+// MLB 14 while a match loads: the crowd is drawn into 256x256, then its levels into a surface of 512x1024 that reads the first one, and all of
+// them are read later. The picture of the scoreboard is loaded right behind the levels: it was lost when the surface was written into memory.
+TEST(SwizzledPart, WhatLiesBehindTheLevelsStays) {
+    using enum renderer::vulkan::SwizzledUse;
+    using renderer::vulkan::may_write_whole;
+    const PictureSize whole{ 512, 1024 }, first_level{ 256, 256 };
+    const auto use = [&](uint32_t levels, bool while_drawn) {
+        return renderer::vulkan::swizzled_use(whole, first_level, swizzled_levels(whole, 0, first_level, levels).size(), while_drawn);
+    };
+    ASSERT_EQ(use(1, true), MaybeLevels) << "the scene that makes the levels";
+    EXPECT_FALSE(may_write_whole(MaybeLevels, false)) << "nobody has asked, and it may be mostly the memory of others";
+    EXPECT_TRUE(may_write_whole(MaybeLevels, true));
+    ASSERT_EQ(use(5, false), Levels) << "the scene that shows the crowd draws into another surface";
+    EXPECT_FALSE(may_write_whole(Levels, false));
+    EXPECT_FALSE(may_write_whole(Levels, true));
+    // others are written as before
+    EXPECT_EQ(use(1, false), Unknown);
+    EXPECT_EQ(renderer::vulkan::swizzled_use({ 128, 256 }, { 128, 128 }, 1, true), OnePicture);
+    EXPECT_EQ(renderer::vulkan::swizzled_use(first_level, first_level, 1, true), OnePicture);
+    EXPECT_TRUE(may_write_whole(Unknown, false));
+    EXPECT_TRUE(may_write_whole(OnePicture, false));
+}
+
 TEST(SwizzledPart, NothingWhereThereAreNoSquares) {
     EXPECT_FALSE(swizzled_part({ 960, 544 }, 0, { 256, 256 }));
     EXPECT_FALSE(swizzled_part({ 256, 256 }, 0, { 200, 256 }));

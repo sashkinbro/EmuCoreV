@@ -376,7 +376,8 @@ bool validate_surface_cache_snapshot(const SurfaceCacheSnapshot &snapshot, std::
             continue;
         }
         if (!entry.total_bytes || !entry.width || !entry.height || !entry.original_width || !entry.original_height
-            || !entry.stride_bytes || static_cast<uint64_t>(entry.stride_bytes) * entry.original_height != entry.total_bytes
+            || !entry.stride_bytes
+            || !valid_saved_bytes(entry.total_bytes, static_cast<uint64_t>(entry.stride_bytes) * entry.original_height, entry.tiling == SurfaceTiling::Swizzled)
             || !valid_tiling(entry.tiling) || !color_addresses.insert(entry.guest_address).second
             || !entry.texture.present || !valid_component_mapping(entry.swizzle)
             || (entry.guest_address && entry.total_bytes > std::numeric_limits<Address>::max() - entry.guest_address)

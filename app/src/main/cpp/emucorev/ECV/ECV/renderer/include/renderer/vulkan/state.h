@@ -237,6 +237,8 @@ struct VKState : public renderer::State {
     bool has_shader_store = false;
     // DriverFacts::fetches_unaligned_vertices of the GPU in use
     bool fetches_unaligned_vertices = false;
+    // DriverFacts::converting_copies_allocate
+    bool converting_copies_allocate = false;
 
     // queue where we put requests that need to wait for the GPU
     Queue<WaitThreadRequest> request_queue;

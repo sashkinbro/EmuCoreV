@@ -58,6 +58,37 @@ TEST(SurfaceCodecCompat, CurrentLayoutRoundTrips) {
     EXPECT_EQ(decoded.last_written_color_slot, 40);
 }
 
+// The crowd of MLB 14: levels of a texture in a surface declared as 4 MB. No quick save could be made in a match.
+TEST(SurfaceCodecCompat, ASwizzledSurfaceThatHoldsLevelsIsSaved) {
+    auto snapshot = empty_snapshot();
+    ColorSurfaceSnapshot &color = snapshot.colors[7];
+    make_active(color);
+    color.original_height = 4;
+    color.tiling = SurfaceTiling::Swizzled;
+    std::string error;
+    std::vector<uint8_t> bytes;
+    for (const uint32_t held : { 4u, 12u, 16u }) {
+        color.total_bytes = held;
+        ASSERT_TRUE(encode_surface_cache_snapshot(snapshot, bytes, error)) << held << ": " << error;
+        SurfaceCacheSnapshot decoded;
+        ASSERT_TRUE(decode_surface_cache_snapshot(bytes, decoded, error)) << held << ": " << error;
+        EXPECT_EQ(decoded.colors[7].total_bytes, held);
+        EXPECT_EQ(saved_swizzled_use(held, 16), held == 16 ? SwizzledUse::Unknown : SwizzledUse::Levels);
+    }
+    for (const uint32_t wrong : { 0u, 20u }) {
+        color.total_bytes = wrong;
+        EXPECT_FALSE(encode_surface_cache_snapshot(snapshot, bytes, error)) << wrong;
+    }
+    // the rows of other surfaces are all there
+    for (const SurfaceTiling tiling : { SurfaceTiling::Linear, SurfaceTiling::Tiled }) {
+        color.tiling = tiling;
+        color.total_bytes = 12;
+        EXPECT_FALSE(encode_surface_cache_snapshot(snapshot, bytes, error));
+        color.total_bytes = 16;
+        EXPECT_TRUE(encode_surface_cache_snapshot(snapshot, bytes, error)) << error;
+    }
+}
+
 TEST(SurfaceCodecCompat, LegacyTwentySlotSaveStateDecodesAndIsPaddedWithEmptyLruSlots) {
     auto snapshot = empty_snapshot();
     make_active(snapshot.colors[3]);

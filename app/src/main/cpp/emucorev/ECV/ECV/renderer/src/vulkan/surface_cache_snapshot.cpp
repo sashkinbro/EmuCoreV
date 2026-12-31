@@ -422,6 +422,7 @@ struct SurfaceCacheSnapshotAccess {
             target.original_width = source.original_width;
             target.original_height = source.original_height;
             target.stride_bytes = source.stride_bytes;
+            target.swizzled_use = saved_swizzled_use(source.total_bytes, static_cast<uint64_t>(source.stride_bytes) * source.original_height);
             target.last_frame_rendered = source.last_frame_rendered;
             target.last_scene_rendered = source.last_scene_rendered;
             target.rendered_w = source.rendered_w;

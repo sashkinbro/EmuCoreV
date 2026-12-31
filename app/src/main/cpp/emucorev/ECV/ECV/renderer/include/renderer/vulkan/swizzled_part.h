@@ -95,4 +95,35 @@ constexpr bool is_plain_part(const PictureSize whole, const PictureSize part, co
     return levels == 1 && part.width == whole.width;
 }
 
+// What a picture read out of a swizzled surface says about the memory of the surface
+enum class SwizzledUse {
+    Unknown,
+    OnePicture,
+    MaybeLevels, // a smaller picture is read while the surface is drawn: the next level is being made of the one before
+    Levels, // the memory ends with the last level, however large the surface is declared
+};
+
+constexpr SwizzledUse swizzled_use(const PictureSize whole, const PictureSize part, const size_t levels, const bool while_drawn) {
+    if (is_plain_part(whole, part, levels))
+        return SwizzledUse::OnePicture;
+    if (levels > 1)
+        return SwizzledUse::Levels;
+    return while_drawn && part.points() < whole.points() ? SwizzledUse::MaybeLevels : SwizzledUse::Unknown;
+}
+
+// A quick save keeps how many bytes of its memory a surface has, `declared` is what its size says. Only levels end before that.
+constexpr bool valid_saved_bytes(const uint64_t bytes, const uint64_t declared, const bool swizzled) {
+    return bytes == declared || (swizzled && bytes != 0 && bytes < declared);
+}
+
+constexpr SwizzledUse saved_swizzled_use(const uint64_t bytes, const uint64_t declared) {
+    return bytes < declared ? SwizzledUse::Levels : SwizzledUse::Unknown;
+}
+
+// May the whole of the surface be written into the memory of the guest? Beside levels lies other data: the crowd of MLB 14 is a surface of 4 MB
+// over a texture of 0.7 MB, and the picture of the scoreboard is right behind it. `asked_for`: somebody reads that memory now.
+constexpr bool may_write_whole(const SwizzledUse use, const bool asked_for) {
+    return use != SwizzledUse::Levels && (use != SwizzledUse::MaybeLevels || asked_for);
+}
+
 } // namespace renderer::vulkan
