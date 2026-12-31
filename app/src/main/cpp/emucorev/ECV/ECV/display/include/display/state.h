@@ -18,7 +18,6 @@
 #pragma once
 
 #include <display/flip_pace.h>
-#include <display/late_flips.h>
 #include <kernel/callback.h>
 #include <kernel/thread/wait_queue.h>
 #include <mem/ptr.h>
@@ -102,7 +101,6 @@ struct DisplayState {
     WaitQueue<VBlankWaitEntry> vblank_waiters;
     std::atomic<uint64_t> last_setframe_vblank_count = 0;
     FlipPace flip_pace;
-    LateFlips late_flips;
     std::map<SceUID, CallbackPtr> vblank_callbacks{};
 
     // if set to true, make sceDisplayWaitVblankStartMulti/sceDisplayWaitSetFrameBufMulti behave as sceDisplayWaitVblankStart/sceDisplayWaitSetFrameBuf

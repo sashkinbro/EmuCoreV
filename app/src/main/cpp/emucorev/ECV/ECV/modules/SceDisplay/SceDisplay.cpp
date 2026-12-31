@@ -173,7 +173,6 @@ EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *pFrameBuf, Sc
 
     emuenv.display.last_setframe_vblank_count = emuenv.display.vblank_count.load();
     emuenv.display.flip_pace.flipped();
-    emuenv.display.late_flips.flipped(emuenv.display.last_setframe_vblank_count, emuenv.display.flip_pace.vblanks());
     emuenv.frame_count++;
 
     // Frame-rate patch hook (VitaGrafix sceDisplaySetFrameBuf_withWait): hold the game to 60 / n FPS.

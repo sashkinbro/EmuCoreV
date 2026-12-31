@@ -26,6 +26,8 @@
  * is a copy, made as soon as the picture was drawn when the order of the pictures is known ahead (display/functions.h, predict_next_image).
  * Once the picture after this one is shown nobody looks at this one any more. Waiting for the queue then only makes the preparation of
  * the scene and the work of the GPU take turns: Sly 2 on an Adreno 610 spent a third of every frame that way.
+ * It is wrong too: only the pixels wait on the console, the vertices are read as soon as the scene is given to the GPU. Nun Attack writes
+ * the vertices of every frame to one buffer and goes on when the queue has room; read after the wait, they were those of the next frame.
  * Render thread only.
  */
 class FreePicture {

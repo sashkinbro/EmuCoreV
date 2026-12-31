@@ -2,7 +2,6 @@
 // Copyright (C) 2026 EmuCoreV team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <display/late_flips.h>
 #include <renderer/free_picture.h>
 
 #include <gtest/gtest.h>
@@ -49,38 +48,4 @@ TEST(FreePicture, ThreePicturesInTurn) {
         free.queued(picture);
     EXPECT_TRUE(free.is_free(A, C));
     EXPECT_FALSE(free.is_free(C, C));
-}
-
-TEST(LateFlips, AGameThatKeepsItsPaceIsNeverLate) {
-    LateFlips flips;
-    for (uint64_t i = 1; i < 400; ++i) {
-        flips.flipped(i * 2, 2);
-        ASSERT_FALSE(flips.late()) << i;
-    }
-}
-
-TEST(LateFlips, AFewLatePicturesSwitchItOnAndItStaysForAWhile) {
-    LateFlips flips;
-    uint64_t now = 100;
-    const auto show = [&](const int count, const uint64_t vblanks) {
-        for (int i = 0; i < count; ++i)
-            flips.flipped(now += vblanks, 2);
-    };
-    show(40, 2);
-    show(3, 4);
-    EXPECT_FALSE(flips.late()) << "three single ones";
-    show(1, 4);
-    EXPECT_TRUE(flips.late());
-    show(LateFlips::kHoldFlips, 2);
-    EXPECT_TRUE(flips.late()) << "it helped, that is no reason to stop";
-    show(40, 2);
-    EXPECT_FALSE(flips.late());
-}
-
-TEST(LateFlips, LoadingIsNoLatePicture) {
-    LateFlips flips;
-    uint64_t now = 0;
-    for (int i = 0; i < 50; ++i)
-        flips.flipped(now += 100, 1);
-    EXPECT_FALSE(flips.late());
 }

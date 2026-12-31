@@ -657,20 +657,16 @@ void start_render_thread(State &state, DisplayState &display, GxmState &gxm, Mem
     state.free_picture = {};
     state.picture_is_free = [&state, &display](const Address target) {
 #if ECV_ORACLE && defined(__ANDROID__)
-        // lab: `setprop debug.ecv.ahead 0` always waits for the display queue, `2` never, otherwise only a game that is late does not wait
-        static int calls = 0, lab_way = 1;
+        // lab: `setprop debug.ecv.ahead 0` always waits for the display queue
+        static int calls = 0;
+        static bool lab_waits = false;
         if (calls++ % 64 == 0) {
             char text[PROP_VALUE_MAX] = {};
-            lab_way = __system_property_get("debug.ecv.ahead", text) > 0 ? text[0] - '0' : 1;
+            lab_waits = __system_property_get("debug.ecv.ahead", text) > 0 && text[0] == '0';
         }
-        if (lab_way == 0)
+        if (lab_waits)
             return false;
-        const bool late = lab_way == 2 || display.late_flips.late();
-#else
-        const bool late = display.late_flips.late();
 #endif
-        if (!late)
-            return false;
         const std::lock_guard<std::mutex> guard(display.display_info_mutex);
         return state.free_picture.is_free(target, display.next_rendered_frame.base.address());
     };
