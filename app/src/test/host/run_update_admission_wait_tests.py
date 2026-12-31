@@ -2,6 +2,7 @@
 """Exercise production NGS update-admission wait-lease accounting."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 
@@ -319,9 +320,15 @@ for relative_path in (
         resume_lock = module_source.find("scheduler_lock.lock();", callback_pos)
         if resume_lock < 0:
             resume_lock = len(module_source)
-        assert "return false;" in module_source[callback_pos:resume_lock], \
+        after_callback = module_source[callback_pos:resume_lock]
+        assert "return false;" in after_callback or "return BufferEnd::Aborted;" in after_callback, \
             f"{relative_path}: module callback abort must return before reacquiring locks or dereferencing destroyed ModuleData"
         cursor = callback_pos + len("data.invoke_callback(")
+    # and whoever is told so by end_of_buffer() leaves at once too
+    for told in module_source.split("= end_of_buffer(")[1:]:
+        assert re.match(r"[^;]*;\s*(if \(then == BufferEnd::Aborted\)\s*return false;|return !callback_requested_update_abort;)", told), \
+            f"{relative_path}: an aborted end_of_buffer() must return before anything of the voice is touched"
+    assert module_source.count("return BufferEnd::Aborted;") == 1 and module_source.count("= end_of_buffer(") >= 1
 
 module_data_body = function_body(ngs_source, "bool ModuleData::invoke_callback(")
 module_callback_call = module_data_body.index("parent->invoke_callback(")

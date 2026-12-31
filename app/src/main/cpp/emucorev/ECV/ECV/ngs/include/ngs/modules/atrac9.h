@@ -97,6 +97,8 @@ struct Atrac9LogicalState : public ModuleLogicalState {
     Atrac9DecoderSavedState saved_state{};
     int8_t starved_ticks = 0;
     bool in_underrun_wait = false;
+    // the game was told of the end of the chain; the voice ends once the frames that are left have been played
+    bool chain_ended = false;
 };
 
 struct Atrac9RuntimeState : public ModuleRuntimeState {
@@ -113,6 +115,14 @@ private:
     static SwrContext *swr_mono_to_stereo;
     static SwrContext *swr_stereo;
 
+    enum class BufferEnd {
+        GoesOn,
+        LastOne,
+        Aborted // the game released the voice in its callback: nothing of it may be touched any more
+    };
+    BufferEnd end_of_buffer(KernelState &kern, const MemState &mem, const SceUID thread_id, ModuleData &data, const SceNgsAT9Params *params, SceNgsAT9States *state, Atrac9LogicalState *logical, Atrac9RuntimeState *runtime, std::unique_lock<std::recursive_mutex> &scheduler_lock, std::unique_lock<std::mutex> &voice_lock);
+
+    // decodes the next frame (a whole superframe if it lies in two buffers)
     // return false if data could not be decoded (error or no more data available)
     bool decode_more_data(KernelState &kern, const MemState &mem, const SceUID thread_id, ModuleData &data, const SceNgsAT9Params *params, SceNgsAT9States *state, Atrac9LogicalState *logical, Atrac9RuntimeState *runtime, bool &callback_requested_update_abort, std::unique_lock<std::recursive_mutex> &scheduler_lock, std::unique_lock<std::mutex> &voice_lock);
 

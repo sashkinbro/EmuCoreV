@@ -36,10 +36,16 @@ static void ApplyBandExtensionChannel(Channel* channel)
 	int* scaleFactors = channel->ScaleFactors;
 	float* spectra = channel->Spectra;
 	float scales[6];
-	int* values = channel->BexValues;
+	int values[MAX_BEX_VALUES];
 
 	const BexGroup* bexInfo = &BexGroupInfo[channel->Block->QuantizationUnitCount - 13];
 	const int bandCount = bexInfo->BandCount;
+	// A frame may leave its values out and go on with those before it, which another mode with larger tables may have read
+	const int largest = channel->BexMode == 2 ? 63 : channel->BexMode == 4 ? 7 : channel->BexMode == 0 && bandCount != 4 ? 31 : 15;
+	for (int i = 0; i < MAX_BEX_VALUES; i++)
+	{
+		values[i] = channel->BexValues[i] & largest;
+	}
 	const int groupBUnit = bexInfo->GroupBUnit;
 	const int groupCUnit = bexInfo->GroupCUnit;
 

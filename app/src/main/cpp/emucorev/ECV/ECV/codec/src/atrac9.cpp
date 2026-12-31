@@ -59,15 +59,20 @@ uint32_t Atrac9DecoderState::get_es_size() {
     return es_size_used;
 }
 
+void Atrac9DecoderState::begin_superframe() {
+    if (!valid)
+        return;
+    superframe_frame_idx = 0;
+    superframe_data_left = static_cast<Atrac9CodecInfo *>(atrac9_info)->superframeSize;
+    static_cast<Atrac9Handle *>(decoder_handle)->Frame.IndexInSuperframe = 0;
+}
+
 void Atrac9DecoderState::flush() {
     if (!valid)
         return;
-    Atrac9CodecInfo *info = static_cast<Atrac9CodecInfo *>(atrac9_info);
-    superframe_frame_idx = 0;
-    superframe_data_left = info->superframeSize;
+    begin_superframe();
 
     Frame &frame = static_cast<Atrac9Handle *>(decoder_handle)->Frame;
-    frame.IndexInSuperframe = 0;
     if (frame.Channels[0])
         std::fill_n(frame.Channels[0]->Mdct.ImdctPrevious, 256, 0.0);
     if (frame.Channels[1])
@@ -90,6 +95,7 @@ void Atrac9DecoderState::export_state(Atrac9DecoderSavedState *dest) const {
         history.rng_state[1] = channel.Rng.StateB;
         history.rng_state[2] = channel.Rng.StateC;
         history.rng_state[3] = channel.Rng.StateD;
+        std::copy_n(channel.BexValues, 4, history.bex_values);
     }
     for (int i = 0; i < frame.Config->ChannelConfig.BlockCount; ++i) {
         const Block &block = frame.Blocks[i];
@@ -124,6 +130,7 @@ void Atrac9DecoderState::load_state(const Atrac9DecoderSavedState *src) {
         channel.Rng.StateB = history.rng_state[1];
         channel.Rng.StateC = history.rng_state[2];
         channel.Rng.StateD = history.rng_state[3];
+        std::copy_n(history.bex_values, 4, channel.BexValues);
     }
     for (int i = 0; i < frame.Config->ChannelConfig.BlockCount; ++i) {
         Block &block = frame.Blocks[i];

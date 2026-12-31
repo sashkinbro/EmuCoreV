@@ -17,8 +17,9 @@
 // runtime pointers, padding, or vtables. Readers build a temporary state and only
 // publish it after the entire versioned payload has passed validation.
 namespace ngs::logical_state_io {
-// Independent of the outer archive; older ones are still read. 3: the rate converter of the console (ngs/rate_converter.h)
-constexpr uint32_t logical_schema_version = 3;
+// Independent of the outer archive; older ones are still read. 3: the rate converter of the console (ngs/rate_converter.h).
+// 4: ATRAC9 tells of the end of a chain before the voice ends, and the values of its band extension
+constexpr uint32_t logical_schema_version = 4;
 
 class Writer {
 public:
@@ -236,6 +237,9 @@ template <typename State> void capture_atrac9(const State *state, std::vector<ui
             w.scalar(record.staged); w.scalar(record.head); w.scalar(record.peak);
         }
         w.scalar(s.diag_ring_next);
+        w.boolean(s.chain_ended);
+        for (const auto &channel : s.saved_state.channels)
+            for (int32_t value : channel.bex_values) w.scalar(value);
     });
 }
 template <typename State> bool restore_atrac9(const std::vector<uint8_t> &in, std::unique_ptr<State> &out) {
@@ -280,7 +284,13 @@ template <typename State> bool restore_atrac9(const std::vector<uint8_t> &in, st
         for (auto &record : s.diag_ring)
             if (!r.scalar(record.index) || !r.scalar(record.pos) || !r.scalar(record.buf)
                 || !r.scalar(record.staged) || !r.scalar(record.head) || !r.scalar(record.peak)) return false;
-        return r.scalar(s.diag_ring_next);
+        if (!r.scalar(s.diag_ring_next)) return false;
+        if (r.version < 4) return true;
+        if (!r.boolean(s.chain_ended)) return false;
+        for (auto &channel : s.saved_state.channels)
+            for (int32_t &value : channel.bex_values)
+                if (!r.scalar(value) || value < 0 || value > 63) return false;
+        return true;
     });
 }
 

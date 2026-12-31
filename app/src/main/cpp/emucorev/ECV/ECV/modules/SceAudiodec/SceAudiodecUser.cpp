@@ -105,7 +105,7 @@ constexpr uint32_t SCE_AUDIODEC_MP3_V1_MAX_PCM_SIZE = 2304;
 constexpr uint32_t SCE_AUDIODEC_MP3_V2_MAX_PCM_SIZE = 1152;
 
 namespace {
-constexpr uint32_t kSnapshotVersion = 1;
+constexpr uint32_t kSnapshotVersion = 2; // 2: the values of the ATRAC9 band extension; 1 is still read
 constexpr size_t kMaxSnapshotBytes = 256u * 1024u * 1024u;
 constexpr uint32_t kMaxDecoderCount = 1024;
 constexpr uint32_t kMaxJournalEvents = 1'000'000;
@@ -441,11 +441,13 @@ bool write_history(SnapshotWriter &writer, const Atrac9DecoderSavedState &histor
             || !writer.i32(block.extension_unit) || !writer.i32(block.quantization_units_prev)
             || !writer.u8(block.band_extension_enabled)) return false;
     }
+    for (const auto &channel : history.channels)
+        for (int32_t value : channel.bex_values) if (!writer.i32(value)) return false;
     return writer.i32(history.frame_index) && writer.i32(history.superframe_frame_index)
         && writer.i32(history.superframe_data_left);
 }
 
-bool read_history(SnapshotReader &reader, Atrac9DecoderSavedState &history) {
+bool read_history(SnapshotReader &reader, Atrac9DecoderSavedState &history, const uint32_t version) {
     uint8_t boolean = 0;
     if (!reader.u8(boolean) || boolean > 1) return false;
     history.has_history = boolean != 0;
@@ -464,6 +466,10 @@ bool read_history(SnapshotReader &reader, Atrac9DecoderSavedState &history) {
             || !reader.u8(boolean) || boolean > 1) return false;
         block.band_extension_enabled = boolean != 0;
     }
+    if (version >= 2) {
+        for (auto &channel : history.channels)
+            for (int32_t &value : channel.bex_values) if (!reader.i32(value) || value < 0 || value > 63) return false;
+    }
     return reader.i32(history.frame_index) && reader.i32(history.superframe_frame_index)
         && reader.i32(history.superframe_data_left);
 }
@@ -478,7 +484,7 @@ bool parse_snapshot(const std::vector<uint8_t> &blob, CodecDecodersMap &librarie
     uint8_t magic[4]{};
     for (uint8_t &byte : magic) if (!reader.u8(byte)) return false;
     uint32_t version = 0, library_count = 0, decoder_count = 0;
-    if (std::memcmp(magic, "ADCD", 4) != 0 || !reader.u32(version) || version != kSnapshotVersion
+    if (std::memcmp(magic, "ADCD", 4) != 0 || !reader.u32(version) || version < 1 || version > kSnapshotVersion
         || !reader.u32(library_count) || library_count > 4) {
         error = "invalid audio decoder snapshot header";
         return false;
@@ -512,7 +518,7 @@ bool parse_snapshot(const std::vector<uint8_t> &blob, CodecDecodersMap &librarie
             return false;
         }
         if (record.codec == SCE_AUDIODEC_TYPE_AT9) {
-            if (!read_history(reader, record.at9_history) || !reader.u32(record.at9_es_size_used)
+            if (!read_history(reader, record.at9_history, version) || !reader.u32(record.at9_es_size_used)
                 || !reader.i32(record.at9_superframe_frame_idx) || !reader.i32(record.at9_superframe_data_left)) {
                 error = "truncated ATRAC9 decoder history";
                 return false;

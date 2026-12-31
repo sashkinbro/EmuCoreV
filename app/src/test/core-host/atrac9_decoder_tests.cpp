@@ -180,6 +180,66 @@ TEST(Atrac9Decoder, RandomInputNeverCrashes) {
     }
 }
 
+// NGS decodes one frame per update, so a quick save may fall within a superframe: a decoder made anew from the history goes on with the same sound.
+TEST(Atrac9Decoder, TheHistoryTakenWithinASuperframeIsEnoughToGoOn) {
+    uint64_t rng = 0x2545F4914F6CDD1Dull;
+    const auto next = [&rng]() {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        return static_cast<uint8_t>(rng >> 32);
+    };
+    int went_on = 0;
+    for (const uint32_t config : { 0xf00774feu, make_config(7, 0, 100, 2), make_config(7, 1, 200, 1) }) {
+        Atrac9DecoderState whole(config);
+        ASSERT_TRUE(whole.valid) << std::hex << config;
+        const int frames = whole.get(DecoderQuery::AT9_FRAMES_IN_SUPERFRAME);
+        std::vector<uint8_t> sound(65536), other(65536);
+        for (int i = 0; i < 20000; i++) {
+            Atrac9DecoderSavedState history;
+            whole.export_state(&history);
+            const int index = whole.superframe_frame_idx;
+            std::vector<uint8_t> frame(8192);
+            for (auto &b : frame)
+                b = next();
+            frame[0] = static_cast<uint8_t>((frame[0] & 0x3F) | (index ? 0x80 | (frame[0] & 0x40) : 0)); // the first of a superframe, or not
+            if (!whole.send(frame.data(), 0))
+                continue;
+            Atrac9DecoderState anew(config);
+            anew.load_state(&history);
+            ASSERT_TRUE(anew.send(frame.data(), 0)) << i;
+            went_on += index != 0;
+            DecoderSize size, size_anew;
+            whole.receive(sound.data(), &size);
+            anew.receive(other.data(), &size_anew);
+            ASSERT_EQ(anew.get_es_size(), whole.get_es_size()) << i;
+            ASSERT_EQ(anew.superframe_frame_idx, whole.superframe_frame_idx) << i;
+            ASSERT_EQ(size_anew.samples, size.samples);
+            ASSERT_EQ(std::memcmp(other.data(), sound.data(), size.samples * sizeof(int16_t) * whole.get(DecoderQuery::CHANNELS)), 0) << "frame " << index << " of " << frames << ", " << i;
+        }
+    }
+    EXPECT_GT(went_on, 100);
+}
+
+TEST(Atrac9Decoder, ASuperframeCanBeBegunAnewAfterAHalfReadOne) {
+    // a first frame that is good for this config: found by trying
+    std::vector<uint8_t> first(8192);
+    uint32_t seed = 1;
+    for (bool good = false; !good;) {
+        for (auto &b : first)
+            b = static_cast<uint8_t>((seed = seed * 1664525 + 1013904223) >> 24);
+        first[0] &= 0x3F;
+        good = Atrac9DecoderState(0xf00774fe).send(first.data(), 0);
+    }
+    Atrac9DecoderState dec(0xf00774fe);
+    ASSERT_TRUE(dec.send(first.data(), 0));
+    ASSERT_EQ(dec.superframe_frame_idx, 1);
+    dec.begin_superframe();
+    EXPECT_EQ(dec.superframe_frame_idx, 0);
+    EXPECT_EQ(dec.superframe_data_left, 256);
+    EXPECT_TRUE(dec.send(first.data(), 0));
+}
+
 // ---- NGS voice input validation --------------------------------------------------------------
 
 // The reader takes up to four bytes at once: behind the end it must see zeros, before the end the very same bits.

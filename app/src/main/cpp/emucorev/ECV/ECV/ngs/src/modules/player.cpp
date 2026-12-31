@@ -174,6 +174,54 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
     // the parameters may be others after every callback
     const auto current_step = [&]() { return RateConverter::step_of(params->playback_frequency, params->playback_scalar, sample_rate); };
 
+    enum class BufferEnd {
+        GoesOn,
+        LastOne,
+        Aborted // the game released the voice in its callback: nothing of it may be touched any more
+    };
+    // A buffer has been read to its end: it is repeated, the next one follows, or that was the end of the chain. The game is told.
+    const auto end_of_buffer = [&]() {
+        const int32_t prev_index = state->current_buffer;
+        const auto &ended = params->buffer_params[prev_index];
+        state->current_byte_position_in_buffer = 0;
+        logical->current_loop_count++;
+
+        voice_lock.unlock();
+        scheduler_lock.unlock();
+
+        BufferEnd then = BufferEnd::GoesOn;
+        bool aborted = false;
+        if (ended.loop_count != -1 && logical->current_loop_count > ended.loop_count) {
+            const int32_t next_index = ended.next_buffer_index;
+            logical->current_loop_count = 0;
+
+            if (next_index < 0 || next_index >= SCE_NGS_PLAYER_MAX_BUFFERS) {
+                // End of the chain. The reported state keeps naming the last buffer: streamers (Wwise in
+                // Batman: Arkham Origins Blackgate) read current_buffer back with sceNgsVoiceGetStateData and
+                // walk their buffer ring until they reach it, so an index outside the ring (-1) makes that
+                // walk spin forever.
+                then = BufferEnd::LastOne;
+                aborted = data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_END_OF_DATA, 0, 0);
+            } else {
+                state->current_buffer = next_index;
+                aborted = data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_SWAPPED_BUFFER, prev_index,
+                    params->buffer_params[next_index].buffer.address());
+            }
+        } else {
+            aborted = data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_LOOPED_BUFFER, logical->current_loop_count, ended.buffer.address());
+        }
+        if (aborted)
+            return BufferEnd::Aborted;
+
+        scheduler_lock.lock();
+        voice_lock.lock();
+        params = data.get_parameters<SceNgsPlayerParams>(mem);
+        // the callback may have given a new block of parameters whose channel count was never set
+        if (params->channels <= 0 || params->channels > 2)
+            params->channels = 2;
+        return then;
+    };
+
     while (static_cast<int>(logical->decoded_pcm.available_frames()) < granularity) {
         const uint32_t missing_frames = granularity - logical->decoded_pcm.available_frames();
         const uint32_t step = current_step();
@@ -230,51 +278,13 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             finished = true;
             break;
         } else if (state->current_byte_position_in_buffer >= params->buffer_params[state->current_buffer].bytes_count) {
-            const int32_t prev_index = state->current_buffer;
-            state->current_byte_position_in_buffer = 0;
-            logical->current_loop_count++;
-
-            voice_lock.unlock();
-            scheduler_lock.unlock();
-
-            // Enable looping over the buffer if needed
-            if (params->buffer_params[state->current_buffer].loop_count != -1
-                && logical->current_loop_count > params->buffer_params[state->current_buffer].loop_count) {
-                const int32_t next_index = params->buffer_params[state->current_buffer].next_buffer_index;
-                logical->current_loop_count = 0;
-
-                if (next_index < 0 || next_index >= SCE_NGS_PLAYER_MAX_BUFFERS) {
-                    // End of the chain. The reported state keeps naming the last buffer, fully consumed:
-                    // streamers (Wwise in Batman: Arkham Origins Blackgate) read current_buffer back with
-                    // sceNgsVoiceGetStateData and walk their buffer ring until they reach it, so an index
-                    // outside the ring (-1) makes that walk spin forever.
-                    state->current_byte_position_in_buffer = params->buffer_params[prev_index].bytes_count;
-                    if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_END_OF_DATA, 0, 0))
-                        return false;
-
-                    // we are done
-                    finished = true;
-                    scheduler_lock.lock();
-                    voice_lock.lock();
-                    break;
-                } else {
-                    state->current_buffer = next_index;
-                    if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_SWAPPED_BUFFER, prev_index,
-                            params->buffer_params[state->current_buffer].buffer.address()))
-                        return false;
-                }
-            } else {
-                if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_LOOPED_BUFFER, logical->current_loop_count,
-                        params->buffer_params[state->current_buffer].buffer.address()))
-                    return false;
+            const BufferEnd then = end_of_buffer();
+            if (then == BufferEnd::Aborted)
+                return false;
+            if (then == BufferEnd::LastOne) {
+                finished = true;
+                break;
             }
-
-            scheduler_lock.lock();
-            voice_lock.lock();
-            params = data.get_parameters<SceNgsPlayerParams>(mem);
-            // the callback may have given a new block of parameters whose channel count was never set
-            if (params->channels <= 0 || params->channels > 2)
-                params->channels = 2;
             continue;
         }
 
@@ -407,8 +417,25 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
     }
 
     logical->decoded_pcm.consume_frames(samples_to_be_passed);
-    state->samples_generated_since_key_on += samples_to_be_passed * params->channels;
-    state->samples_generated_total += samples_to_be_passed * params->channels;
+    // The console counts what it has played by the channels of the voice, not by those of the sound (twin61, twin63): a game that
+    // follows its music by this number would see a sound of one channel go at half its speed. The last update counts as a whole one.
+    const uint32_t samples_counted = (finished && samples_to_be_passed != 0 ? granularity : samples_to_be_passed)
+        * (data.parent->rack->channels_per_voice == 1 ? 1 : 2);
+    state->samples_generated_since_key_on += samples_counted;
+    state->samples_generated_total += samples_counted;
+
+    // The console tells of the end of a buffer in the update that plays its last sample, not in the next one (twin57, twin61),
+    // which leaves the game one update more to fill what follows. The rate converter reads ahead and has told of it already.
+    if (!finished && available_samples == static_cast<uint32_t>(granularity) && !converter.converts(current_step())
+        && state->current_buffer >= 0 && state->current_buffer < SCE_NGS_PLAYER_MAX_BUFFERS) {
+        const auto &played = params->buffer_params[state->current_buffer];
+        if (played.buffer && played.bytes_count > 0 && state->current_byte_position_in_buffer >= played.bytes_count) {
+            const BufferEnd then = end_of_buffer();
+            if (then == BufferEnd::Aborted)
+                return false;
+            finished = then == BufferEnd::LastOne;
+        }
+    }
 
     return finished;
 }

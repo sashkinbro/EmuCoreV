@@ -37,6 +37,7 @@ probe=r'''
 #include <ngs/modules/envelope.h>
 #include <ngs/modules/player.h>
 #include <ngs/modules/atrac9.h>
+void Atrac9DecoderState::begin_superframe() {} // no voice here has a decoder
 #include <util/log.h>
 ''' + errors + r'''
 #include <kernel/state.h>

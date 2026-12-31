@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <memory>
+#include <vector>
 
 extern const unsigned ngs_bench_guest_bytes;
 const unsigned ngs_bench_guest_bytes = 16u << 20;
@@ -53,6 +54,7 @@ struct NgsChain : testing::TestWithParam<bool> {
     ngs::Voice *voice = nullptr, *master = nullptr;
     Address sounds[3] = {};
     static constexpr int SUPERFRAME = 256;
+    static constexpr uint32_t CONFIG = 0xf00774fe; // 48 kHz, stereo, superframes of 256 bytes
 
     bool atrac() const { return GetParam(); }
 
@@ -107,7 +109,30 @@ struct NgsChain : testing::TestWithParam<bool> {
             sounds[s] = take(8192);
             for (int i = 0; i < 4096 && !atrac(); i++)
                 Ptr<int16_t>(sounds[s]).get(mem)[i] = static_cast<int16_t>(1000 * s);
+            if (atrac())
+                write_superframes(Ptr<uint8_t>(sounds[s]).get(mem), 8);
         }
+    }
+
+    // Four short frames to a superframe, found by trying: every one but the first says with its first bit that it goes on.
+    static void write_superframes(uint8_t *const to, const int count) {
+        uint32_t seed = 1;
+        int written = 0;
+        for (int k = 0; k < 4;) {
+            Atrac9DecoderState decoder(CONFIG);
+            for (int i = 0, at = 0; i < k; i++, at += decoder.get_es_size())
+                ASSERT_TRUE(decoder.send(to + at, 0));
+            for (int i = 0; i < 60; i++)
+                to[written + i] = static_cast<uint8_t>((seed = seed * 1664525 + 1013904223) >> 24);
+            to[written] = static_cast<uint8_t>((to[written] & 0x3F) | (k == 0 ? 0 : 0x80));
+            if (!decoder.send(to + written, 0) || (k < 3 && decoder.get_es_size() > 60))
+                continue;
+            written += decoder.get_es_size();
+            k++;
+        }
+        ASSERT_EQ(written, SUPERFRAME);
+        for (int i = 1; i < count; i++)
+            std::copy_n(to, SUPERFRAME, to + i * SUPERFRAME);
     }
 
     template <typename Params>
@@ -134,14 +159,15 @@ struct NgsChain : testing::TestWithParam<bool> {
     void play(const std::initializer_list<Part> chain) {
         if (atrac()) {
             write<SceNgsAT9Params>(chain);
-            params<SceNgsAT9Params>()->config_data = static_cast<SceInt32>(0xf00774fe); // 48 kHz, stereo, superframes of 256 bytes
+            params<SceNgsAT9Params>()->config_data = static_cast<SceInt32>(CONFIG);
         } else {
             write<SceNgsPlayerParams>(chain);
             params<SceNgsPlayerParams>()->type = ParameterAudioTypePCM;
             params<SceNgsPlayerParams>()->start_buffer = 0;
             params<SceNgsPlayerParams>()->start_bytes = 0;
         }
-        ASSERT_TRUE(system->voice_scheduler.play(mem, master));
+        if (master->state != ngs::VOICE_STATE_ACTIVE)
+            ASSERT_TRUE(system->voice_scheduler.play(mem, master));
         ASSERT_TRUE(system->voice_scheduler.play(mem, voice));
     }
 
@@ -243,6 +269,74 @@ TEST_P(NgsChain, ASoundOfOneChannelGoesWhereTheMapSaysAtItsFullLoudness) {
     params<SceNgsPlayerParams>()->channel_map[1] = 0;
     EXPECT_EQ(update().first, 1000);
     EXPECT_EQ(right, 1000);
+}
+
+// twin61 case 0 and twin62 case 1: a buffer played twice, the next one, the end. The console goes over to what follows in the very update that
+// takes the last sample; ATRAC9 has a few frames in hand, so there it is one update earlier still, and the voice ends when those are played.
+TEST_P(NgsChain, TheEndOfABufferIsKnownAsSoonAsOnTheConsole) {
+    if (atrac())
+        play({ { 1, 2, 1, 1 }, { 2, 3, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 } });
+    else
+        play({ { 1, 8, 1, 1 }, { 2, 8, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 } });
+    const int again = atrac() ? 6 : 3, over = atrac() ? 14 : 7, end = atrac() ? 26 : 11, silent = atrac() ? 27 : 11;
+    for (int i = 0; i <= silent; i++) {
+        const auto heard = update();
+        if (!atrac())
+            ASSERT_EQ(heard, i <= over ? std::pair(1000, 1000) : SECOND) << "update " << i;
+        ASSERT_EQ(told().current_buffer, i < over ? 0 : 1) << "update " << i;
+        ASSERT_EQ(told().current_byte_position_in_buffer == 0, i == again || i == over || i >= end) << "update " << i;
+        ASSERT_EQ(voice->state, i < silent ? ngs::VOICE_STATE_ACTIVE : ngs::VOICE_STATE_AVAILABLE) << "update " << i;
+        // counted by the channels of the voice (two here), whatever the sound has (twin61, twin62, twin63)
+        ASSERT_EQ(told().samples_generated_since_key_on, std::min(i + 1, 12 + 16 * atrac()) * GRAIN * 2) << "update " << i;
+    }
+    EXPECT_EQ(update(), SILENCE);
+}
+
+// so a game that fills the next buffer when it is told of the change is in time: there is no hole in the sound
+TEST_P(NgsChain, ABufferFilledWhenTheOneBeforeItEndsFollowsWithoutAGap) {
+    play({ { 1, atrac() ? 1 : 8, 0, 1 }, { 2, 0, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 } });
+    const int over = atrac() ? 2 : 3;
+    for (int i = 0; i <= over; i++) {
+        ASSERT_EQ(told().current_buffer, 0) << "update " << i;
+        update();
+    }
+    ASSERT_EQ(told().current_buffer, 1);
+    if (atrac())
+        params<SceNgsAT9Params>()->buffer_params[1].bytes_count = 2 * SUPERFRAME;
+    else
+        params<SceNgsPlayerParams>()->buffer_params[1].bytes_count = 2048;
+    const int before = told().samples_generated_since_key_on;
+    const auto heard = update();
+    if (atrac())
+        EXPECT_EQ(told().samples_generated_since_key_on, before + GRAIN * 2);
+    else
+        EXPECT_EQ(heard, SECOND);
+}
+
+// a quick save taken between any two updates, so within a superframe too, goes on as if nothing had happened
+TEST_P(NgsChain, ASaveBetweenAnyTwoUpdatesGoesOnTheSame) {
+    const auto run = [&](const int saved_at) {
+        if (atrac())
+            play({ { 1, 2, 1, 1 }, { 2, 3, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 } });
+        else
+            play({ { 1, 8, 1, 1 }, { 2, 8, 0, -1 }, { 0, 0, 0, -1 }, { 0, 0, 0, -1 } });
+        std::vector<int> seen;
+        for (int i = 0; i < 30; i++) {
+            if (i == saved_at) {
+                const ngs::Module &module = *voice->rack->modules[0];
+                std::vector<uint8_t> bytes;
+                module.capture_logical_state(voice->datas[0], bytes);
+                EXPECT_TRUE(module.restore_logical_state(voice->datas[0], bytes));
+            }
+            const auto heard = update();
+            seen.insert(seen.end(), { heard.first, heard.second, told().current_buffer, told().current_byte_position_in_buffer,
+                told().bytes_consumed_since_key_on, static_cast<int>(voice->state) });
+        }
+        return seen;
+    };
+    const auto whole = run(-1);
+    for (int i = 0; i < 30; i++)
+        ASSERT_EQ(run(i), whole) << "saved before update " << i;
 }
 
 INSTANTIATE_TEST_SUITE_P(Voices, NgsChain, testing::Bool(), [](const auto &kind) { return kind.param ? "Atrac9" : "Player"; });
