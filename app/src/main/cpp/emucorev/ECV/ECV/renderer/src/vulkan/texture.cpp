@@ -654,7 +654,7 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
     if (lookup_result.has_value()) {
         // (a copy of the depth being drawn is another matter: it may have to end the drawing first)
         lasting = lasting && lookup_result->layout == vkutil::ImageLayout::DepthStencilReadOnly;
-        const bool needs_nearest = !context.state.texture_cache.format_supports_linear_filter(lookup_result->format);
+        const bool needs_nearest = surface_policy::read_without_filter(lookup_result->is_raw_bits, context.state.texture_cache.format_supports_linear_filter(lookup_result->format));
         context.state.texture_cache.cache_and_bind_sampler(texture, needs_nearest);
     } else {
         const Address first = texture.data_addr << 2;

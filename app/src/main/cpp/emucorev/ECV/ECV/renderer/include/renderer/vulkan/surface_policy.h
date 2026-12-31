@@ -268,6 +268,12 @@ constexpr FramebufferAction framebuffer_action(const FramebufferRequest &r) {
     return FramebufferAction::Reuse;
 }
 
+// A surface read as whole numbers of 32 bits is handed over as four halves of 16 (raw bits), and the shader puts them together again. The
+// average of two such halves is no number the game has written: its colours lie packed in there, and the lower ones would be noise.
+constexpr bool read_without_filter(const bool raw_bits, const bool format_can_filter) {
+    return raw_bits || !format_can_filter;
+}
+
 // ---------------------------------------------------------------------------------------------
 // B131: initial contents of a new surface. A range that was written back when its previous surface
 // was retired is authoritative in guest memory, so the new surface must start from it instead of

@@ -393,3 +393,11 @@ TEST(RawCopyPolicy, ASceneThatReadsItsColourBeforeItBlendsKeepsTheCopy) {
     EXPECT_FALSE(both.draw(true, true));
     EXPECT_TRUE(both.blends());
 }
+
+// The people in the stands of MLB 14 were pink: their packed colours were averaged when the smaller levels were made
+TEST(SurfacePolicyTexture, PackedNumbersAreNeverAveraged) {
+    EXPECT_TRUE(read_without_filter(true, true));
+    EXPECT_TRUE(read_without_filter(true, false));
+    EXPECT_TRUE(read_without_filter(false, false));
+    EXPECT_FALSE(read_without_filter(false, true));
+}

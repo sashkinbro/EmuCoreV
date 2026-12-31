@@ -1809,6 +1809,11 @@ VKSurfaceCache::FramebufferSurface VKSurfaceCache::find_framebuffer_surface(cons
     request.extent_or_layout_changed = info.height < height || bytes_per_stride != info.stride_bytes || surface_tiling(color) != info.tiling;
     request.wider_or_other_format = info.width < width || base_format != info.format;
     result.reused = surface_policy::framebuffer_action(request) == surface_policy::FramebufferAction::Reuse;
+    if (!result.reused && request.same_base && info.holds_levels && surface_tiling(color) == SurfaceTiling::Swizzled && base_format == info.format && color.strideInPixels == color.width) {
+        // the whole of it, or the first level, which is its corner
+        const auto part = swizzled_part({ info.original_width, info.original_height }, 0, { color.width, color.height });
+        result.reused = part && part->places.size() == 1;
+    }
     return result;
 }
 
@@ -1890,6 +1895,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
 
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
     uint32_t mirror_rows = 0; // rows of a new surface that the one it replaces has left in the mapped buffer
+    TakenOver taken_over;
 
     if (overlap) {
         ColorSurfaceCacheInfo &info = *ite->second;
@@ -1907,6 +1913,9 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
 #endif
             const bool same_address = ite->first == address;
             const uint64_t old_bytes = info.total_bytes;
+            if (same_address && tiling == SurfaceTiling::Swizzled && info.tiling == tiling && info.format == base_format && !(info.dirty && *info.dirty)
+                && color->strideInPixels == original_width)
+                taken_over = { info.texture.image, { info.original_width, info.original_height } };
             if (evict_color_surface(info, mem, true) && same_address)
                 mirror_rows = surface_policy::rows_in_mirror(old_bytes, bytes_per_stride, original_height);
             color_surface_queue.set_as_lru(&info);
@@ -2101,7 +2110,11 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
         }
     }
 
+    if (taken_over.image)
+        take_over_swizzled(info_added, taken_over, cmd_buffer);
+
     last_written_surface = &info_added;
+    info_added.holds_levels = false;
     info_added.need_surface_sync.reset();
     info_added.need_surface_sync = std::make_shared<bool>(false);
     info_added.dirty = std::make_shared<bool>(false);
@@ -2126,6 +2139,53 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     state.pipeline_cache.can_use_deferred_compilation = false;
 
     return { info_added.texture.view, &info_added.texture, info_added.raw_image.get() };
+}
+
+std::vector<vk::ImageCopy> VKSurfaceCache::swizzled_copies(const SwizzledPart &part, const bool from_whole, const uint32_t level) const {
+    const float scale = state.res_multiplier;
+    const auto scaled = [&](const uint32_t points) { return static_cast<uint32_t>(points * scale); };
+    const auto whole = [&](const uint32_t points) { return points * scale == std::floor(points * scale) && points * scale >= 1.0f; };
+    if (!whole(part.piece.width) || !whole(part.piece.height))
+        return {};
+    std::vector<vk::ImageCopy> copies;
+    for (const SwizzledPart::Place &place : part.places) {
+        const vk::Offset3D in_whole{ static_cast<int32_t>(scaled(place.x)), static_cast<int32_t>(scaled(place.y)), 0 };
+        const vk::Offset3D in_part{ static_cast<int32_t>(scaled(place.part_x)), static_cast<int32_t>(scaled(place.part_y)), 0 };
+        copies.push_back({
+            .srcSubresource = vkutil::color_subresource_layer,
+            .srcOffset = from_whole ? in_whole : in_part,
+            .dstSubresource = { vk::ImageAspectFlagBits::eColor, level, 0, 1 },
+            .dstOffset = from_whole ? in_part : in_whole,
+            .extent = { scaled(part.piece.width), scaled(part.piece.height), 1 },
+        });
+    }
+    return copies;
+}
+
+void VKSurfaceCache::take_over_swizzled(ColorSurfaceCacheInfo &info, const TakenOver &old, const vk::CommandBuffer cmd) {
+    const auto parked = std::ranges::find_if(parked_surfaces, [&](const ParkedSurface &other) { return other.texture.image == old.image; });
+    if (parked == parked_surfaces.end())
+        return;
+    const PictureSize size{ info.original_width, info.original_height };
+    const bool smaller = size.points() < old.size.points();
+    const auto part = smaller ? swizzled_part(old.size, 0, size) : swizzled_part(size, 0, old.size);
+    const std::vector<vk::ImageCopy> copies = part ? swizzled_copies(*part, smaller, 0) : std::vector<vk::ImageCopy>{};
+    if (copies.empty())
+        return;
+    const auto copy = [&](vkutil::Image &from, vkutil::Image &to) {
+        if (vk::blockSize(from.format) != vk::blockSize(to.format))
+            return;
+        const vkutil::ImageLayout layout = to.layout;
+        vkutil::sync::Batch batch;
+        from.use_in_place(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead);
+        batch.flush(cmd);
+        to.transition_to(cmd, vkutil::ImageLayout::TransferDst);
+        cmd.copyImage(from.image, vkutil::get_underlying_layout(from.layout), to.image, vk::ImageLayout::eTransferDstOptimal, copies);
+        to.transition_to(cmd, layout);
+    };
+    copy(parked->texture, info.texture);
+    if (info.raw_image)
+        copy(parked->raw_image ? *parked->raw_image : parked->texture, *info.raw_image);
 }
 
 // Fills the levels behind the first one, each with the 2x2 averages of the one before. The image is in the transfer destination layout
@@ -2159,7 +2219,139 @@ static void halve_mip_levels(vk::CommandBuffer cmd, const vkutil::Image &image) 
     level_barrier(0, image.mip_levels - 1, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eTransferDstOptimal, vk::AccessFlagBits::eTransferRead, vk::AccessFlagBits::eTransferWrite);
 }
 
+std::optional<TextureLookupResult> VKSurfaceCache::retrieve_swizzled_part(const SceGxmTexture &texture, const SceGxmColorBaseFormat base_format) {
+    const Address address = texture.data_addr << 2;
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    const auto found = color_address_lookup.find(address);
+    ColorSurfaceCacheInfo *const surface = found != color_address_lookup.end() ? found->second : last_written_surface;
+    if (!surface || surface->tiling != SurfaceTiling::Swizzled || !surface->texture.image)
+        return std::nullopt;
+    ColorSurfaceCacheInfo &info = *surface;
+    const bool is_same_image = info.has_view(context.current_color_view);
+    const PictureSize whole{ info.original_width, info.original_height }, size{ gxm::get_width(texture), gxm::get_height(texture) };
+    const uint32_t point_bytes = gxm::bits_per_pixel(base_format) / 8;
+    if (point_bytes == 0 || point_bytes != gxm::bits_per_pixel(info.format) / 8 || info.stride_bytes != whole.width * point_bytes
+        || address < info.data.address() || (address != info.data.address() && !is_same_image) || (address - info.data.address()) % point_bytes != 0)
+        return std::nullopt;
+    const uint32_t first = (address - info.data.address()) / point_bytes;
+    const std::vector<SwizzledPart> levels = swizzled_levels(whole, first, size, renderer::texture::get_upload_mip(texture.true_mip_count(), size.width, size.height));
+    if (levels.empty())
+        return std::nullopt;
+    if (is_plain_part(whole, size, levels.size())) {
+        if (info.holds_levels) {
+            // read as one picture after all
+            info.holds_levels = false;
+            info.total_bytes = info.stride_bytes * info.original_height;
+            arm_guest_trap(context.mem, info);
+        }
+        return std::nullopt;
+    }
+
+    const auto colour_entry = state.colour_entry(base_format);
+    vk::Format format = colour_entry ? colour_entry->format : color::translate_surface_format(base_format);
+    if (texture.gamma_mode != 0 && format == vk::Format::eR8G8B8A8Unorm)
+        format = vk::Format::eR8G8B8A8Srgb;
+    // the bytes of half floats seen as something else: see raw_bits_cast in retrieve_color_surface_as_texture
+    const bool raw_bits = info.format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && format != info.texture.format;
+    const vk::Format image_format = raw_bits ? vk::Format::eR16G16B16A16Unorm : format;
+    if (vk::blockSize(image_format) != vk::blockSize(info.texture.format))
+        return std::nullopt;
+
+    const uint32_t width = static_cast<uint32_t>(size.width * state.res_multiplier), height = static_cast<uint32_t>(size.height * state.res_multiplier);
+    std::vector<vk::ImageCopy> copies;
+    uint32_t mip_levels = 0, points = 0;
+    vkutil::sync::IRect read{};
+    for (const SwizzledPart &level : levels) {
+        const std::vector<vk::ImageCopy> of_level = swizzled_copies(level, true, mip_levels);
+        if (of_level.empty())
+            break;
+        copies.insert(copies.end(), of_level.begin(), of_level.end());
+        for (const vk::ImageCopy &copy : of_level)
+            read.add({ copy.srcOffset.x, copy.srcOffset.y, copy.srcOffset.x + static_cast<int32_t>(copy.extent.width), copy.srcOffset.y + static_cast<int32_t>(copy.extent.height) });
+        points += std::max(size.width >> mip_levels, 1u) * std::max(size.height >> mip_levels, 1u);
+        mip_levels++;
+    }
+    if (mip_levels == 0)
+        return std::nullopt;
+
+    refresh_guest_trap(context.mem, info);
+    if (surface_policy::texture_source(*info.dirty) == surface_policy::TextureSource::TextureCache)
+        return std::nullopt;
+
+    const uint32_t end = (first + points) * point_bytes;
+    if (is_same_image && mip_levels > 1 && !info.holds_levels && !info.left_on_gpu) {
+        info.holds_levels = true;
+        info.total_bytes = end;
+        *info.need_surface_sync = false;
+        arm_guest_trap(context.mem, info);
+    } else if (info.holds_levels && end > info.total_bytes) {
+        info.total_bytes = end;
+        arm_guest_trap(context.mem, info);
+    }
+    color_surface_queue.set_as_mru(&info);
+    info.last_used_frame = context.frame_timestamp;
+    info.last_used_scene = context.scene_timestamp;
+
+    const vk::ComponentMapping swizzle = texture::translate_swizzle(gxm::get_format(texture));
+    const auto answer = [&](const CastedTexture &casted) {
+        return TextureLookupResult{ casted.texture.view, vkutil::ImageLayout::SampledImage, casted.texture.format, false, false, raw_bits };
+    };
+    std::vector<CastedTexture> &kept = info.casted_textures;
+    auto casted = std::ranges::find_if(kept, [&](const CastedTexture &other) {
+        return other.swizzled_part && other.source_offset == first && other.cropped_width == width && other.cropped_height == height && other.mip_levels == mip_levels
+            && other.format == base_format && other.texture.format == image_format && other.requested_swizzle == swizzle;
+    });
+    const bool own_macroblocks = is_same_image && context.render_target && context.render_target->has_macroblock_sync;
+    if (casted != kept.end() && casted->scene_timestamp == context.scene_timestamp
+        && !(own_macroblocks && context.scene_writes.written_since(casted->scene_point, read, context.current_macroblock())))
+        return answer(*casted);
+    if (casted == kept.end()) {
+        casted = kept.insert(kept.end(), CastedTexture{ .requested_swizzle = swizzle, .source_offset = first, .cropped_width = width, .cropped_height = height, .format = base_format, .mip_levels = mip_levels, .swizzled_part = true });
+        vkutil::Image &image = casted->texture;
+        image.width = width;
+        image.height = height;
+        image.format = image_format;
+        image.mip_levels = mip_levels;
+        const bool same_components = vk::componentCount(info.texture.format) == vk::componentCount(format);
+        image.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+            raw_bits ? vk::ComponentMapping{} : same_components ? vkutil::color_to_texture_swizzle(info.swizzle, swizzle) : swizzle);
+    }
+#if ECV_LAB_PROF
+    ecv::oracle::prof::note_cast();
+    ecv::oracle::prof::count(ecv::oracle::prof::C_surface_casts);
+#endif
+    casted->scene_timestamp = context.scene_timestamp;
+    if (own_macroblocks)
+        casted->scene_point = context.scene_writes.mark();
+
+    const size_t index = static_cast<size_t>(casted - kept.begin());
+    auto record = [&info, index, raw_bits, copies = std::move(copies)](const vk::CommandBuffer cmd, const bool in_order) {
+        CastedTexture &casted = info.casted_textures[index];
+        const bool use_raw = raw_bits && info.raw_image && !info.content_is_blended;
+        vkutil::Image &from = use_raw ? *info.raw_image : info.texture;
+        // nothing was drawn since the last copy
+        if (in_order && casted.source_id != 0 && casted.source_id == from.sync.content_id && casted.source_raw == use_raw && casted.source_dirty.empty())
+            return;
+        vkutil::sync::Batch batch;
+        from.use_in_place(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead);
+        batch.flush(cmd);
+        casted.texture.transition_to_discard(cmd, vkutil::ImageLayout::TransferDst);
+        cmd.copyImage(from.image, vkutil::get_underlying_layout(from.layout), casted.texture.image, vk::ImageLayout::eTransferDstOptimal, copies);
+        casted.texture.transition_to(cmd, vkutil::ImageLayout::SampledImage);
+        casted.source_id = in_order ? from.sync.content_id : 0;
+        casted.source_raw = use_raw;
+        casted.source_dirty = {};
+    };
+    pending_casts.push_back({ casted->texture.view, nullptr, &info, std::move(record), read, index });
+    return answer(*casted);
+}
+
 std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_texture(const SceGxmTexture &texture, const SceGxmColorBaseFormat base_format) {
+    if (texture.texture_type() == SCE_GXM_TEXTURE_SWIZZLED) {
+        if (const auto part = retrieve_swizzled_part(texture, base_format))
+            return part;
+    }
+
     // Create the key to access the cache struct
     const uint32_t address = (texture.data_addr << 2);
 
@@ -4238,7 +4430,7 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
 }
 
 bool VKSurfaceCache::ordered_on_request(const ColorSurfaceCacheInfo &info) const {
-    return info.tiling != SurfaceTiling::Linear && state.mapping_method == MappingMethod::DoubleBuffer && state.guest_forward.started()
+    return info.tiling != SurfaceTiling::Linear && !info.holds_levels && state.mapping_method == MappingMethod::DoubleBuffer && state.guest_forward.started()
         && !format_need_additional_memory(info.format)
         && PixelOrder::known(info.tiling == SurfaceTiling::Swizzled, info.original_width, info.original_height, info.stride_bytes * 8 / gxm::bits_per_pixel(info.format));
 }
