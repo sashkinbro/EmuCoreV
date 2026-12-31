@@ -19,6 +19,9 @@
 
 #include <kernel/types.h>
 
+#include <kernel/kernel_arith.h>
+
+#include <algorithm>
 #include <chrono>
 #include <expected>
 
@@ -43,6 +46,15 @@ inline Deadline deadline_from(const SceUInt32 *timeout) {
     if (!timeout)
         return Deadline::max();
     return std::chrono::steady_clock::now() + std::chrono::microseconds(*timeout);
+}
+
+// When a wait that begins now and has a deadline really gives up: never sooner than the shortest sleep there is, unless it has no time at all.
+// What is left of the time (writeback_timeout) counts to the deadline itself all the same (measured, program twin65).
+inline Deadline expiry_of(Deadline deadline) {
+    if (deadline == Deadline::max())
+        return deadline;
+    const Deadline now = std::chrono::steady_clock::now();
+    return deadline <= now ? deadline : std::max(deadline, now + std::chrono::microseconds(kernel_arith::MIN_THREAD_DELAY_US));
 }
 
 // Writes the time left before the deadline back to a guest timeout.

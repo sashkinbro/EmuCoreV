@@ -24,9 +24,9 @@
 
 namespace kernel_arith {
 
-// ---- Thread delay. Short delays have a floor: on a console (PS TV, 3.65, VitaAutotests delay_precision)
-// delays of 1, 50 and 100 us all take about 240 us at the shortest. 200 is the value Vita3K uses for it.
-constexpr std::uint32_t MIN_THREAD_DELAY_US = 200;
+// ---- Thread delay. Short delays have a floor: on a console those of 1 to 202 us all take 222 us, and any longer one takes 21 us more
+// than asked for (measured, program twin64). The same goes for the time a wait for an object may take; no time at all is no wait.
+constexpr std::uint32_t MIN_THREAD_DELAY_US = 201;
 
 constexpr std::uint32_t thread_delay_us(std::uint32_t requested) {
     return requested < MIN_THREAD_DELAY_US ? MIN_THREAD_DELAY_US : requested;

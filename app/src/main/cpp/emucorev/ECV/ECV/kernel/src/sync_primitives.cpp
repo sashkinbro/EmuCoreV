@@ -582,13 +582,13 @@ SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID t
             timer->waiters.push(waiter);
         }
 
-        const Deadline timeout_deadline = continuation.deadline();
+        const Deadline timeout_deadline = continuation.deadline(), expiry = expiry_of(timeout_deadline);
         while (true) {
             if (waiter.result)
                 return *waiter.result;
             // only the first waiter waits for the event, the others wait until they are first
             const bool is_first = timer->waiters.front() == &waiter;
-            Deadline deadline = timeout_deadline;
+            Deadline deadline = expiry;
             if (is_first && timer->next_event != std::numeric_limits<uint64_t>::max()) {
                 const uint64_t wait_time = timer->next_event > current_time ? timer->next_event - current_time : 0;
                 deadline = std::min(deadline, Deadline(std::chrono::steady_clock::now() + std::chrono::microseconds(wait_time)));
@@ -607,7 +607,7 @@ SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID t
             if (timer->waiters.front() == &waiter && (timer->event_set || current_time > timer->next_event))
                 break;
 
-            if (!waiter.result && std::chrono::steady_clock::now() >= timeout_deadline) {
+            if (!waiter.result && std::chrono::steady_clock::now() >= expiry) {
                 timer->waiters.remove(waiter);
                 // another waiter may be the first now
                 timer->waiters.notify_all();

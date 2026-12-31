@@ -38,6 +38,7 @@
 #include <cpu/translate_ahead.h>
 #include <mem/ptr.h>
 #include <util/lock_and_find.h>
+#include <util/host_timer.h>
 #include <util/log.h>
 #if ECV_ORACLE && defined(__ANDROID__)
 #include <android/log.h>
@@ -110,6 +111,7 @@ static void thread_function(const ThreadParams *data) {
     params.started->signal();
     ThreadStatePtr thread = params.kernel->get_thread(params.thid);
     set_current_thread_state(params.thid, thread);
+    precise_timers_for_this_thread();
 #ifdef TRACY_ENABLE
     if (!thread->name.empty()) {
         tracy::SetThreadName(thread->name.c_str());

@@ -78,6 +78,7 @@ public:
             waiter.continuation = get_wait_continuation(thread);
             push(waiter);
         }
+        deadline = expiry_of(deadline);
         while (true) {
             if (waiter.result)
                 break;

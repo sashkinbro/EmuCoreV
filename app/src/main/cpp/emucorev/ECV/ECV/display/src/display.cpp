@@ -54,6 +54,7 @@
 #include <motion/functions.h>
 #include <touch/functions.h>
 #include <util/fs.h>
+#include <util/host_timer.h>
 #include <util/prepared_work.h>
 
 // Code heavily influenced by PPSSSPP's SceDisplay.cpp
@@ -64,6 +65,7 @@ static constexpr int max_expected_swapchain_size = 6;
 
 static void vblank_sync_thread(EmuEnvState &emuenv) {
     DisplayState &display = emuenv.display;
+    precise_timers_for_this_thread();
 
     const cheat::JitInvalidate invalidate_jit = [&emuenv](uint32_t address, size_t size) {
         emuenv.kernel.invalidate_jit_cache(address, size);

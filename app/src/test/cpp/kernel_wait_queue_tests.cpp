@@ -41,6 +41,39 @@ int main() {
     auto result = queue.wait(lock, thread, {}, 7, std::chrono::steady_clock::now()+2ms, false);
     assert(result && *result == SCE_KERNEL_ERROR_WAIT_TIMEOUT);
     assert(queue.empty());
+    // a short time is as long as the shortest sleep of a console, none at all is none, and what is left counts from what was asked for
+    const auto took = [&](SceUInt32 &time) {
+        const Deadline deadline = deadline_from(&time), begin = std::chrono::steady_clock::now();
+        const auto r = queue.wait(lock, thread, {}, 7, deadline, false);
+        writeback_timeout(&time, deadline);
+        assert(r && queue.empty());
+        return std::pair{*r, std::chrono::steady_clock::now() - begin};
+    };
+    for (const SceUInt32 asked : {60u, 100u, 200u}) {
+        bool as_long_as_a_sleep = false; // (a time that is over before the wait begins is none, and the PC may do something else meanwhile)
+        for (int i = 0; i < 50 && !as_long_as_a_sleep; i++) {
+            SceUInt32 time = asked;
+            const auto [r, spent] = took(time);
+            assert(r == SCE_KERNEL_ERROR_WAIT_TIMEOUT && time == 0);
+            as_long_as_a_sleep = spent >= 200us;
+        }
+        assert(as_long_as_a_sleep);
+    }
+    assert(expiry_of(Deadline{}) == Deadline{});
+    assert(expiry_of(Deadline::max()) == Deadline::max());
+    const Deadline now = std::chrono::steady_clock::now();
+    assert(expiry_of(now) == now && expiry_of(now + 1h) == now + 1h);
+    const Deadline soon = std::chrono::steady_clock::now() + 100us, until = expiry_of(soon);
+    assert(until == soon || until - soon >= 100us);
+    {
+        SceUInt32 time = 900000;
+        thread->pending = true; // woken at once
+        thread->on_wait = [&] { std::lock_guard guard(mutex); if (queue.front()) queue.wake(*queue.front()); };
+        const auto [r, spent] = took(time);
+        assert(r == SCE_KERNEL_OK && time > 700000 && time <= 900000);
+        thread->on_wait = {};
+        thread->pending = false;
+    }
     thread->exiting = true;
     result = queue.wait(lock, thread, {}, 7, Deadline::max(), false);
     assert(!result && queue.empty());
