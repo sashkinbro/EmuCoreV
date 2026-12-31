@@ -38,6 +38,7 @@ bool wait_until(const std::function<bool()> &predicate) {
 Timing no_min_slice() {
     Timing t;
     t.min_slice = std::chrono::microseconds(0);
+    t.starved_after = std::chrono::hours(1); // these tests are about the rules of the console
     return t;
 }
 
@@ -176,6 +177,116 @@ TEST(GuestScheduler, EqualPriorityNeverTakesTurns) {
     for (FakeCpu &cpu : machine.cpus)
         sched.release(cpu.ticket);
     rec.join();
+}
+
+namespace {
+
+Timing soon_starved() {
+    Timing t;
+    t.min_slice = std::chrono::microseconds(0);
+    t.starved_after = std::chrono::milliseconds(20);
+    t.relief = std::chrono::milliseconds(2);
+    return t;
+}
+
+// A guest thread that never blocks: it only makes room when it is told to.
+void spin_until(Scheduler &sched, FakeCpu &cpu, int priority, const std::atomic<bool> &stop) {
+    int core = sched.acquire(cpu.ticket, priority, ALL_USER_CORES);
+    while (!stop) {
+        if (sched.may_have_to_yield(core) && sched.yield_if_wanted(cpu.ticket))
+            core = sched.acquire(cpu.ticket, priority, ALL_USER_CORES);
+    }
+    sched.release(cpu.ticket);
+}
+
+} // namespace
+
+// PlayStation All-Stars after its tutorial: two threads spin until the particles are done, a third polls a file, and the
+// thread of the particles, less important than all of them, had lost its core in the middle of its work
+TEST(GuestScheduler, SpinningThreadsDoNotStarveTheOneTheyWaitFor) {
+    Scheduler sched(fake_stop, soon_starved());
+    std::atomic<bool> done{ false };
+    std::array<FakeCpu, USER_CORES> cpus;
+    std::vector<std::thread> threads;
+    for (FakeCpu &cpu : cpus)
+        threads.emplace_back([&] { spin_until(sched, cpu, 160, done); });
+    ASSERT_TRUE(wait_until([&] { return sched.running() == USER_CORES; }));
+    FakeCpu particles;
+    std::atomic<int> parts{ 0 };
+    threads.emplace_back([&] {
+        // work of several moments, stopped in between
+        while (parts < 3) {
+            const int core = sched.acquire(particles.ticket, 162, ALL_USER_CORES);
+            if (!wait_until([&] { return sched.may_have_to_yield(core); }))
+                break;
+            parts++;
+            sched.yield_if_wanted(particles.ticket);
+        }
+        sched.release(particles.ticket);
+        done = true;
+    });
+    for (auto &t : threads)
+        t.join();
+    EXPECT_EQ(parts.load(), 3);
+    EXPECT_EQ(sched.running() + sched.waiting(), 0);
+}
+
+// an equal one, too, and a more important thread still goes before the relieved one
+TEST(GuestScheduler, StarvedThreadIsRelievedOnlyForAMoment) {
+    Timing timing = soon_starved();
+    timing.relief = std::chrono::hours(1);
+    Scheduler sched(fake_stop, timing);
+    std::atomic<bool> stop{ false };
+    std::array<FakeCpu, USER_CORES> cpus;
+    std::vector<std::thread> threads;
+    for (FakeCpu &cpu : cpus)
+        threads.emplace_back([&] { spin_until(sched, cpu, 160, stop); });
+    ASSERT_TRUE(wait_until([&] { return sched.running() == USER_CORES; }));
+    FakeCpu starved;
+    const int core = sched.acquire(starved.ticket, 160, ALL_USER_CORES);
+    EXPECT_EQ(sched.holder(core), &starved.ticket);
+    EXPECT_FALSE(sched.may_have_to_yield(core)); // the thread it took the core from does not outrank it now
+    FakeCpu sound;
+    const int second = sched.acquire(sound.ticket, 128, ALL_USER_CORES);
+    EXPECT_NE(second, core); // from one that spins, not from the one that has just been helped
+    stop = true;
+    sched.release(sound.ticket);
+    sched.release(starved.ticket);
+    for (auto &t : threads)
+        t.join();
+}
+
+// holders that block now and then are no reason: nobody is told to make room for a less important thread
+TEST(GuestScheduler, ThreadsThatBlockAreNotDisturbed) {
+    Timing timing = soon_starved();
+    timing.starved_after = std::chrono::milliseconds(300);
+    Scheduler sched(fake_stop, timing);
+    FullMachine machine(sched, 100);
+    FakeCpu low;
+    std::thread waiter([&] {
+        sched.acquire(low.ticket, 160, ALL_USER_CORES);
+        sched.release(low.ticket);
+    });
+    ASSERT_TRUE(wait_until([&] { return sched.waiting() == 1; }));
+    FakeCpu other;
+    // each holder waits for a moment in turn; a more important thread is ready at once, so the low one never gets a core
+    const auto end = Clock::now() + std::chrono::milliseconds(700);
+    for (int round = 0; Clock::now() < end && sched.waiting() == 1; round++) {
+        FakeCpu &cpu = machine.cpus[round % USER_CORES];
+        sched.make_ready(other.ticket, 90, ALL_USER_CORES);
+        sched.release(cpu.ticket);
+        sched.acquire(other.ticket, 90, ALL_USER_CORES);
+        sched.make_ready(cpu.ticket, 100, ALL_USER_CORES);
+        sched.release(other.ticket);
+        sched.acquire(cpu.ticket, 100, ALL_USER_CORES);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(sched.waiting(), 1);
+    for (int i = 0; i < USER_CORES; i++)
+        EXPECT_FALSE(sched.may_have_to_yield(i));
+    for (FakeCpu &cpu : machine.cpus)
+        sched.release(cpu.ticket);
+    waiter.join();
 }
 
 // the console: a woken thread takes the core of the least important holder, not of the one that woke it

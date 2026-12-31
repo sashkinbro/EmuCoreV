@@ -35,6 +35,11 @@
 //    the front of its priority;
 //  - a new priority or affinity mask counts at once, for running and for ready threads;
 //  - a thread blocked in file I/O does not occupy its core.
+// One rule is ours. On the console a ready thread waits for ever when the threads on all cores never block (measured).
+// Games come close to it: two threads spin until a third has finished its work, and the third core belongs to one that
+// polls a file. There the work is always done in the pauses of a frame; here its first run takes longer, as its code has
+// to be translated, and the game would stand still for good. So a thread that found no core for Timing::starved_after
+// because of holders that have not blocked for as long gets one of their cores for Timing::relief.
 // Host-side values that are not Vita constants live in Timing.
 
 #include <algorithm>
@@ -75,6 +80,9 @@ struct Timing {
     Clock::duration recheck = std::chrono::microseconds(50);
     // host: blocking host work shorter than this keeps the core, see begin_host_work
     Clock::duration host_work_grace = std::chrono::microseconds(50);
+    // no core for so long, only because the holders never block: it gets one for a moment
+    Clock::duration starved_after = std::chrono::milliseconds(100);
+    Clock::duration relief = std::chrono::milliseconds(2);
 };
 
 // One guest thread as the scheduler sees it. It belongs to the thread and must outlive its stay in the scheduler
@@ -98,6 +106,7 @@ private:
     enum class State : uint8_t { Idle, Ready, Running };
 
     int priority_ = 0;
+    int rank_ = 0; // the priority that counts: its own, or a better one while it is relieved
     uint32_t cores_ = 0;
     State state_ = State::Idle;
     int core_ = -1; // while running
@@ -106,6 +115,8 @@ private:
     bool arrived_ = false; // its host thread waits in acquire()
     std::atomic<bool> active_ = false;
     std::atomic<int> last_core_ = -1;
+    Clock::time_point ready_since_{}; // while ready: since when it has no core
+    Clock::time_point busy_since_{}; // when it came out of its last wait
     // when it looks again by itself; max: only when it is woken
     Clock::time_point wake_at_ = Clock::time_point::max();
     std::condition_variable cv_;
@@ -145,7 +156,11 @@ public:
                 dispatch_locked(); // to the best waiter of that core, not necessarily this one
                 continue;
             }
-            t.wake_at_ = std::min(press_claim_locked(t, now), host_work_deadline_locked(t.cores_));
+            if (end_reliefs_locked(now) || relieve_locked(t, now)) {
+                dispatch_locked();
+                continue;
+            }
+            t.wake_at_ = std::min({ press_claim_locked(t, now), host_work_deadline_locked(t.cores_), relief_deadline_locked(t, now) });
             if (t.wake_at_ == Clock::time_point::max())
                 t.cv_.wait(lock);
             else
@@ -184,8 +199,11 @@ public:
         const Requeue where = cores_[t.core_].evicted ? Requeue::Back : Requeue::Front;
         const int priority = t.priority_;
         const uint32_t cores = t.cores_;
+        const int rank = t.rank_;
+        const Clock::time_point busy_since = t.busy_since_;
         leave_locked(t);
-        enqueue_locked(t, priority, cores, where);
+        enqueue_locked(t, priority, cores, where, rank);
+        t.busy_since_ = busy_since; // it did not wait for anything
         dispatch_locked();
         return true;
     }
@@ -210,6 +228,7 @@ public:
             leave_locked(t);
         } else {
             t.priority_ = priority;
+            t.rank_ = priority;
             t.cores_ = cores;
             Holder &h = cores_[t.core_];
             h.evicted = (cores & (1u << t.core_)) == 0;
@@ -309,14 +328,21 @@ private:
         bool evicted = false; // its mask does not allow this core any more
         bool in_host_work = false;
         Clock::time_point host_work_since{};
+        Clock::time_point relief_until = Clock::time_point::max(); // it has the core only for a moment
     };
 
     static bool ready_before(const Ticket *a, const Ticket *b) {
-        return a->priority_ != b->priority_ ? a->priority_ < b->priority_ : a->order_ < b->order_;
+        return a->rank_ != b->rank_ ? a->rank_ < b->rank_ : a->order_ < b->order_;
     }
 
     void enqueue_locked(Ticket &t, int priority, uint32_t cores, Requeue where) {
+        enqueue_locked(t, priority, cores, where, priority);
+    }
+
+    void enqueue_locked(Ticket &t, int priority, uint32_t cores, Requeue where, int rank) {
         t.priority_ = priority;
+        t.rank_ = rank;
+        t.ready_since_ = t.busy_since_ = Clock::now();
         t.cores_ = cores;
         t.order_ = where == Requeue::Front ? --front_seq_ : ++back_seq_;
         t.state_ = Ticket::State::Ready;
@@ -359,7 +385,11 @@ private:
                     ++it;
                     continue;
                 }
-                cores_[core] = { &t, now, false, false, {} };
+                cores_[core] = { &t, now };
+                if (t.rank_ != t.priority_) {
+                    cores_[core].relief_until = now + timing_.relief;
+                    wake_best_locked(core, cores_[core].relief_until);
+                }
                 t.state_ = Ticket::State::Running;
                 t.core_ = core;
                 t.last_core_.store(core, std::memory_order_relaxed);
@@ -374,9 +404,9 @@ private:
         for (Ticket *t : ready_) {
             int victim = -1;
             for (int c = 0; c < USER_CORES; c++) {
-                if (!(t->cores_ & (1u << c)) || (claimed & (1u << c)) || cores_[c].thread->priority_ <= t->priority_)
+                if (!(t->cores_ & (1u << c)) || (claimed & (1u << c)) || cores_[c].thread->rank_ <= t->rank_)
                     continue;
-                if (victim < 0 || cores_[c].thread->priority_ >= cores_[victim].thread->priority_)
+                if (victim < 0 || cores_[c].thread->rank_ >= cores_[victim].thread->rank_)
                     victim = c;
             }
             if (victim >= 0)
@@ -423,6 +453,61 @@ private:
                 return leave_locked(*h.thread);
         }
         return false;
+    }
+
+    // The least important of the holders that keep the thread waiting without ever blocking themselves; -1: none.
+    int hog_locked(const Ticket &t, Clock::time_point now) const {
+        int hog = -1;
+        for (int c = 0; c < USER_CORES; c++) {
+            const Ticket *h = cores_[c].thread;
+            if ((t.cores_ & (1u << c)) && h && h->rank_ <= t.rank_ && now - h->busy_since_ >= timing_.starved_after && (hog < 0 || h->rank_ >= cores_[hog].thread->rank_))
+                hog = c;
+        }
+        return hog;
+    }
+
+    // A thread that has been starved goes before the least important of those for a moment.
+    bool relieve_locked(Ticket &t, Clock::time_point now) {
+        if (t.claim_ >= 0 || now - t.ready_since_ < timing_.starved_after)
+            return false;
+        const int hog = hog_locked(t, now);
+        if (hog < 0)
+            return false;
+        ready_.erase(std::find(ready_.begin(), ready_.end(), &t));
+        t.rank_ = cores_[hog].thread->rank_ - 1;
+        ready_.insert(std::upper_bound(ready_.begin(), ready_.end(), &t, ready_before), &t);
+        return true;
+    }
+
+    // The moment is over: from now on its own priority counts again.
+    bool end_reliefs_locked(Clock::time_point now) {
+        bool ended = false;
+        for (Holder &h : cores_) {
+            if (!h.thread || now < h.relief_until)
+                continue;
+            h.relief_until = Clock::time_point::max();
+            h.thread->rank_ = h.thread->priority_;
+            ended = true;
+        }
+        return ended;
+    }
+
+    // When a waiting thread has to look because of the two above.
+    Clock::time_point relief_deadline_locked(const Ticket &t, Clock::time_point now) const {
+        auto hogged = Clock::time_point::max();
+        auto over = Clock::time_point::max();
+        for (int c = 0; c < USER_CORES; c++) {
+            const Holder &h = cores_[c];
+            if (!(t.cores_ & (1u << c)) || !h.thread)
+                continue;
+            if (h.thread->rank_ <= t.rank_)
+                hogged = std::min(hogged, h.thread->busy_since_ + timing_.starved_after);
+            over = std::min(over, h.relief_until);
+        }
+        if (t.claim_ >= 0 || hogged == Clock::time_point::max())
+            return over;
+        // a holder that blocks before gives its core away and wakes somebody anyway
+        return std::min(over, std::max({ hogged, t.ready_since_ + timing_.starved_after, now + timing_.recheck }));
     }
 
     // Stops the holder of the claimed core. A holder that woke this thread itself is at the end of a guest call and has
