@@ -145,6 +145,10 @@ class CloudEmulatorSettingsRepository(context: Context) {
             remove("backgroundPath")
             remove("backgroundMimeType")
         }
+        // Presets with thousands of parameters must not push the whole profile over the size limit.
+        if (clean.optString(SettingsBackupRepository.SHADERS_JSON_FIELD).length > MAX_SHADERS_CHARS) {
+            clean.remove(SettingsBackupRepository.SHADERS_JSON_FIELD)
+        }
         return clean
     }
 
@@ -225,6 +229,7 @@ class CloudEmulatorSettingsRepository(context: Context) {
         const val FIELD_UPDATED_AT = "updatedAt"
         const val SCHEMA_VERSION = 1
         const val MAX_PROFILES = 5
+        const val MAX_SHADERS_CHARS = 100_000
         const val MAX_NAME_LENGTH = 64
         const val MAX_PAYLOAD_BYTES = 750_000
         const val MAX_PER_GAME_FILES = 200

@@ -236,6 +236,25 @@ class VitaGameSettingsRepository(private val context: Context) {
         }
     }
 
+    /** Every game's own settings as they are stored, by title id, for a settings file. */
+    fun exportAll(): Map<String, String> = synchronized(CONFIG_IO_LOCK) {
+        configDirectory.listFiles().orEmpty().mapNotNull { file ->
+            val titleId = file.name.removePrefix("config_").removeSuffix(".xml")
+            if (hasCustomConfig(titleId) && customConfigFile(titleId).name == file.name) titleId to file.readText() else null
+        }.toMap().toSortedMap()
+    }
+
+    /** Puts back what [exportAll] gave; games that are not in [profiles] keep theirs. */
+    fun importAll(profiles: Map<String, String>, configSchemaVersion: Int) {
+        val usable = profiles.filter { (titleId, text) -> isUsableTitleId(titleId) && text.isNotBlank() }
+        if (usable.isEmpty()) return
+        synchronized(CONFIG_IO_LOCK) {
+            configDirectory.mkdirs()
+            usable.forEach { (titleId, text) -> customConfigFile(titleId).writeText(text) }
+        }
+        sanitizeRestoredProfiles(configSchemaVersion)
+    }
+
     private fun readCustomConfig(file: File, base: VitaCoreConfig): VitaGameSettingsProfile {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
         val root = doc.documentElement ?: return VitaGameSettingsProfile(base, null)

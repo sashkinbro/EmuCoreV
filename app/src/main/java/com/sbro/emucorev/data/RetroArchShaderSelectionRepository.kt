@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
 import java.io.File
 import java.security.MessageDigest
+import org.json.JSONObject
 
 enum class RetroArchShaderSelectionScope { GLOBAL, GAME_OVERRIDE }
 
@@ -167,6 +168,33 @@ class RetroArchShaderSelectionRepository(context: Context) {
         editor.apply()
     }
 
+    /** Every choice and parameter value; paths in it are relative to the shader pack. */
+    fun exportJson(): JSONObject = JSONObject().apply {
+        preferences.all.forEach { (key, value) -> if (isStoredValue(key, value)) put(key, value) }
+    }
+
+    /** The choices become those of [json]. One whose preset is not installed here waits, off, until it is. */
+    fun importJson(json: JSONObject) {
+        val editor = preferences.edit().clear()
+        json.keys().forEach { key ->
+            val value = json.opt(key)
+            if (isStoredValue(key, value)) when (value) {
+                is Boolean -> editor.putBoolean(key, value)
+                is String -> editor.putString(key, value)
+                is Number -> editor.putFloat(key, value.toFloat())
+            }
+        }
+        editor.apply()
+    }
+
+    /** A value of a wrong type would fail when it is read, so it is never written. */
+    private fun isStoredValue(key: String, value: Any?): Boolean = when (STORED_KEY.matchEntire(key)?.groupValues?.get(1)) {
+        "override", "enabled" -> value is Boolean
+        "preset" -> value is String
+        null -> false
+        else -> value is Number && value.toFloat().isFinite()
+    }
+
     private fun writeSelection(key: String, enabled: Boolean, presetAbsolutePath: String) {
         val preset = encodePresetPath(presetAbsolutePath)
         preferences.edit()
@@ -236,5 +264,6 @@ class RetroArchShaderSelectionRepository(context: Context) {
     private companion object {
         const val PREFERENCES_NAME = "retroarch_shader_selection"
         const val GLOBAL_KEY = "global"
+        val STORED_KEY = Regex("""(?:global|game\.[A-Z0-9_-]{1,32})\.(override|enabled|preset|params\.[0-9a-f]{24}\..{1,200})""")
     }
 }

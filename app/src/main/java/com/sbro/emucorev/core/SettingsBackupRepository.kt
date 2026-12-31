@@ -58,6 +58,8 @@ class SettingsBackupRepository(
             .put(INPUT_REMAP_JSON_FIELD, InputRemapRepository(context).exportJson().toString())
             .put(COMPANION_JSON_FIELD, preferences.exportCompanionJson())
             .put(TOUCH_LAYOUTS_JSON_FIELD, com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository(context) { null }.exportJson().toString())
+            .put(SHADERS_JSON_FIELD, com.sbro.emucorev.data.RetroArchShaderSelectionRepository(context).exportJson().toString())
+            .put(STATE_AUTOMATION_JSON_FIELD, com.sbro.emucorev.data.SaveStateAutomationPreferences.exportJson(context).toString())
             .put(
                 "customization",
                 JSONObject()
@@ -107,7 +109,9 @@ class SettingsBackupRepository(
     }
 
     fun exportTo(uri: Uri) {
-        val root = exportJson()
+        // Drive copies carry these files themselves, so only a settings file has them inside.
+        val games = JSONObject(VitaGameSettingsRepository(context).exportAll() as Map<*, *>)
+        val root = exportJson().put(GAMES_FIELD, games)
         context.contentResolver.openOutputStream(uri)?.use { output ->
             output.write(root.toString(2).toByteArray(Charsets.UTF_8))
         } ?: error("Could not open backup destination")
@@ -134,6 +138,12 @@ class SettingsBackupRepository(
         if (applyApp) root.optJsonString(INPUT_REMAP_JSON_FIELD)?.let { InputRemapRepository(context).importJsonBlocking(it) }
         if (applyApp) root.optJsonString(TOUCH_LAYOUTS_JSON_FIELD)?.let {
             com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository(context) { null }.importJson(it)
+        }
+        if (applyApp) root.optJsonString(SHADERS_JSON_FIELD)?.let {
+            com.sbro.emucorev.data.RetroArchShaderSelectionRepository(context).importJson(it)
+        }
+        if (applyApp) root.optJsonString(STATE_AUTOMATION_JSON_FIELD)?.let {
+            com.sbro.emucorev.data.SaveStateAutomationPreferences.importJson(context, it)
         }
         if (applyApp) root.optJSONObject("keyboardMouse")?.let { saved ->
             preferences.keyboardMouseSettings = KeyboardMouseSettingsCodec.decode(saved)
@@ -284,6 +294,12 @@ class SettingsBackupRepository(
             "Unsupported settings backup format"
         }
         restoreJson(root)
+        // Files saved before games were in them leave the games as they are.
+        root.optJSONObject(GAMES_FIELD)?.let { games ->
+            VitaGameSettingsRepository(context).importAll(
+                games.keys().asSequence().associateWith { games.optString(it) }, backupConfigSchema(root)
+            )
+        }
         return coreConfigRepository.ensureDefaultsPersisted()
     }
 
@@ -492,10 +508,13 @@ class SettingsBackupRepository(
     companion object {
         private const val BACKUP_FORMAT_VERSION = 1
         private const val CONFIG_SCHEMA_FIELD = "configSchemaVersion"
+        private const val GAMES_FIELD = "games"
         internal const val CONTROLS_JSON_FIELD = "controlsJson"
         internal const val INPUT_REMAP_JSON_FIELD = "inputRemapJson"
         internal const val COMPANION_JSON_FIELD = "companionDisplayJson"
         internal const val TOUCH_LAYOUTS_JSON_FIELD = "touchLayoutsJson"
+        internal const val SHADERS_JSON_FIELD = "shadersJson"
+        internal const val STATE_AUTOMATION_JSON_FIELD = "stateAutomationJson"
 
         /** Config schema a backup was written with; backups from before the stamp count as 0. */
         fun backupConfigSchema(root: JSONObject): Int = root.optInt(CONFIG_SCHEMA_FIELD, 0)
