@@ -313,6 +313,19 @@ set_target_properties(ngs_bench_host PROPERTIES CXX_STANDARD 23)
 target_link_libraries(ngs_bench_host PRIVATE ss_third_party_host boost_fs_host)
 target_link_options(ngs_bench_host PRIVATE -static -Wl,/force:unresolved)
 
+# Chains of buffers on the real scheduler and modules, against the answers of the console.
+# Build and run with run-core-host-tests.ps1 -Target ngs_chain_host_tests.
+add_executable(ngs_chain_host_tests EXCLUDE_FROM_ALL
+    ngs_chain_tests.cpp ngs_bench/swr_stand_in.cpp ngs_bench/mem_stand_in.cpp ngs_bench/decoder_stand_in.cpp
+    ${NGS_SOURCES}
+    "${CORE_ROOT}/codec/src/pcm.cpp" "${CORE_ROOT}/codec/src/atrac9.cpp" ${LIBATRAC9_SOURCES})
+target_include_directories(ngs_chain_host_tests PRIVATE ${SS_INCLUDES} "${ECV_ROOT}/external/ffmpeg/include" "${LIBATRAC9_SRC}")
+target_compile_definitions(ngs_chain_host_tests PRIVATE ${SS_DEFINES})
+target_compile_options(ngs_chain_host_tests PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include iterator>)
+set_target_properties(ngs_chain_host_tests PROPERTIES CXX_STANDARD 23)
+target_link_libraries(ngs_chain_host_tests PRIVATE gtest_host ss_third_party_host boost_fs_host)
+target_link_options(ngs_chain_host_tests PRIVATE -static -Wl,/force:unresolved)
+
 # NGS player PCM / HE-ADPCM decoder (codec/src/pcm.cpp) against a per-sample reference; libswresample is the benchmark's stand-in.
 # Build and run with run-core-host-tests.ps1 -Target ngs_pcm_host_tests.
 add_executable(ngs_pcm_host_tests EXCLUDE_FROM_ALL

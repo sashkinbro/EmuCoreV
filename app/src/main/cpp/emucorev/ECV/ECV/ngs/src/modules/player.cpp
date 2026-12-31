@@ -15,6 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <ngs/modules/buffer_chain.h>
 #include <ngs/modules/player.h>
 #include <ngs/modules/logical_state_io.h>
 #include <util/log.h>
@@ -151,24 +152,6 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             ? params->buffer_params[buf].buffer.address()
             : 0;
 
-        if (buf_addr && params->type == ParameterAudioTypePCM
-            && params->buffer_params[buf].bytes_count == 0) {
-            constexpr uint32_t peek_frames = 4096;
-            const uint32_t peek_bytes = peek_frames * sizeof(int16_t);
-            const int16_t *p = Ptr<int16_t>(buf_addr).get(mem);
-            if (p && Ptr<uint8_t>(buf_addr + peek_bytes - 1).valid(mem)) {
-                int16_t peak = 0;
-                for (uint32_t i = 0; i < peek_frames; ++i)
-                    peak = std::max<int16_t>(peak, static_cast<int16_t>(std::abs(p[i])));
-                if (peak > 8) {
-                    const int ch = std::max<int>(1, params->channels);
-                    params->buffer_params[buf].bytes_count = peek_frames * static_cast<int32_t>(sizeof(int16_t)) * ch;
-                    LOG_WARN_ONCE("NGS player: adopted {} bytes of pre-written PCM in an unpublished buffer (FMOD stream race)", params->buffer_params[buf].bytes_count);
-                    return true;
-                }
-            }
-        }
-
         if (!data.callback || !buf_addr)
             return false;
         voice_lock.unlock();
@@ -197,6 +180,26 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
         const bool converts = converter.converts(step);
         if (converts && converter.take(missing_frames, step, logical->decoded_pcm.samples) != 0)
             continue;
+
+        if (state->bytes_consumed_since_key_on == 0) {
+            const int32_t begin = begin_behind_empty_buffer(params->buffer_params, SCE_NGS_PLAYER_MAX_BUFFERS, state->current_buffer);
+            if (begin != -1) {
+                const int32_t empty = state->current_buffer;
+                state->current_buffer = begin;
+                state->current_byte_position_in_buffer = 0;
+                logical->current_loop_count = 0;
+                voice_lock.unlock();
+                scheduler_lock.unlock();
+                if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_SWAPPED_BUFFER, empty, params->buffer_params[begin].buffer.address()))
+                    return false;
+                scheduler_lock.lock();
+                voice_lock.lock();
+                params = data.get_parameters<SceNgsPlayerParams>(mem);
+                if (params->channels <= 0 || params->channels > 2)
+                    params->channels = 2;
+                continue;
+            }
+        }
 
         if ((state->current_buffer == -1)
             || !params->buffer_params[state->current_buffer].buffer

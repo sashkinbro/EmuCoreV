@@ -17,6 +17,7 @@
 
 #include <ngs/modules/atrac9.h>
 #include <ngs/modules/atrac9_input.h>
+#include <ngs/modules/buffer_chain.h>
 #include <ngs/modules/logical_state_io.h>
 #include <util/log.h>
 
@@ -393,6 +394,22 @@ bool Atrac9Module::process(KernelState &kern, const MemState &mem, const SceUID 
 
     if (at9_valid_buffer_index(state->current_buffer, SCE_NGS_AT9_MAX_BUFFER_PARAMS) == -1) {
         return true;
+    }
+    if (state->bytes_consumed_since_key_on == 0) {
+        const int32_t begin = begin_behind_empty_buffer(params->buffer_params, SCE_NGS_AT9_MAX_BUFFER_PARAMS, state->current_buffer);
+        if (begin != -1) {
+            const int32_t empty = state->current_buffer;
+            state->current_buffer = begin;
+            state->current_byte_position_in_buffer = 0;
+            logical->current_loop_count = 0;
+            voice_lock.unlock();
+            scheduler_lock.unlock();
+            if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_AT9_SWAPPED_BUFFER, empty, params->buffer_params[begin].buffer.address()))
+                return false;
+            scheduler_lock.lock();
+            voice_lock.lock();
+            params = data.get_parameters<SceNgsAT9Params>(mem);
+        }
     }
     if (!params->buffer_params[state->current_buffer].buffer
         || params->buffer_params[state->current_buffer].bytes_count == 0) {
