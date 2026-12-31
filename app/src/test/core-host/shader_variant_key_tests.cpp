@@ -4,6 +4,7 @@
 
 #include <map>
 
+#include <renderer/fetch_variant.h>
 #include <renderer/shader_variant.h>
 
 #include <vector>
@@ -328,4 +329,41 @@ TEST(FragmentFormatKey, OnlyWhatTheProgramDependsOn) {
     t[3] = SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;
     t[4] = SCE_GXM_TEXTURE_FORMAT_U8_R;
     EXPECT_NE(fragment_format_key(0, (1 << 3) | (1 << 4), 0, t), one);
+}
+
+// A draw of a multisampled scene that the blend unit does runs once for a pixel, like on the console (its programs blend in a phase of their
+// own): Killzone's smoke and light ran for each sample, one pair of triangles after the other.
+TEST(ShaderVariantKey, ABlendedDrawOfAMultisampledSceneReadsNoSamples) {
+    for (bool shader::Hints::*const lifted : { &shader::Hints::fetch_as_one, &shader::Hints::fetch_as_blend, &shader::Hints::fetch_as_zero }) {
+        shader::Hints hints{};
+        hints.*lifted = true;
+        renderer::settle_fetch_hints(hints, true, true);
+        EXPECT_TRUE(hints.*lifted);
+        EXPECT_FALSE(hints.ms_color_input);
+        EXPECT_EQ(hints.fetch_as_one + hints.fetch_as_blend + hints.fetch_as_zero, 1);
+    }
+    shader::Hints reads{};
+    renderer::settle_fetch_hints(reads, true, true);
+    EXPECT_TRUE(reads.ms_color_input) << "what reads the attachment reads its samples";
+    renderer::settle_fetch_hints(reads, true, false);
+    EXPECT_FALSE(reads.ms_color_input);
+}
+
+TEST(ShaderVariantKey, OnlyWhatReadsAPlainColourIsBlended) {
+    for (const bool multisampled : { false, true }) {
+        shader::Hints raw{};
+        raw.raw_color_attachment_input = raw.fetch_as_blend = raw.fetch_watched = raw.fetch_slope = true;
+        renderer::settle_fetch_hints(raw, true, multisampled);
+        EXPECT_FALSE(raw.fetch_as_blend || raw.fetch_watched || raw.fetch_slope) << "the raw bits are not a colour to the blend unit";
+        EXPECT_EQ(raw.ms_color_input, multisampled);
+        shader::Hints none{};
+        none.fetch_as_one = none.fetch_as_blend = none.fetch_as_zero = true;
+        renderer::settle_fetch_hints(none, false, multisampled);
+        EXPECT_FALSE(none.fetch_as_one || none.fetch_as_blend || none.fetch_as_zero || none.ms_color_input);
+        shader::Hints all{};
+        all.fetch_as_one = all.fetch_as_blend = all.fetch_as_zero = all.fetch_watched = true;
+        renderer::settle_fetch_hints(all, true, multisampled);
+        EXPECT_TRUE(all.fetch_as_one);
+        EXPECT_FALSE(all.fetch_as_blend || all.fetch_as_zero || all.fetch_watched) << "one of them, not two";
+    }
 }

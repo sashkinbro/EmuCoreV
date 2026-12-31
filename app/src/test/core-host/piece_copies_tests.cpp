@@ -154,3 +154,32 @@ TEST(PieceCopies, OneWriteCopiesOnePiece) {
     memory.pieces.forget(base, base + 1);
     EXPECT_FALSE(memory.pieces.holds(base, 16));
 }
+
+// Killzone reads its scene (960x544, 8 bytes a point) as memory: four buffers, a row apart, each as long as all that follows. Only the first
+// began where the picture begins; the others were taken for memory of the game, and the picture went to the guest and back every frame
+TEST(PieceCopies, ABufferThatBeginsInAPictureLeavesItToTheGpu) {
+    constexpr uint32_t picture = 0x664F8000, row = 960 * 8, end = picture + row * 544, next = 0x66AF2000;
+    for (uint32_t i = 0; i < 4; i++) {
+        const uint32_t address = picture + row * i, size = 0x788000 - row * i;
+        const auto reach = PieceCopies::picture_reach(address, size, end, next);
+        EXPECT_EQ(address + reach.picture, end) << i;
+        EXPECT_EQ(end + reach.behind, next) << i; // the memory behind it is the game's, but not the next picture
+    }
+}
+
+TEST(PieceCopies, WhatLiesBehindAPicture) {
+    // the buffer ends inside the picture
+    auto reach = PieceCopies::picture_reach(0x1000, 0x20000, 0x40000, 0x50000);
+    EXPECT_EQ(reach.picture, 0x20000u);
+    EXPECT_EQ(reach.behind, 0u);
+    // it ends before the next one
+    reach = PieceCopies::picture_reach(0x1000, 0x42000, 0x40000, 0x50000);
+    EXPECT_EQ(reach.picture, 0x3F000u);
+    EXPECT_EQ(reach.behind, 0x3000u);
+    // another picture begins right there, or no other follows
+    EXPECT_EQ(PieceCopies::picture_reach(0x1000, 0x90000, 0x40000, 0x40000).behind, 0u);
+    EXPECT_EQ(PieceCopies::picture_reach(0x1000, 0x90000, 0x40000, 0xFFFFFFFF).behind, 0x51000u);
+    // no picture there
+    EXPECT_EQ(PieceCopies::picture_reach(0x40000, 0x90000, 0x40000, 0x50000).picture, 0u);
+    EXPECT_EQ(PieceCopies::picture_reach(0x40000, 0x90000, 0, 0x50000).picture, 0u);
+}

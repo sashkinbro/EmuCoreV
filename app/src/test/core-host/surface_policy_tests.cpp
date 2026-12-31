@@ -394,6 +394,15 @@ TEST(RawCopyPolicy, ASceneThatReadsItsColourBeforeItBlendsKeepsTheCopy) {
     EXPECT_TRUE(both.blends());
 }
 
+// Killzone lays smoke over its picture with o = o0 * (1 - f) + c * f in the program: it kept a second copy of 32 bytes a pixel for nothing
+TEST(RawCopyPolicy, AProgramThatLaysItsColourOverTheOldOneBlends) {
+    using renderer::vulkan::raw_copy::is_a_blend;
+    EXPECT_TRUE(is_a_blend(shader::FloatFetch::Adds));
+    EXPECT_TRUE(is_a_blend(shader::FloatFetch::Mixes));
+    EXPECT_FALSE(is_a_blend(shader::FloatFetch::Other)); // may unpack numbers
+    EXPECT_FALSE(is_a_blend(shader::FloatFetch::Unknown));
+}
+
 // The people in the stands of MLB 14 were pink: their packed colours were averaged when the smaller levels were made
 TEST(SurfacePolicyTexture, PackedNumbersAreNeverAveraged) {
     EXPECT_TRUE(read_without_filter(true, true));

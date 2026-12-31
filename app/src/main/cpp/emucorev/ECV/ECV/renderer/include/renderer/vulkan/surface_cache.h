@@ -24,6 +24,7 @@
 #include <renderer/repeated_copy.h>
 #include <renderer/transfer_model.h>
 #include <renderer/gxm_types.h>
+#include <renderer/vulkan/parked_images.h>
 #include <renderer/vulkan/surface_policy.h>
 #include <renderer/vulkan/swizzled_part.h>
 #include <renderer/vulkan/unread_pictures.h>
@@ -481,6 +482,8 @@ private:
     static constexpr size_t max_parked_surfaces = 4;
     static constexpr uint64_t parked_surface_lifetime_frames = 8;
     std::vector<ParkedSurface> parked_surfaces;
+    ParkedImages<vkutil::Image> parked_depths;
+    void retire_parked_depth(vkutil::Image &image);
 #if ECV_ORACLE
 public:
     // bytes of new surfaces that came out of the mapped buffer (GPU) and out of guest memory (CPU)
@@ -800,6 +803,8 @@ public:
     // when it already lies in a color surface. Uniform slack mirrors must not
     // copy bytes through a surface owned by the surface cache.
     Address color_surface_limit(Address address) const;
+    // Where the color surface ends that begins last before address and holds it; 0: none does
+    uint64_t color_surface_end(Address address) const;
 
     // If non-null, the return value must be sent as a PostSurfaceSyncRequest
     ColorSurfaceCacheInfo *perform_surface_sync();

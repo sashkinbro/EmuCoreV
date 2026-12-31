@@ -161,11 +161,16 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
         // a long buffer ends at the latest where a picture of the GPU begins: its bytes are not the program's data
         const bool long_buffer = data_size_upload >= PieceCopies::long_buffer;
         uint32_t reach = data_size_upload;
+        PieceCopies::PictureReach in_picture;
         if (long_buffer) {
-            if (const Address limit = context.state.surface_cache.color_surface_limit(data.address()); limit > data.address())
+            const VKSurfaceCache &surfaces = context.state.surface_cache;
+            if (const Address limit = surfaces.color_surface_limit(data.address()); limit > data.address()) {
                 reach = std::min(reach, limit - data.address());
+            } else if (const uint64_t end = surfaces.color_surface_end(data.address()); end <= std::numeric_limits<Address>::max()) {
+                in_picture = PieceCopies::picture_reach(data.address(), reach, end, surfaces.color_surface_limit(static_cast<Address>(end)));
+            }
         }
-        const bool aliases_surface = context.state.surface_cache.sync_surface_for_gpu_read(data.address(), reach);
+        const bool aliases_surface = context.state.surface_cache.sync_surface_for_gpu_read(data.address(), in_picture.picture != 0 ? in_picture.picture : reach);
         // Such a length says how far the program could reach, not what it reads or writes. Constants the GPU made go a slower way: only
         // the bytes the draw takes out of a long buffer count, and only the begin of one that is written to
         const shader::DrawConstants::Part &taken = program->constants.parts[block_num];
@@ -192,6 +197,8 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
         if (!aliases_surface && context.state.mapping_method == MappingMethod::DoubleBuffer
             && (long_buffer || program->stores_buffers || context.state.buffer_trapping.pieces.holds(data.address(), reach))) {
             context.state.buffer_trapping.bring_pieces(data.address(), reach, program->stores_buffers, mem);
+        } else if (aliases_surface && in_picture.behind != 0 && context.state.mapping_method == MappingMethod::DoubleBuffer) {
+            context.state.buffer_trapping.bring_pieces(data.address() + in_picture.picture, in_picture.behind, program->stores_buffers, mem);
         } else if (!aliases_surface && context.state.mapping_method == MappingMethod::DoubleBuffer) {
             TrappedBuffer *oracle_ub = context.state.buffer_trapping.access_buffer(data.address(), reach, mem, false, true);
 #if ECV_ORACLE
@@ -1055,8 +1062,10 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     const GxmRecordState &record = context.record;
     if (!state.features.direct_fragcolor || !state.features.enable_memory_mapping || !fragment_program_gxp.is_frag_color_used())
         return (why = "path", shader::FetchLift::None);
-    if (context.shell_fetch_snapshot || context.ms_scene.active || context.ms_scene.raw_ms || context.current_color_raw_image)
+    if ((context.shell_fetch_snapshot && !context.ms_scene.active) || context.ms_scene.raw_ms || context.current_color_raw_image)
         return (why = "pass", shader::FetchLift::None);
+    // Where the hardware orders the attachment reads of a pass, a blend with two sources wins nothing. A multisampled scene has no such pass.
+    const bool ordered_reads = state.pipeline_cache.uses_coherent_framebuffer_fetch() && !context.ms_scene.active;
     // a masked scene keeps its mask test (the lifted variant discards the same fragments: the test does not read the colour)
     if (gxm_fragment_program.is_maskupdate)
         return (why = "mask update", shader::FetchLift::None);
@@ -1074,7 +1083,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
         const shader::FloatFetch use = state.pipeline_cache.float_fetch(gxm_fragment_program, fragment_program_gxp);
         if (use == shader::FloatFetch::Adds)
             return shader::FetchLift::Add;
-        if (use == shader::FloatFetch::Mixes && state.dual_source_blend && !state.pipeline_cache.uses_coherent_framebuffer_fetch())
+        if (use == shader::FloatFetch::Mixes && state.dual_source_blend && !ordered_reads)
             return shader::FetchLift::Mix;
     }
     if (std::any_of(context.gpu_constants.begin(), context.gpu_constants.end(), [](const VKContext::GpuConstants &part) { return !part.vertex_shader; }))
@@ -1192,7 +1201,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     }
     if (result.status == shader::FetchLiftStatus::Blend) {
         // Where the attachment read is ordered by the hardware and needs no barrier, there is nothing to win
-        if (!state.dual_source_blend || state.pipeline_cache.uses_coherent_framebuffer_fetch()) {
+        if (!state.dual_source_blend || ordered_reads) {
             if (++slot->idle_answers >= shader::FetchLiftModule::idle_limit)
                 slot.reset();
             return (why = "blend: device", shader::FetchLift::None);

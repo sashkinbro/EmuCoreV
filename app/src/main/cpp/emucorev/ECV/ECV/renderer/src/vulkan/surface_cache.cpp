@@ -1120,6 +1120,11 @@ bool VKSurfaceCache::take_parked_surface(ColorSurfaceCacheInfo &info, std::uniqu
     return taken;
 }
 
+void VKSurfaceCache::retire_parked_depth(vkutil::Image &image) {
+    destroy_framebuffers(image.view);
+    state.frame().destroy_queue.add_image(image);
+}
+
 void VKSurfaceCache::destroy_surface(DepthStencilSurfaceCacheInfo &info) {
     vkutil::DestroyQueue &destroy_queue = state.frame().destroy_queue;
 
@@ -1132,8 +1137,8 @@ void VKSurfaceCache::destroy_surface(DepthStencilSurfaceCacheInfo &info) {
     destroy_queue.add(info.depth_view);
     destroy_queue.add(info.stencil_view);
 
-    destroy_framebuffers(info.texture.view);
-    destroy_queue.add_image(info.texture);
+    const VKContext &context = *static_cast<VKContext *>(state.context);
+    parked_depths.park(std::move(info.texture), context.scene_timestamp, context.frame_timestamp, [&](vkutil::Image &image) { retire_parked_depth(image); });
 
     if (info.sample_rate_copy) {
         destroy_framebuffers(info.sample_rate_copy->view);
@@ -1448,6 +1453,7 @@ void VKSurfaceCache::cleanup() {
         }
     }
     parked_surfaces.clear();
+    parked_depths.clear([](vkutil::Image &image) { image.destroy(); });
 
     for (auto &item : color_surface_queue.items) {
         auto &info = item.content;
@@ -3389,13 +3395,18 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_depth_stencil_for_framebuffer(Sce
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
     vk::CommandBuffer cmd_buffer = context->prerender_cmd;
 
-    image.width = width;
-    image.height = height;
-    image.format = state.ds_format_for(dsmodel::ds_class(depth_stencil->get_format()));
-    image.layout = vkutil::ImageLayout::Undefined;
-    image.init_image(vk::ImageUsageFlagBits::eDepthStencilAttachment | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled);
+    const vk::Format format = state.ds_format_for(dsmodel::ds_class(depth_stencil->get_format()));
+    if (auto parked = parked_depths.take(width, height, format, context->scene_timestamp, context->frame_timestamp, [&](vkutil::Image &old) { retire_parked_depth(old); })) {
+        image = std::move(*parked);
+    } else {
+        image.width = width;
+        image.height = height;
+        image.format = format;
+        image.layout = vkutil::ImageLayout::Undefined;
+        image.init_image(vk::ImageUsageFlagBits::eDepthStencilAttachment | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled);
+    }
 
-    image.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst, vkutil::ds_subresource_range);
+    image.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst, vkutil::ds_subresource_range);
     vk::ClearDepthStencilValue clear_value{
         .depth = 1.0,
         .stencil = 0
@@ -3406,6 +3417,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_depth_stencil_for_framebuffer(Sce
     image.transition_to(cmd_buffer, vkutil::ImageLayout::DepthStencilReadOnly, vkutil::ds_subresource_range);
     image.sync.content = vkutil::sync::Content::Cleared;
     image.sync.cleared_to = { { 0, 0, 0, 0 }, 1.0f, 0 };
+    image.sync.dirty = {};
+    image.sync.store_dropped = false;
 
     return {
         image.view,
@@ -4644,6 +4657,15 @@ Address VKSurfaceCache::color_surface_limit(const Address address) const {
             return address;
     }
     return next_surface;
+}
+
+uint64_t VKSurfaceCache::color_surface_end(const Address address) const {
+    for (auto it = color_address_lookup.upper_bound(address); it != color_address_lookup.begin();) {
+        --it;
+        if (const uint64_t end = uint64_t{ it->first } + it->second->total_bytes; address < end)
+            return end;
+    }
+    return 0;
 }
 
 static constexpr std::chrono::milliseconds repack_sync_window{ 25 };

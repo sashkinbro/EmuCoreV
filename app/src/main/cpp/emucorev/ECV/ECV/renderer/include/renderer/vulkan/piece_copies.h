@@ -112,6 +112,20 @@ public:
         recent = {};
     }
 
+    // A long buffer that begins inside a picture of the GPU (Killzone reads its scene as memory, one buffer for each of four rows, all as
+    // long as if the picture went on for ever). `picture`: its first bytes, which are the picture's. `behind`: what follows until the next
+    // picture is the game's memory again. picture_end, next_picture: guest addresses
+    struct PictureReach {
+        uint32_t picture = 0, behind = 0;
+    };
+    static constexpr PictureReach picture_reach(const uint32_t address, const uint32_t size, const uint64_t picture_end, const uint64_t next_picture) {
+        if (picture_end <= address)
+            return {};
+        const uint32_t picture = static_cast<uint32_t>(std::min<uint64_t>(size, picture_end - address));
+        const uint64_t room = next_picture > picture_end ? next_picture - picture_end : 0;
+        return { picture, static_cast<uint32_t>(std::min<uint64_t>(size - picture, room)) };
+    }
+
 private:
     static uint64_t copy_changed(const uint8_t *guest, uint8_t *seen, uint8_t *copy, const uint32_t length) {
         constexpr uint32_t step = 16; // no smaller than what a store and a write of the game can share

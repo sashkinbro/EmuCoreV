@@ -32,6 +32,7 @@
 #include <renderer/vulkan/render_pass_sync.h>
 
 #include <renderer/compile_stats.h>
+#include <renderer/fetch_variant.h>
 #include <renderer/functions.h>
 #include <renderer/priority_lend.h>
 #include <renderer/program_source.h>
@@ -2050,18 +2051,7 @@ static shader::Hints derive_fragment_hints(const VKState &state, const shader::H
     // draw() computes this from the paired GXP before queuing a pipeline.
     // Normalize against fragment_input_mask so unconsumed vertex varyings collapse to 0xFFFFFFFFu (matching cold prewarm).
     fragment_hints.vertex_output_mask = (vertex_output_mask & fragment_input_mask) | ~fragment_input_mask;
-    // B140: a fetching shader of a multisampled scene reads its (multisampled) input attachment at gl_SampleID
-    const bool multisampled = samples != vk::SampleCountFlagBits::e1;
-    fragment_hints.ms_color_input = multisampled && state.features.direct_fragcolor && fragment_shader.is_frag_color_used();
-    // the lifted fetch variant (fetch_lift.h): only a single-sampled subpass fetch without the raw attachment is lifted
-    fragment_hints.fetch_as_one = hints.fetch_as_one && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
-        && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
-    fragment_hints.fetch_as_blend = hints.fetch_as_blend && !fragment_hints.fetch_as_one && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
-        && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
-    fragment_hints.fetch_watched = hints.fetch_watched && fragment_hints.fetch_as_blend;
-    fragment_hints.fetch_slope = hints.fetch_slope && fragment_hints.fetch_as_blend;
-    fragment_hints.fetch_as_zero = hints.fetch_as_zero && !fragment_hints.fetch_as_one && !fragment_hints.fetch_as_blend && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
-        && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
+    settle_fetch_hints(fragment_hints, state.features.direct_fragcolor && fragment_shader.is_frag_color_used(), samples != vk::SampleCountFlagBits::e1);
     fragment_hints.sampler_casts = record.sampler_casts;
     // formats that change nothing in this program must not make another module of it
     shader::canonicalize_fragment_hints(fragment_shader, state.features, fragment_hints, raw_dropped);
@@ -4088,8 +4078,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 && state.features.direct_fragcolor
                 && state.features.enable_memory_mapping
                 && gxm_fragment_shader->is_frag_color_used()
-                && !context.shell_fetch_snapshot
-                && !context.ms_scene.active
+                && (!context.shell_fetch_snapshot || context.ms_scene.active)
                 && !context.ms_scene.raw_ms
                 && !context.current_color_raw_image
                 && !fragment_program_gxm->is_maskupdate
@@ -4374,8 +4363,7 @@ bool scene_blends_ahead(VKContext &context, Command *first_cmd, Command *last_cm
                 const auto &host = *reinterpret_cast<const VKFragmentProgram *>(program->renderer_data.get());
                 const SceGxmProgram *gxp = get_program(*program, mem);
                 reads_colour = gxp && gxp->is_frag_color_used();
-                // (what a program adds by itself is blended as well: decide_fetch_lift)
-                blends = host.blending.blendEnable || (reads_colour && context.state.pipeline_cache.adds_to_colour(*program, *gxp));
+                blends = host.blending.blendEnable || (reads_colour && raw_copy::is_a_blend(context.state.pipeline_cache.float_fetch(*program, *gxp)));
                 looked_at = true;
             }
             if (!scene.draw(blends, reads_colour))

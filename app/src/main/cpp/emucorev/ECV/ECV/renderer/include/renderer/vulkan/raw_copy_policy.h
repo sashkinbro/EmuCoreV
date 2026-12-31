@@ -7,7 +7,14 @@
 // surface lives. Drawing, loading and storing it then is 8 bytes per pixel and pass for nothing.
 #pragma once
 
+#include <shader/fetch_lift.h>
+
 namespace renderer::vulkan::raw_copy {
+
+// A program that blends by itself: what it reads is a colour like any other, not packed numbers
+constexpr bool is_a_blend(const shader::FloatFetch use) {
+    return use == shader::FloatFetch::Adds || use == shader::FloatFetch::Mixes;
+}
 
 // Looks through the draws of a scene before the first one is drawn: is something blended, with nothing read back from the surface before that?
 class SceneAhead {
