@@ -1041,7 +1041,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     // a masked scene keeps its mask test (the lifted variant discards the same fragments: the test does not read the colour)
     if (gxm_fragment_program.is_maskupdate)
         return (why = "mask update", shader::FetchLift::None);
-    if (record.front_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED || record.back_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED)
+    if (dsmodel::fragment_stage(record.two_sided == SCE_GXM_TWO_SIDED_ENABLED, record.front_side_fragment_program_mode, record.back_side_fragment_program_mode) != dsmodel::FragmentStage::On)
         return (why = "disabled", shader::FetchLift::None);
     if ((fragment_program_gxp.program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED) || fragment_program_gxp.has_no_effect())
         return (why = "no output", shader::FetchLift::None);
@@ -1049,9 +1049,15 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     if (vk_fragment.blending.blendEnable || !vk_fragment.blending.colorWriteMask)
         return (why = "gxm blend", shader::FetchLift::None);
     // Light that the program adds to a float surface by itself (fetch_add.h): nothing depends on the values, so nothing else has to be known
-    if (const auto entry = state.colour_entry(record.color_base_format); entry && entry->blend_ok && is_half_colour(entry->format)
-        && state.pipeline_cache.adds_to_colour(gxm_fragment_program, fragment_program_gxp))
-        return shader::FetchLift::Add;
+    // Smoke and rays that it lays over such a surface (make_fetch_slope) are a blend with two sources, whatever their values are. Where the
+    // attachment read is ordered by the hardware, there is nothing to win.
+    if (const auto entry = state.colour_entry(record.color_base_format); entry && entry->blend_ok && is_half_colour(entry->format)) {
+        const shader::FloatFetch use = state.pipeline_cache.float_fetch(gxm_fragment_program, fragment_program_gxp);
+        if (use == shader::FloatFetch::Adds)
+            return shader::FetchLift::Add;
+        if (use == shader::FloatFetch::Mixes && state.dual_source_blend && !state.pipeline_cache.uses_coherent_framebuffer_fetch())
+            return shader::FetchLift::Mix;
+    }
     if (std::any_of(context.gpu_constants.begin(), context.gpu_constants.end(), [](const VKContext::GpuConstants &part) { return !part.vertex_shader; }))
         return (why = "constants written by the GPU", shader::FetchLift::None);
     if (record.color_surface.colorFormat == SCE_GXM_COLOR_FORMAT_U8_A
@@ -1075,6 +1081,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     hints.fetch_as_one = false;
     hints.fetch_as_blend = false;
     hints.fetch_watched = false;
+    hints.fetch_slope = false;
     hints.sampler_casts = false; // a sampled colour is unknown to the analysis, corrected or not
     // like the pipeline of the lifted variant (compile_pipeline): bytes that the program packs its colour to are left to the attachment
     const bool rounding_target = attachment_rounds(state, record);
@@ -1219,7 +1226,7 @@ static shader::FetchLift decide_fetch_lift(VKContext &context, MemState &mem, co
         static std::unordered_set<uint64_t> logged;
         uint64_t key = 0;
         std::memcpy(&key, gxm_fragment_program.renderer_data->hash.data(), sizeof(key));
-        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : lift == shader::FetchLift::Watched ? "blended on trust" : lift == shader::FetchLift::Add ? "added" : why;
+        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : lift == shader::FetchLift::Watched ? "blended on trust" : lift == shader::FetchLift::Add ? "added" : lift == shader::FetchLift::Mix ? "mixed" : why;
         const uint64_t pair_key = key ^ (reinterpret_cast<uintptr_t>(now) * 0x9e3779b97f4a7c15ull);
         if (logged.size() < 4096 && logged.insert(pair_key).second) {
             LOG_WARN("fetch lift {:016x}: {}", key, now);
@@ -1439,8 +1446,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         context.refresh_pipeline = true;
     }
     // A draw without a fragment stage (the game has switched it off, to draw into the stencil only) reads nothing
-    const bool no_fragments = context.record.front_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED
-        && (context.record.two_sided != SCE_GXM_TWO_SIDED_ENABLED || context.record.back_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED);
+    const bool no_fragments = dsmodel::fragment_stage(context.record.two_sided == SCE_GXM_TWO_SIDED_ENABLED, context.record.front_side_fragment_program_mode,
+                                  context.record.back_side_fragment_program_mode)
+        == dsmodel::FragmentStage::Off;
     const bool fetches = fragment_program_gxp.is_frag_color_used() && !no_fragments && fetch_lift == shader::FetchLift::None;
 #if ECV_LAB_PROF
     if (fetch_lift != shader::FetchLift::None)
@@ -1495,7 +1503,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
     if (context.state.features.preserve_f16_nan_as_u16) {
         const VKFragmentProgram &vk_frag_program = *reinterpret_cast<VKFragmentProgram *>(gxm_fragment_program.renderer_data.get());
-        if (vk_frag_program.blending.blendEnable || fetch_lift == shader::FetchLift::Add)
+        if (vk_frag_program.blending.blendEnable || fetch_lift == shader::FetchLift::Add || fetch_lift == shader::FetchLift::Mix)
             context.state.surface_cache.mark_current_surface_blended();
     }
     if (context.state.features.direct_fragcolor && fetches && context.state.features.split_fbfetch_between_draws

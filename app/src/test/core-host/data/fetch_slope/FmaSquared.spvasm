@@ -1,0 +1,60 @@
+               OpCapability Shader
+               OpCapability Float16
+               OpCapability InputAttachment
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main" %out_color %other %v_in
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %fb DescriptorSet 1
+               OpDecorate %fb Binding 0
+               OpDecorate %fb InputAttachmentIndex 0
+               OpDecorate %out_color Location 0
+               OpDecorate %other Location 1
+               OpDecorate %v_in Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %half = OpTypeFloat 16
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+         %b4 = OpTypeVector %bool 4
+         %v4 = OpTypeVector %float 4
+         %h4 = OpTypeVector %half 4
+         %v3 = OpTypeVector %float 3
+         %h3 = OpTypeVector %half 3
+         %b3 = OpTypeVector %bool 3
+        %v2i = OpTypeVector %int 2
+      %int_0 = OpConstant %int 0
+        %one = OpConstant %float 1
+       %hmax = OpConstant %half 65504
+       %hmin = OpConstant %half -65504
+       %hone = OpConstant %half 1
+        %top = OpConstantComposite %h4 %hmax %hmax %hmax %hmax
+     %bottom = OpConstantComposite %h4 %hmin %hmin %hmin %hmin
+       %top3 = OpConstantComposite %h3 %hmax %hmax %hmax
+    %bottom3 = OpConstantComposite %h3 %hmin %hmin %hmin
+       %fmax = OpConstant %float 65504
+       %fmin = OpConstant %float -65504
+      %ftop = OpConstantComposite %v4 %fmax %fmax %fmax %fmax
+   %fbottom = OpConstantComposite %v4 %fmin %fmin %fmin %fmin
+       %two = OpConstant %float 2
+      %v4one = OpConstantComposite %v4 %one %one %one %one
+       %ones = OpConstantComposite %h4 %hone %hone %hone %hone
+     %coord0 = OpConstantComposite %v2i %int_0 %int_0
+       %imgT = OpTypeImage %float SubpassData 0 0 0 2 Unknown
+     %ptr_im = OpTypePointer UniformConstant %imgT
+         %fb = OpVariable %ptr_im UniformConstant
+     %ptr_o4 = OpTypePointer Output %v4
+  %out_color = OpVariable %ptr_o4 Output
+      %other = OpVariable %ptr_o4 Output
+     %ptr_i4 = OpTypePointer Input %v4
+       %v_in = OpVariable %ptr_i4 Input
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+          %l = OpLoad %v4 %v_in
+        %img = OpLoad %imgT %fb
+          %d = OpImageRead %v4 %img %coord0
+          %p = OpExtInst %v4 %1 Fma %d %d %l
+               OpStore %out_color %p
+               OpReturn
+               OpFunctionEnd

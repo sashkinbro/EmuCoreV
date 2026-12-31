@@ -221,6 +221,22 @@ inline FacePlan plan_faces(const bool two_sided, const SceGxmCullMode cull, cons
     }
 }
 
+// Which faces of a draw run its fragment program
+enum class FragmentStage : uint8_t {
+    On,
+    Off, // the game draws into the depth and stencil only
+    PerFace // one face runs it, the other does not
+};
+
+// With two-sided disabled the front mode counts for both faces, whatever the game has left in the back one (Uncharted: Golden Abyss
+// switches the back faces off once and never on again).
+inline FragmentStage fragment_stage(const bool two_sided, const SceGxmFragmentProgramMode front, const SceGxmFragmentProgramMode back) {
+    const bool front_on = front != SCE_GXM_FRAGMENT_PROGRAM_DISABLED, back_on = back != SCE_GXM_FRAGMENT_PROGRAM_DISABLED;
+    if (two_sided && front_on != back_on)
+        return FragmentStage::PerFace;
+    return front_on ? FragmentStage::On : FragmentStage::Off;
+}
+
 // What one pipeline variant of a draw is built from.
 enum class PassVariant : uint8_t {
     Front = 0, // front state, the guest cull mode

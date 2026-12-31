@@ -2817,8 +2817,9 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
             simplify_spirv(shader.spirv, options);
         }
     }
-    // asked for only after FetchLiftModule::can_blend said that it works for this program
-    if (hints.fetch_as_blend && !shader.spirv.empty() && !make_fetch_blend(shader.spirv, hints.fetch_watched))
+    // asked for only after FetchLiftModule::can_blend (PipelineCache::float_fetch) said that it works for this program
+    if (hints.fetch_as_blend && !shader.spirv.empty()
+        && !(hints.fetch_slope ? make_fetch_slope(shader.spirv, 0) : make_fetch_blend(shader.spirv, hints.fetch_watched)))
         LOG_ERROR("Shader {} has no blending variant", shader_hash);
     shader.usse_stats = translation_state.usse_stats;
     if (shader.usse_stats.total() != 0)

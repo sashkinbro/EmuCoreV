@@ -22,9 +22,11 @@
 #include <SPIRV/spirv.hpp>
 
 #include <shader/fetch_blend.h>
+#include <shader/spirv_constant.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <initializer_list>
 #include <span>
@@ -127,6 +129,21 @@ struct Maker {
         bool addresses = false; // the module knows them already
     } watch;
     std::vector<uint32_t> watch_decorations;
+
+    // the variant for float surfaces (make_fetch_slope): a twin is the slope of its value over the colour
+    struct Lanes {
+        std::array<int8_t, 4> of{ -1, -1, -1, -1 }; // the channel of the colour that this channel comes from, -1: none
+        bool is_limit = false; // the answer of "is this beyond the largest half"
+    };
+    bool slopes = false;
+    uint32_t glsl = 0;
+    std::vector<Lanes> lanes;
+
+    uint32_t channels_of(uint32_t type) const;
+    bool is_largest_half(uint32_t id, uint32_t channels, int sign) const;
+    uint32_t slope_of(const uint32_t id) { return twin[id] ? twin[id] : null_of(type_of[id]); }
+    bool prove_slopes(uint32_t write_mask);
+    void write_slope(size_t pc);
 
     bool plan_watch();
     void report(uint32_t type, uint32_t colour, uint32_t factor);
@@ -361,6 +378,282 @@ bool Maker::plan_watch() {
     return true;
 }
 
+// Channels of a float or a vector of floats, or of the bools a comparison of them gives; 0: something else
+uint32_t Maker::channels_of(const uint32_t type) const {
+    const uint32_t *t = &in[def[type]];
+    uint32_t channels = 1;
+    if ((t[0] & 0xFFFFu) == spv::OpTypeVector) {
+        channels = t[3];
+        t = &in[def[t[2]]];
+    }
+    const uint32_t op = t[0] & 0xFFFFu;
+    return (op == spv::OpTypeFloat || op == spv::OpTypeBool) && channels <= 4 ? channels : 0;
+}
+
+// Every channel is the largest half or beyond, with this sign (0: with either)
+bool Maker::is_largest_half(const uint32_t id, const uint32_t channels, const int sign) const {
+    const auto definition = [this](const uint32_t of) { return of < def.size() && def[of] ? &in[def[of]] : nullptr; };
+    for (uint32_t c = 0; c < channels; c++) {
+        float value = 0.0f;
+        if (!float_constant_lane(definition, id, c, value) || !(std::fabs(value) >= LARGEST_HALF) || (sign != 0 && (value > 0.0f) != (sign > 0)))
+            return false;
+    }
+    return true;
+}
+
+// Walks over everything that depends on the colour (spread) and follows its channels. Only what write_slope() has a rule for passes.
+bool Maker::prove_slopes(const uint32_t write_mask) {
+    lanes.assign(bound, {});
+    const uint32_t bound_in = static_cast<uint32_t>(def.size());
+    std::vector<uint8_t> seen(bound_in, 0);
+    bool stored = false;
+    for (size_t pc = 5; pc < declarations_end; pc += size_at(pc))
+        if (op_at(pc) == spv::OpExtInstImport && !glsl)
+            glsl = in[pc + 1];
+    for (size_t pc = declarations_end; pc < in.size(); pc += size_at(pc)) {
+        const spv::Op op = op_at(pc);
+        const uint32_t n = size_at(pc);
+        const uint32_t *w = &in[pc];
+        if (op == spv::OpStore) {
+            const uint32_t variable = root[w[1]];
+            if (variable != colour_var) {
+                if (variable && twin[variable])
+                    return false; // the colour in a variable
+                continue;
+            }
+            if (w[1] != colour_var)
+                return false; // channel by channel
+            const uint32_t channels = channels_of(type_of[w[2]]);
+            const Lanes &value = lanes[w[2]];
+            for (uint32_t c = 0; c < 4; c++)
+                if ((write_mask & (1u << c)) && (c >= channels || (value.of[c] != -1 && value.of[c] != static_cast<int8_t>(c))))
+                    return false;
+            stored = true;
+            continue;
+        }
+        bool has_result = false, has_type = false;
+        spv::HasResultAndType(op, &has_result, &has_type);
+        if (!has_result || !has_type)
+            continue;
+        seen[w[2]] = 1;
+        if (!twin[w[2]])
+            continue;
+        const uint32_t channels = channels_of(w[1]);
+        if (channels == 0)
+            return false;
+        Lanes result;
+        const auto depends = [&](const uint32_t id) { return id < bound_in && twin[id] != 0; };
+        // two values that are added: a channel must not come from two channels of the colour
+        const auto join = [&](const uint32_t id) {
+            if (!depends(id))
+                return true;
+            if (lanes[id].is_limit)
+                return false;
+            for (uint32_t c = 0; c < channels; c++) {
+                const int8_t of = lanes[id].of[c];
+                if (of >= 0 && result.of[c] >= 0 && result.of[c] != of)
+                    return false;
+                result.of[c] = of >= 0 ? of : result.of[c];
+            }
+            return true;
+        };
+        const auto saturates = [&](const uint32_t value, const uint32_t limit, const int sign) {
+            return depends(value) && !depends(limit) && is_largest_half(limit, channels, sign) && join(value);
+        };
+        bool good = false;
+        switch (op) {
+        case spv::OpImageRead: // the fetch: spread() lets no other one through
+            good = channels == 4;
+            for (int8_t c = 0; c < 4; c++)
+                result.of[c] = c;
+            break;
+        case spv::OpCopyObject:
+        case spv::OpFConvert:
+        case spv::OpFNegate:
+        case spv::OpQuantizeToF16:
+            good = join(w[3]);
+            break;
+        case spv::OpFAdd:
+        case spv::OpFSub:
+            good = join(w[3]) && join(w[4]);
+            break;
+        case spv::OpFMul:
+            good = depends(w[3]) != depends(w[4]) && join(w[3]) && join(w[4]);
+            break;
+        case spv::OpFDiv:
+        case spv::OpVectorTimesScalar:
+            good = depends(w[3]) && !depends(w[4]) && join(w[3]);
+            break;
+        case spv::OpCompositeExtract:
+            good = n == 5 && w[4] < 4 && !lanes[w[3]].is_limit;
+            if (good)
+                result.of[0] = lanes[w[3]].of[w[4]];
+            break;
+        case spv::OpCompositeInsert:
+            good = n == 6 && w[5] < 4 && join(w[4]) && !lanes[w[3]].is_limit;
+            if (good)
+                result.of[w[5]] = depends(w[3]) ? lanes[w[3]].of[0] : -1;
+            break;
+        case spv::OpCompositeConstruct: {
+            uint32_t to = 0;
+            good = true;
+            for (uint32_t i = 3; i < n && good; i++) {
+                const uint32_t part = channels_of(type_of[w[i]]);
+                good = part != 0 && to + part <= 4 && !lanes[w[i]].is_limit;
+                for (uint32_t c = 0; good && c < part; c++)
+                    result.of[to++] = lanes[w[i]].of[c];
+            }
+            break;
+        }
+        case spv::OpVectorShuffle: {
+            const uint32_t left = channels_of(type_of[w[3]]);
+            good = n >= 5 && n - 5 <= 4 && left != 0 && !lanes[w[3]].is_limit && !lanes[w[4]].is_limit;
+            for (uint32_t c = 0; good && c + 5 < n; c++) {
+                const uint32_t from = w[5 + c];
+                if (from == 0xFFFFFFFFu)
+                    continue;
+                good = from < 8 && (from < left || from - left < 4);
+                if (good)
+                    result.of[c] = from < left ? lanes[w[3]].of[from] : lanes[w[4]].of[from - left];
+            }
+            break;
+        }
+        case spv::OpFOrdGreaterThan:
+        case spv::OpFOrdGreaterThanEqual:
+            good = saturates(w[3], w[4], 1);
+            result.is_limit = true;
+            break;
+        case spv::OpFOrdLessThan:
+        case spv::OpFOrdLessThanEqual:
+            good = saturates(w[3], w[4], -1);
+            result.is_limit = true;
+            break;
+        case spv::OpSelect:
+            if (depends(w[3])) {
+                // "beyond the limit ? the limit : itself"
+                good = lanes[w[3]].is_limit && channels_of(type_of[w[3]]) == channels && depends(w[5]) && lanes[w[3]].of == lanes[w[5]].of
+                    && saturates(w[5], w[4], 0);
+            } else {
+                good = join(w[4]) && join(w[5]);
+            }
+            break;
+        case spv::OpPhi:
+            good = true;
+            for (uint32_t i = 3; i + 1 < n; i += 2)
+                good = good && (seen[w[i]] || def[w[i]] < declarations_end) && join(w[i]); // (one from further down is a loop)
+            break;
+        case spv::OpExtInst: {
+            if (w[3] != glsl)
+                break;
+            switch (w[4]) {
+            case GLSLstd450Fma:
+                good = !(depends(w[5]) && depends(w[6])) && join(w[5]) && join(w[6]) && join(w[7]);
+                break;
+            case GLSLstd450FMix:
+                good = !depends(w[7]) && join(w[5]) && join(w[6]);
+                break;
+            case GLSLstd450FMin:
+            case GLSLstd450NMin:
+            case GLSLstd450FMax:
+            case GLSLstd450NMax: {
+                const int sign = w[4] == GLSLstd450FMin || w[4] == GLSLstd450NMin ? 1 : -1;
+                good = depends(w[5]) ? saturates(w[5], w[6], sign) : saturates(w[6], w[5], sign);
+                break;
+            }
+            case GLSLstd450FClamp:
+            case GLSLstd450NClamp:
+                good = saturates(w[5], w[6], -1) && !depends(w[7]) && is_largest_half(w[7], channels, 1);
+                break;
+            default:
+                break;
+            }
+            break;
+        }
+        default:
+            break;
+        }
+        if (!good)
+            return false;
+        lanes[w[2]] = result;
+    }
+    return stored;
+}
+
+// The slope of an instruction that prove_slopes() has let through, behind the instruction itself
+void Maker::write_slope(const size_t pc) {
+    const spv::Op op = op_at(pc);
+    const uint32_t n = size_at(pc);
+    const uint32_t *w = &in[pc];
+    const uint32_t type = w[1], slope = twin[w[2]];
+    if (lanes[w[2]].is_limit)
+        return; // nobody asks for it
+    const auto same_as = [&](const uint32_t id) { put(out, spv::OpCopyObject, { type, slope, slope_of(id) }); };
+    // the same instruction over the slopes of its operands [first, end)
+    const auto over_slopes = [&](const uint32_t first, const uint32_t end, const uint32_t step = 1) {
+        const size_t at = out.size();
+        copy(pc);
+        out[at + 2] = slope;
+        for (uint32_t i = first; i < end; i += step)
+            out[at + i] = slope_of(w[i]);
+    };
+    switch (op) {
+    case spv::OpFConvert:
+    case spv::OpFNegate:
+    case spv::OpQuantizeToF16:
+    case spv::OpFDiv:
+    case spv::OpVectorTimesScalar:
+    case spv::OpCompositeExtract:
+        over_slopes(3, 4);
+        break;
+    case spv::OpCompositeInsert:
+    case spv::OpVectorShuffle:
+        over_slopes(3, 5);
+        break;
+    case spv::OpCompositeConstruct:
+        over_slopes(3, n);
+        break;
+    case spv::OpPhi:
+        over_slopes(3, n, 2);
+        break;
+    case spv::OpFAdd:
+    case spv::OpFSub:
+        if (twin[w[3]] && twin[w[4]])
+            over_slopes(3, 5);
+        else if (twin[w[3]] || op == spv::OpFAdd)
+            same_as(twin[w[3]] ? w[3] : w[4]);
+        else
+            put(out, spv::OpFNegate, { type, slope, twin[w[4]] });
+        break;
+    case spv::OpFMul:
+        put(out, spv::OpFMul, { type, slope, twin[w[3]] ? twin[w[3]] : w[3], twin[w[4]] ? twin[w[4]] : w[4] });
+        break;
+    case spv::OpSelect:
+        if (twin[w[3]])
+            same_as(w[5]);
+        else
+            over_slopes(4, 6);
+        break;
+    case spv::OpExtInst:
+        if (w[4] == GLSLstd450Fma) {
+            const uint32_t a = twin[w[5]] ? twin[w[5]] : w[5], b = twin[w[6]] ? twin[w[6]] : w[6];
+            if (!twin[w[5]] && !twin[w[6]])
+                same_as(w[7]);
+            else if (twin[w[7]])
+                put(out, spv::OpExtInst, { type, slope, glsl, GLSLstd450Fma, a, b, twin[w[7]] });
+            else
+                put(out, spv::OpFMul, { type, slope, a, b });
+        } else if (w[4] == GLSLstd450FMix) {
+            over_slopes(5, 7);
+        } else {
+            same_as(twin[w[5]] ? w[5] : w[6]);
+        }
+        break;
+    default: // OpCopyObject
+        same_as(w[3]);
+        break;
+    }
+}
+
 // what the blend unit gets for this fragment against what the program means, behind the store of the two sources
 void Maker::report(const uint32_t type, const uint32_t colour, const uint32_t factor) {
     const auto make = [&](const spv::Op op, const uint32_t result_type, const std::initializer_list<uint32_t> operands) {
@@ -460,7 +753,9 @@ void Maker::write() {
             if (root[w[1]] == colour_var) {
                 const uint32_t type = type_of[w[2]];
                 uint32_t factor = 0;
-                if (twin[w[2]]) {
+                if (twin[w[2]] && slopes) {
+                    factor = twin[w[2]];
+                } else if (twin[w[2]]) {
                     factor = bound++;
                     put(out, spv::OpFSub, { type, factor, twin[w[2]], w[2] });
                 } else {
@@ -483,6 +778,10 @@ void Maker::write() {
         spv::HasResultAndType(op, &has_result, &has_type);
         if (!has_result || !has_type || !twin[w[2]])
             continue;
+        if (slopes) {
+            write_slope(pc);
+            continue;
+        }
         const size_t at = out.size();
         copy(pc);
         out[at + 2] = twin[w[2]];
@@ -574,6 +873,16 @@ bool make_fetch_blend(std::vector<uint32_t> &words, const bool watched) {
     if (!maker.scan() || (watched && !maker.plan_watch()) || !maker.spread())
         return false;
     maker.watch.wanted = watched;
+    maker.write();
+    words = std::move(maker.out);
+    return true;
+}
+
+bool make_fetch_slope(std::vector<uint32_t> &words, const uint32_t write_mask) {
+    Maker maker(words);
+    if (!maker.scan() || !maker.spread() || !maker.prove_slopes(write_mask))
+        return false;
+    maker.slopes = true;
     maker.write();
     words = std::move(maker.out);
     return true;

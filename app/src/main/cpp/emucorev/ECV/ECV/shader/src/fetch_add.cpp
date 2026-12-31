@@ -6,17 +6,15 @@
 #include <SPIRV/spirv.hpp>
 
 #include <shader/fetch_add.h>
+#include <shader/spirv_constant.h>
 
 #include <array>
-#include <bit>
 #include <cmath>
 #include <vector>
 
 namespace shader {
 
 namespace {
-
-constexpr float largest_half = 65504.0f;
 
 // What a channel of a value is made of
 enum class Kind : uint8_t {
@@ -86,7 +84,7 @@ private:
     }
     bool is_limit(uint32_t id, uint32_t lane) const {
         float value;
-        return constant(id, lane, value) && std::fabs(value) >= largest_half;
+        return constant(id, lane, value) && std::fabs(value) >= LARGEST_HALF;
     }
     // an operand of an operation channel by channel; a scalar counts for every channel
     Lane lane(const uint32_t id, const uint32_t c) const { return ids[id].lanes[c]; }
@@ -94,32 +92,7 @@ private:
 };
 
 bool Follower::constant(const uint32_t id, const uint32_t lane, float &value) const {
-    const spv::Op op = op_of(id);
-    if (op == spv::OpConstantComposite) {
-        const uint32_t at = ids[id].at;
-        return lane + 3 < length(at) && constant(in[at + 3 + lane], 0, value);
-    }
-    if (op == spv::OpConstantNull) {
-        value = 0.0f;
-        return true;
-    }
-    uint32_t bits = 0;
-    if (op != spv::OpConstant || !is_scalar_float(type_of(id), bits))
-        return false;
-    const uint32_t word = in[ids[id].at + 3];
-    if (bits == 32) {
-        value = std::bit_cast<float>(word);
-        return true;
-    }
-    if (bits != 16)
-        return false;
-    const uint32_t exponent = (word >> 10) & 0x1Fu, mantissa = word & 0x3FFu;
-    value = exponent == 0x1Fu ? (mantissa ? NAN : INFINITY)
-        : exponent            ? std::ldexp(static_cast<float>(mantissa | 0x400u), static_cast<int>(exponent) - 25)
-                              : std::ldexp(static_cast<float>(mantissa), -24);
-    if (word & 0x8000u)
-        value = -value;
-    return true;
+    return float_constant_lane([this](const uint32_t of) { return of < ids.size() && ids[of].at ? &in[ids[of].at] : nullptr; }, id, lane, value);
 }
 
 bool Follower::run(const uint32_t write_mask) {

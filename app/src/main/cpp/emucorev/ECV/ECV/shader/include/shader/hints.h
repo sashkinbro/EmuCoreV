@@ -70,6 +70,9 @@ struct Hints {
     // (RenderFragUniformBlock::watch_address)
     bool fetch_watched = false;
 
+    // With fetch_as_blend, for a half float surface: the factor of the old colour is derived from the program (make_fetch_slope)
+    bool fetch_slope = false;
+
     // The draw samples a texture that is a view of a surface of another scale or format: the module carries the corrections for it
     // (SAMPLER_CASTS_SPECIALIZATION_ID). Few draws do, and the corrections are a quarter of a module.
     bool sampler_casts = false;

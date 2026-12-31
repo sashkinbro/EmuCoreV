@@ -122,7 +122,8 @@ public:
     // lifts; the caller empties the slot when the analysis refuses the program for good.
     // The program reads the colour it overwrites only to add something to it (shader/fetch_add.h), and nothing but that is asked of its draw.
     // Looked at once per program.
-    bool adds_to_colour(const SceGxmFragmentProgram &program, const SceGxmProgram &gxp);
+    ::shader::FloatFetch float_fetch(const SceGxmFragmentProgram &program, const SceGxmProgram &gxp);
+    bool adds_to_colour(const SceGxmFragmentProgram &program, const SceGxmProgram &gxp) { return float_fetch(program, gxp) == ::shader::FloatFetch::Adds; }
     std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints, bool rounding_target);
     // cull mode of a draw of this variant (a split draw culls the other facing on top of the guest mode)
     static vk::CullModeFlags draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant);

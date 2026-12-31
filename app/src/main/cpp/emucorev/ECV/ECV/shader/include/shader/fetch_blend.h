@@ -36,4 +36,13 @@ namespace shader {
 // looked at). Only for programs that end where they have written their colour.
 bool make_fetch_blend(std::vector<uint32_t> &words, bool watched = false);
 
+// The same variant for a half float surface: a picture laid over the scene by hand (smoke, fog, rays), o = s + dst * f.
+//
+// There a colour can be far above 1, and the difference of two large results says little about f. So f is not measured but derived from the
+// program step by step (the slope of o over dst: a sum adds slopes, a product with something free scales them), and the same steps prove that
+// the program is such a blend at all, whatever its values are: every channel of the result comes from the same channel of the old colour,
+// and the old colour goes nowhere else. Saturating at the largest half is allowed on the way, as in fetch_add.h.
+// False: it is no such program (the words are unchanged). write_mask: the channels the game writes, only they have to fit.
+bool make_fetch_slope(std::vector<uint32_t> &words, uint32_t write_mask = 0xF);
+
 } // namespace shader

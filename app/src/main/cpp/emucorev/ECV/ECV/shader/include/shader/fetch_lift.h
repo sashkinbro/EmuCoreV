@@ -76,6 +76,15 @@ enum class FetchLift : uint8_t {
     Blend, // Hints::fetch_as_blend, src0 + dst * src1
     Watched, // Hints::fetch_as_blend with fetch_watched, the same on trust
     Add, // Hints::fetch_as_zero, src + dst on a float attachment (fetch_add.h)
+    Mix, // Hints::fetch_as_blend with fetch_slope, src0 + dst * src1 on a float attachment (fetch_blend.h)
+};
+
+// What a program that reads the colour does with it, as far as a half float surface is concerned
+enum class FloatFetch : uint8_t {
+    Unknown, // not looked at yet
+    Other,
+    Adds, // o = dst + s (fetch_add.h)
+    Mixes, // o = dst * f + s (fetch_blend.h, make_fetch_slope)
 };
 
 enum class FetchLiftStatus : uint8_t {

@@ -77,6 +77,21 @@ TEST(Visibility, BackFaceUsesFrontStateWhenOneSided) {
     EXPECT_EQ(effective_face(front, back, false, true).index, 4);
 }
 
+// Uncharted: Golden Abyss switches the fragment program of the back faces off once, draws one-sided and lights its scenes by reading the
+// colour. Taken for a draw without fragments, each light waited for the one before it.
+TEST(DepthStencilModel, TheBackModeOfAOneSidedDrawMeansNothing) {
+    using namespace renderer::vulkan::dsmodel;
+    constexpr auto on = SCE_GXM_FRAGMENT_PROGRAM_ENABLED, off = SCE_GXM_FRAGMENT_PROGRAM_DISABLED;
+    EXPECT_EQ(fragment_stage(false, on, off), FragmentStage::On);
+    EXPECT_EQ(fragment_stage(false, on, on), FragmentStage::On);
+    EXPECT_EQ(fragment_stage(false, off, on), FragmentStage::Off);
+    EXPECT_EQ(fragment_stage(false, off, off), FragmentStage::Off);
+    EXPECT_EQ(fragment_stage(true, on, on), FragmentStage::On);
+    EXPECT_EQ(fragment_stage(true, off, off), FragmentStage::Off);
+    EXPECT_EQ(fragment_stage(true, on, off), FragmentStage::PerFace);
+    EXPECT_EQ(fragment_stage(true, off, on), FragmentStage::PerFace);
+}
+
 TEST(Visibility, DifferentFaceEntriesSplitATwoSidedDrawOnlyWhenBothFacesSurvive) {
     using namespace renderer::vulkan::dsmodel;
     FaceState front, back;

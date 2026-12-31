@@ -817,7 +817,6 @@ struct VKRenderTarget : public renderer::RenderTarget {
 struct VKFragmentProgram : public renderer::FragmentProgram {
     vk::PipelineColorBlendAttachmentState blending;
     uint64_t blending_hash;
-    // PipelineCache::adds_to_colour: 0 = not looked at yet, 1 = no, 2 = yes
-    uint8_t adds_to_colour = 0;
+    shader::FloatFetch float_fetch = shader::FloatFetch::Unknown; // PipelineCache::float_fetch
 };
 } // namespace renderer::vulkan
