@@ -492,6 +492,8 @@ struct VertexStreamLayout {
     // some attribute of the stream is read by the vertex shader / is fetched by the vertex input
     std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> pulled{};
     std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> fetched{};
+    // the vertex input can fetch the stream only from a multiple of this
+    std::array<uint32_t, SCE_GXM_MAX_VERTEX_STREAMS> alignment{};
     std::array<RealignedVertexLayout, SCE_GXM_MAX_VERTEX_STREAMS> realigned;
 };
 
@@ -519,6 +521,8 @@ static const VertexStreamLayout &vertex_stream_layout(VertexProgram &vkvert, con
         layout->fetch_attributes[attribute.streamIndex].push_back({ attribute.offset, component_size * attribute.componentCount, component_size });
     }
     layout->max_stream_idx = max_stream_idx + 1;
+    for (int i = 0; i < layout->max_stream_idx; i++)
+        layout->alignment[i] = vertex_stream_alignment(layout->fetch_attributes[i]);
     if (!memory_mapping) {
         for (int i = 0; i < layout->max_stream_idx; i++)
             layout->realigned[i] = make_realigned_vertex_layout(i < static_cast<int>(vertex_program.streams.size()) ? vertex_program.streams[i].stride : 0, layout->fetch_attributes[i]);
@@ -603,6 +607,14 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     // is needed, i.e. always for the double buffer (its mirror copy) and, with the zero-copy methods, when a stream is copied instead of
     // read in place because it does not start in mapped memory (uploaded below)
     const bool double_buffer = context.state.mapping_method == MappingMethod::DoubleBuffer;
+    // begins where this GPU cannot fetch it: an aligned copy is fetched. Not of vertices that a program may have computed: only the
+    // mapping has those (the double buffer knows which ones they are)
+    const auto begins_odd = [&](const int i) {
+        return memory_mapping && !context.state.fetches_unaligned_vertices && state.vertex_streams[i].data && fetched[i]
+            && (double_buffer || !context.state.has_shader_store)
+            && vertex_stream_needs_aligned_copy(state.vertex_streams[i].data.address(), state.vertex_streams[i].size, layout.alignment[i]);
+    };
+    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> aligned_copy{};
     bool extent_needed = false;
     if (memory_mapping && !double_buffer) {
         bool copy_all = false;
@@ -612,7 +624,7 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
         for (int i = 0; i < max_stream_idx; i++) {
             if (!state.vertex_streams[i].data)
                 continue;
-            extent_needed |= copy_all || !context.state.mapping_span_at(state.vertex_streams[i].data.address());
+            extent_needed |= copy_all || begins_odd(i) || !context.state.mapping_span_at(state.vertex_streams[i].data.address());
         }
     }
     if (double_buffer || extent_needed) {
@@ -632,6 +644,10 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
             state.vertex_streams[attribute.streamIndex].size = std::max<size_t>(state.vertex_streams[attribute.streamIndex].size, data_length);
         }
     }
+    if (!double_buffer) {
+        for (int i = 0; i < max_stream_idx; i++)
+            aligned_copy[i] = begins_odd(i);
+    }
     if (double_buffer) {
         for (int i = 0; i < max_stream_idx; i++) {
             if (state.vertex_streams[i].data) {
@@ -640,6 +656,9 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
                     trapping.bring_pieces(state.vertex_streams[i].data.address(), static_cast<uint32_t>(state.vertex_streams[i].size), false, mem);
                     continue;
                 }
+                aligned_copy[i] = begins_odd(i);
+                if (aligned_copy[i])
+                    continue;
                 // on the PS Vita, shader stores are used most of the time to write to a vertex buffer
                 TrappedBuffer *oracle_tb = context.state.buffer_trapping.access_buffer(state.vertex_streams[i].data.address(), static_cast<uint32_t>(state.vertex_streams[i].size), mem, context.state.has_shader_store);
 #if ECV_ORACLE
@@ -674,7 +693,7 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
             continue;
         const uint64_t start = state.vertex_streams[i].data.address();
         const std::optional<GuestSpan> span = context.state.mapping_span_at(start);
-        from_mapping[i] = span && start + state.vertex_streams[i].size <= span->end;
+        from_mapping[i] = !aligned_copy[i] && span && start + state.vertex_streams[i].size <= span->end;
         if (from_mapping[i])
             mapping_room[i] = span->end - start;
         if (!from_mapping[i] && (state.vertex_streams[i].size == 0 || start + state.vertex_streams[i].size > std::numeric_limits<Address>::max()
@@ -684,7 +703,7 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
                 state.vertex_streams[i].size);
             return false;
         }
-        if (!from_mapping[i])
+        if (!from_mapping[i] && !aligned_copy[i])
             LOG_WARN_ONCE("Vertex stream at {} ({} bytes) is not inside one mapping: uploaded", log_hex(static_cast<uint32_t>(start)), state.vertex_streams[i].size);
     }
     std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> restride_streams{};

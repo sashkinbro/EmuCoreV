@@ -101,6 +101,23 @@ struct VertexFetchAttribute {
     uint32_t alignment; // component size in bytes (1, 2 or 4)
 };
 
+// Stride and offset can be right while the stream itself begins at an odd place: Ratchet & Clank: Full Frontal Assault packs the letters of
+// its menus one word after the other, half of them at an address that is no multiple of 4, with floats in them. Such a stream is fetched
+// from an aligned copy. What the address has to be a multiple of:
+inline uint32_t vertex_stream_alignment(std::span<const VertexFetchAttribute> attributes) {
+    uint32_t alignment = 1;
+    for (const VertexFetchAttribute &a : attributes)
+        alignment = std::max(alignment, a.alignment);
+    return alignment;
+}
+
+// More than this in one draw stays where it is: the copy would cost more than it repairs
+constexpr size_t LARGEST_REALIGNED_STREAM = 4 * 1024 * 1024;
+
+inline bool vertex_stream_needs_aligned_copy(uint64_t address, size_t size, uint32_t alignment) {
+    return alignment > 1 && address % alignment != 0 && size <= LARGEST_REALIGNED_STREAM;
+}
+
 struct RealignedVertexLayout {
     bool needed = false;
     uint32_t stride = 0;

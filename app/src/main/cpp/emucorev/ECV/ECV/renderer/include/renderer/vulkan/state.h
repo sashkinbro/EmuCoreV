@@ -235,6 +235,8 @@ struct VKState : public renderer::State {
     std::atomic<bool> mirrors_are_cached{ true }; // the memory of the mapped buffers of DoubleBuffer, for the processor
     // modify the behavior of trapping on vertex buffers if there are shader stores
     bool has_shader_store = false;
+    // DriverFacts::fetches_unaligned_vertices of the GPU in use
+    bool fetches_unaligned_vertices = false;
 
     // queue where we put requests that need to wait for the GPU
     Queue<WaitThreadRequest> request_queue;

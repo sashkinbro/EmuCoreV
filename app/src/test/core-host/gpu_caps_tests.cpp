@@ -353,6 +353,8 @@ TEST(GpuDriverFacts, QualcommFactsComeFromTheDriverIdAndTheVersionOnlyWithoutIt)
     // no VK_KHR_driver_properties: the stock blob reports major version >= 100
     EXPECT_TRUE(driver_facts({ vendor_id_qualcomm, 0, 512u << 22 }).present_gui_in_own_pass);
     EXPECT_TRUE(driver_facts({ vendor_id_qualcomm, 0, 24u << 22 }).swapchain_storage_unsupported);
+    EXPECT_TRUE(blob.fetches_unaligned_vertices); // the vertex fetch of the GPU, whatever the driver
+    EXPECT_TRUE(turnip.fetches_unaligned_vertices);
 }
 
 TEST(GpuDriverFacts, OtherVendorsGetNoQualcommWorkaround) {
@@ -360,6 +362,7 @@ TEST(GpuDriverFacts, OtherVendorsGetNoQualcommWorkaround) {
     EXPECT_FALSE(mali.custom_driver_capable);
     EXPECT_FALSE(mali.present_gui_in_own_pass);
     EXPECT_FALSE(mali.swapchain_storage_unsupported);
+    EXPECT_FALSE(mali.fetches_unaligned_vertices);
     const DriverFacts nvidia = driver_facts({ vendor_id_nvidia, 4, 0 });
     EXPECT_TRUE(nvidia.mprotect_on_imported_host_memory);
     EXPECT_FALSE(nvidia.custom_driver_capable);

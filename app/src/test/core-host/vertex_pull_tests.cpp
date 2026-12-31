@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 #include <renderer/shader_variant.h>
+#include <renderer/vulkan/vertex_stream.h>
 #include <shader/uniform_block.h>
 #include <shader/vertex_pull.h>
 
@@ -135,4 +136,26 @@ TEST(GxmVertexPull, ShaderKeyCoversThePulledAttributesAndOnlyThem) {
     const auto fragment = renderer::vulkan_shader_variant_key_bytes(false, hints, 0, false);
     hints.vertex_streams = nullptr;
     EXPECT_EQ(fragment, renderer::vulkan_shader_variant_key_bytes(false, hints, 0, false));
+}
+
+// Ratchet & Clank: Full Frontal Assault: the letters "PRESS START" were torn on Mali. Their vertices (20 bytes, floats in them) have the right
+// stride and offsets, but the stream begins at 0x8E4B734A.
+TEST(GxmVertexStream, AStreamThatBeginsAtAnOddPlaceIsFetchedFromAnAlignedCopy) {
+    using renderer::vulkan::VertexFetchAttribute;
+    using renderer::vulkan::vertex_stream_alignment;
+    using renderer::vulkan::vertex_stream_needs_aligned_copy;
+    const std::vector<VertexFetchAttribute> letters{ { 0, 4, 1 }, { 4, 8, 4 }, { 12, 8, 4 } }, halves{ { 0, 6, 2 }, { 8, 4, 1 } }, bytes{ { 0, 4, 1 } };
+
+    EXPECT_EQ(vertex_stream_alignment(letters), 4u);
+    EXPECT_EQ(vertex_stream_alignment(halves), 2u);
+    EXPECT_EQ(vertex_stream_alignment(bytes), 1u);
+    EXPECT_EQ(vertex_stream_alignment({}), 1u); // nothing is fetched
+
+    EXPECT_TRUE(vertex_stream_needs_aligned_copy(0x8E4B734A, 400, 4));
+    EXPECT_FALSE(vertex_stream_needs_aligned_copy(0x8E4AB7D4, 400, 4));
+    // 16 bit components may begin at any even place, bytes anywhere: they stay where they are
+    EXPECT_FALSE(vertex_stream_needs_aligned_copy(0x8E4B734A, 400, 2));
+    EXPECT_TRUE(vertex_stream_needs_aligned_copy(0x8E4B734B, 400, 2));
+    EXPECT_FALSE(vertex_stream_needs_aligned_copy(0x8E4B734B, 400, 1));
+    EXPECT_FALSE(vertex_stream_needs_aligned_copy(0x8E4B734A, renderer::vulkan::LARGEST_REALIGNED_STREAM + 1, 4));
 }
