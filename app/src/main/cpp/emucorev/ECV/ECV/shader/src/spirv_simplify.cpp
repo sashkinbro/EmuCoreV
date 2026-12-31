@@ -493,11 +493,15 @@ private:
         case spv::OpExtInst:
             switch (r.ext) {
             case GLSLstd450FMin:
-            case GLSLstd450NMin:
                 return below ? of(0) || of(1) : of(0) && of(1);
             case GLSLstd450FMax:
-            case GLSLstd450NMax:
                 return below ? of(0) && of(1) : of(0) || of(1);
+            // beside a NaN the other one comes out: a limit one of them keeps holds only where that one is a constant, or both keep it
+            case GLSLstd450NMin:
+            case GLSLstd450NMax: {
+                const auto alone = [&](const uint32_t which) { return is_constant(operand(r, which, n.b)) && of(which); };
+                return (r.ext == GLSLstd450NMin && below) || (r.ext == GLSLstd450NMax && !below) ? alone(0) || alone(1) || (of(0) && of(1)) : of(0) && of(1);
+            }
             case GLSLstd450FClamp:
             case GLSLstd450NClamp:
                 return below ? of(2) : of(1);
@@ -1745,13 +1749,22 @@ void Simplifier::range(const spv::Op op, const uint32_t ext, const uint32_t type
             high = std::max(std::fabs(n(0).low), std::fabs(n(0).high));
             break;
         case GLSLstd450FMin:
-        case GLSLstd450NMin:
             low = std::min(n(0).low, n(1).low);
             high = std::min(n(0).high, n(1).high);
             break;
         case GLSLstd450FMax:
-        case GLSLstd450NMax:
             low = std::max(n(0).low, n(1).low);
+            high = std::max(n(0).high, n(1).high);
+            break;
+        // beside a NaN the other one comes out, whatever the limits of the first; a constant is no NaN
+        case GLSLstd450NMin:
+            low = std::min(n(0).low, n(1).low);
+            high = is_constant(a[1]) ? n(1).high : is_constant(a[0]) ? n(0).high
+                                                                     : std::max(n(0).high, n(1).high);
+            break;
+        case GLSLstd450NMax:
+            low = is_constant(a[1]) ? n(1).low : is_constant(a[0]) ? n(0).low
+                                                                   : std::min(n(0).low, n(1).low);
             high = std::max(n(0).high, n(1).high);
             break;
         case GLSLstd450FClamp:
@@ -3662,8 +3675,15 @@ void Simplifier::find_numbers() {
             case GLSLstd450FMax:
                 is_number[i] = number(0) && number(1);
                 break;
+            case GLSLstd450NMin:
+            case GLSLstd450NMax:
+                is_number[i] = number(0) || number(1);
+                break;
             case GLSLstd450FClamp:
                 is_number[i] = number(0) && number(1) && number(2);
+                break;
+            case GLSLstd450NClamp:
+                is_number[i] = number(1) && number(2);
                 break;
             case GLSLstd450FAbs:
             case GLSLstd450Exp2:
@@ -3711,6 +3731,7 @@ void Simplifier::limit_numbers() {
         if (!test)
             continue;
         List<uint32_t> values_in, limits, before, lower; // the lanes; those of the limit already put on them
+        bool nan_ends = false;
         for (uint32_t lane = 0; lane < r.lanes; lane++) {
             const uint32_t condition = operand(r, 0, lane), limit = operand(r, 1, lane), v = operand(r, 2, lane);
             if (source(condition, test->op) != test || !is_constant(limit) || nodes[limit].low == 0.0f || operand(*test, 0, nodes[condition].b) != v
@@ -3720,10 +3741,13 @@ void Simplifier::limit_numbers() {
             limits.push_back(limit);
             const Rec *other = source(v, spv::OpExtInst);
             const uint32_t at = nodes[v].b;
-            if (other && other->ext == (upper ? GLSLstd450FMax : GLSLstd450FMin) && is_constant(operand(*other, 1, at))
+            const bool tolerant = other && other->ext == (upper ? GLSLstd450NMax : GLSLstd450NMin); // the limit it puts takes the place of a NaN
+            // (NClamp puts the lower limit first: a NaN becomes that one)
+            if (other && ((tolerant && upper) || other->ext == (upper ? GLSLstd450FMax : GLSLstd450FMin)) && is_constant(operand(*other, 1, at))
                 && (upper ? nodes[operand(*other, 1, at)].low <= nodes[limit].low : nodes[operand(*other, 1, at)].low >= nodes[limit].low)) {
                 before.push_back(operand(*other, 0, at));
                 lower.push_back(operand(*other, 1, at));
+                nan_ends |= tolerant;
             }
         }
         if (limits.size() != r.lanes)
@@ -3736,7 +3760,7 @@ void Simplifier::limit_numbers() {
             const List<uint32_t> &least = upper ? lower : limits, &most = upper ? limits : lower;
             list.insert(list.end(), least.begin(), least.end());
             list.insert(list.end(), most.begin(), most.end());
-            one.ext = GLSLstd450FClamp;
+            one.ext = nan_ends ? GLSLstd450NClamp : GLSLstd450FClamp;
             one.operand_count = 3;
             one.operand_first = put_list(list);
         } else {

@@ -449,9 +449,9 @@ spv::Id USSETranslatorVisitor::do_alu_op(Instruction &inst, const Imm4 source_ma
         case Opcode::VF16MUL:
             return widen(m_b.createBinOp(spv::OpFMul, type, half->id(0), half->id(1)), half->bound(0) * half->bound(1));
         case Opcode::VF16MIN:
-            return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450FMin, { half->id(0), half->id(1) }), larger);
+            return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450NMin, { half->id(0), half->id(1) }), larger);
         case Opcode::VF16MAX:
-            return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450FMax, { half->id(0), half->id(1) }), larger);
+            return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450NMax, { half->id(0), half->id(1) }), larger);
         case Opcode::VF16FRC:
             if (inst.opr.src1.is_same(inst.opr.src2, source_mask))
                 return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450Fract, { half->id(0) }), 1.0f);
@@ -520,13 +520,15 @@ spv::Id USSETranslatorVisitor::do_alu_op(Instruction &inst, const Imm4 source_ma
 
     case Opcode::VMIN:
     case Opcode::VF16MIN: {
-        result = m_b.createBuiltinCall(source_type, std_builtins, GLSLstd450FMin, { vsrc1, vsrc2 });
+        // of a NaN and a number the console takes the number (vita-real/probe/nanin.c); FMin leaves it to the GPU's compiler, which chose
+        // one or the other by what stood around it: beams of Killzone were white, black or right
+        result = m_b.createBuiltinCall(source_type, std_builtins, GLSLstd450NMin, { vsrc1, vsrc2 });
         break;
     }
 
     case Opcode::VMAX:
     case Opcode::VF16MAX: {
-        result = m_b.createBuiltinCall(source_type, std_builtins, GLSLstd450FMax, { vsrc1, vsrc2 });
+        result = m_b.createBuiltinCall(source_type, std_builtins, GLSLstd450NMax, { vsrc1, vsrc2 });
         break;
     }
 

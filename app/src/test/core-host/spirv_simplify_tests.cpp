@@ -179,6 +179,29 @@ TEST(SpirvSimplify, ANumberIsLimitedByOneInstruction) {
     }
 }
 
+// Of a NaN and a number the minimum and the maximum of the console are the number. A maximum with a constant is never a NaN, so it is one clamp with the
+// upper limit; a minimum of something "between 0 and 1" and 2 can be 2.
+TEST(SpirvSimplify, BesideANanTheOtherNumberComesOut) {
+    const auto exts = [](const std::vector<uint32_t> &code) {
+        std::map<uint32_t, int> found;
+        for (size_t pc = 5; pc < code.size(); pc += code[pc] >> 16)
+            if ((code[pc] & 0xFFFFu) == spv::OpExtInst)
+                found[code[pc + 4]]++;
+        return found;
+    };
+    constexpr uint32_t f_clamp = 43, n_min = 79, n_clamp = 81;
+    auto code = module_of(kNanEnds);
+    ASSERT_TRUE(shader::simplify_spirv(code));
+    EXPECT_EQ(count_ops(code)[spv::OpSelect], 0);
+    EXPECT_EQ(exts(code), (std::map<uint32_t, int>{ { n_clamp, 1 } }));
+
+    code = module_of(kNanBeside);
+    ASSERT_TRUE(shader::simplify_spirv(code));
+    EXPECT_EQ(exts(code)[f_clamp], 1);
+    EXPECT_EQ(exts(code)[n_min], 1);
+    EXPECT_EQ(count_ops(code)[spv::OpSelect] + exts(code)[37], 1); // the limit after it stays, as one instruction or as two
+}
+
 // The square of a vector is never below 0 and one within one stays small, like 2 to the power of a small number: no saturation for them.
 // The lane the programs fill up with 0 . 1 goes out of a square; in the product of two vectors it decides the sign of a zero and stays.
 TEST(SpirvSimplify, ADotProductIsAsLargeAsItsVectors) {
