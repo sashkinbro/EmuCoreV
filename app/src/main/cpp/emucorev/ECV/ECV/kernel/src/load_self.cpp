@@ -17,6 +17,7 @@
 
 #include <cpu/functions.h>
 #include <cpu/translate_ahead.h>
+#include <kernel/import_bridge.h>
 #include <kernel/load_self.h>
 #include <kernel/relocation.h>
 #include <kernel/state.h>
@@ -882,6 +883,14 @@ SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std
     }
 
     sceKernelModuleInfo->state = module_info->type;
+
+    for (const SceKernelSegmentInfo &segment : sceKernelModuleInfo->segments) {
+        constexpr uint32_t executable = 1;
+        if (segment.size == 0 || !(segment.perms & executable))
+            continue;
+        const size_t repaired = import_bridge::spare_registers_of_caller({ segment.vaddr.cast<uint32_t>().get(mem), segment.filesz / sizeof(uint32_t) });
+        LOG_INFO_IF(repaired > 0, "{}: {} replaced imports no longer destroy a register of their caller", self_path, repaired);
+    }
 
     LOG_INFO("Linking {} {}...", is_self ? "SELF" : "ELF", self_path);
     if (self_path.contains("eboot.bin"))

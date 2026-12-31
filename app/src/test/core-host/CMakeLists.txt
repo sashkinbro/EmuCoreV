@@ -85,7 +85,7 @@ add_executable(core_host_tests
     license_text_tests.cpp
     thread_attr_tests.cpp
     overlay_invisible_tests.cpp
-    guest_scheduler_tests.cpp
+    guest_scheduler_tests.cpp import_bridge_tests.cpp
     texture_rules_tests.cpp
     adpf_thread_scan_tests.cpp
     flip_pace_tests.cpp
