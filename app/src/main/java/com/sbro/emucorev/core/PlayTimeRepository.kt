@@ -4,6 +4,7 @@
 package com.sbro.emucorev.core
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -173,7 +174,6 @@ class PlayTimeRepository(private val context: Context) {
     }
 
     private fun writeSessionsLocked(sessions: List<PlayTimeSession>) {
-        playTimeFile.parentFile?.mkdirs()
         val root = JSONObject()
         val array = JSONArray()
         sessions.sortedBy { it.startedAt }.forEach { session ->
@@ -189,6 +189,9 @@ class PlayTimeRepository(private val context: Context) {
             )
         }
         root.put("sessions", array)
-        playTimeFile.writeText(root.toString())
+        // A list that cannot be written (storage full, file of another user) costs a row, never the game that is starting.
+        // Written beside and moved over, so the hours already played stay whole.
+        runCatching { AtomicTextFile.write(playTimeFile, root.toString()) }
+            .onFailure { Log.w("PlayTimeRepository", "The play time was not written", it) }
     }
 }
