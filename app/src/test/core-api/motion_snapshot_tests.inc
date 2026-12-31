@@ -25,7 +25,7 @@ TEST(MotionSnapshot, RealGuestSamplingSettingsAndOrientationSurviveCodecRestore)
     const auto saved = env.motion.capture_snapshot();
     emucorev::savestate::BufferWriter encoded;
     emucorev::savestate::write_motion_snapshot(encoded, saved);
-    ASSERT_EQ(encoded.size(), 198u);
+    ASSERT_EQ(encoded.size(), 199u);
     ASSERT_EQ(export_sceMotionStopSampling(env, 0, "motion-test"), SCE_MOTION_OK);
     ASSERT_EQ(export_sceMotionGetState(env, 0, "motion-test", &before), SCE_MOTION_ERROR_NOT_SAMPLING);
     ASSERT_EQ(export_sceMotionRotateYaw(env, 0, "motion-test", 1.0f), SCE_MOTION_OK);

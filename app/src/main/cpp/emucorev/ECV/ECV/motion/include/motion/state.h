@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <motion/compass.h>
 #include <motion/motion_input.h>
 #include <motion/sensor_history.h>
 
@@ -41,12 +42,14 @@ struct MotionState {
         uint64_t last_gyro_timestamp = 0, last_accel_timestamp = 0;
         uint64_t last_updated_gyro_timestamp = 0, last_updated_accel_timestamp = 0;
         MotionInput::Snapshot data;
+        uint8_t compass = 0; // Compass::saved
     };
     Snapshot capture_snapshot() const;
     static bool validate_snapshot(const Snapshot &snapshot, std::string &error);
     bool apply_snapshot(const Snapshot &snapshot, std::string &error);
     static Snapshot legacy_snapshot();
     MotionInput motion_data;
+    Compass compass; // the times are those of host_clock
     uint32_t last_counter = 0;
     uint64_t last_gyro_timestamp = 0;
     uint64_t last_accel_timestamp = 0;

@@ -97,7 +97,7 @@ add_executable(core_host_tests
     ring_reuse_tests.cpp unread_frames_tests.cpp serial_worker_tests.cpp program_sources_tests.cpp location_map_tests.cpp code_table_tests.cpp render_thread_tools_tests.cpp
     default_uniform_reservation_tests.cpp
     uniform_write_tests.cpp
-    sensor_history_tests.cpp
+    sensor_history_tests.cpp compass_tests.cpp
     vertex_pull_tests.cpp
     pkg_staging_tests.cpp
     arena_pins_tests.cpp

@@ -88,9 +88,9 @@ int main(){int failed=0;auto check=[&](bool ok,const char *n){printf("%s %s\n",o
  check(env.touch.touch_buffer_idx==63&&env.touch.curr_touch_id[0]==127&&env.touch.touch_buffers[63][0].report[0].x==125&&env.touch.touch_buffers[63][0].timeStamp==123456,"guest touch ring and contact IDs round trip");
  auto truncated=writer.input;truncated.pop_back();check(!preflight_input(truncated,error),"truncated input state rejected before mutation");
  auto unsupported=writer.input;unsupported[48]=3;check(!preflight_input(unsupported,error),"unknown input extension rejected");
- auto touch_v1=writer.input;touch_v1[48]=1;touch_v1.resize(touch_v1.size()-198);
+ auto touch_v1=writer.input;touch_v1[48]=1;touch_v1.resize(touch_v1.size()-199);
  check(preflight_input(touch_v1,error),"old touch-only version remains loadable");
- auto invalid_motion=writer.input;invalid_motion[invalid_motion.size()-198+4]=2;
+ auto invalid_motion=writer.input;invalid_motion[invalid_motion.size()-199+4]=2;
  env.touch.last_vcount[0]=777;
  check(!read_input(env,invalid_motion,error)&&env.touch.last_vcount[0]==777,"malformed motion rejected before touch timeline mutation");
  env.touch.last_vcount[0]=777;check(!read_input(env,truncated,error)&&env.touch.last_vcount[0]==777,"invalid input cannot change live cursors");

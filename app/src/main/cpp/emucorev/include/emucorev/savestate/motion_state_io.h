@@ -5,7 +5,7 @@
 
 namespace emucorev::savestate {
 inline void write_motion_snapshot(BufferWriter &writer, const MotionState::Snapshot &snapshot) {
-    writer.u32(1);
+    writer.u32(2);
     writer.boolean(snapshot.is_sampling);
     writer.u32(snapshot.last_counter);
     writer.u64(snapshot.last_gyro_timestamp);
@@ -22,10 +22,12 @@ inline void write_motion_snapshot(BufferWriter &writer, const MotionState::Snaps
     vec(s.basic_orientation); vec(s.basic_orientation_base); writer.value(s.reset_counter);
     writer.boolean(s.reset_enabled); writer.boolean(s.bias_enabled); writer.boolean(s.deadband_enabled);
     writer.boolean(s.tilt_correction_enabled); writer.boolean(s.only_accelerometer);
+    writer.value(snapshot.compass);
 }
 
 inline bool read_motion_snapshot(BufferReader &reader, MotionState::Snapshot &snapshot, std::string &error) {
-    if (reader.u32() != 1) {
+    const uint32_t version = reader.u32();
+    if (version != 1 && version != 2) {
         error = "unsupported motion input state";
         return false;
     }
@@ -46,6 +48,8 @@ inline bool read_motion_snapshot(BufferReader &reader, MotionState::Snapshot &sn
     vec(s.basic_orientation); vec(s.basic_orientation_base); s.reset_counter = reader.value<float>();
     s.reset_enabled = reader.boolean(); s.bias_enabled = reader.boolean(); s.deadband_enabled = reader.boolean();
     s.tilt_correction_enabled = reader.boolean(); s.only_accelerometer = reader.boolean();
+    if (version == 2)
+        staged.compass = reader.value<uint8_t>();
     if (!reader.ok() || !MotionState::validate_snapshot(staged, error)) {
         if (error.empty()) error = "invalid motion input state";
         return false;

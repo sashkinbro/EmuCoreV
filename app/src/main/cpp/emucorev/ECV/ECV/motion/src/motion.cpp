@@ -118,6 +118,7 @@ void MotionState::reset_runtime_locked() {
     last_updated_accel_timestamp = 0;
     gyro_clock = {};
     accel_clock = {};
+    compass = {};
     minimum_event_timestamp = 0;
     history.clear();
 }
@@ -137,7 +138,7 @@ uint64_t MotionState::SensorClock::map(uint64_t raw, uint64_t latest) {
 MotionState::Snapshot MotionState::capture_snapshot() const {
     const std::lock_guard lock(mutex);
     return { is_sampling, last_counter, last_gyro_timestamp, last_accel_timestamp,
-        last_updated_gyro_timestamp, last_updated_accel_timestamp, motion_data.capture_snapshot() };
+        last_updated_gyro_timestamp, last_updated_accel_timestamp, motion_data.capture_snapshot(), compass.saved(host_clock::ticks_ns() / 1000) };
 }
 
 bool MotionState::validate_snapshot(const Snapshot &s, std::string &error) {
@@ -145,6 +146,10 @@ bool MotionState::validate_snapshot(const Snapshot &s, std::string &error) {
         || s.last_gyro_timestamp == UINT64_MAX || s.last_accel_timestamp == UINT64_MAX
         || s.last_updated_gyro_timestamp == UINT64_MAX || s.last_updated_accel_timestamp == UINT64_MAX) {
         error = "invalid motion sample clock";
+        return false;
+    }
+    if (!Compass::can_restore(s.compass)) {
+        error = "invalid compass state";
         return false;
     }
     return MotionInput::validate_snapshot(s.data, error);
@@ -160,6 +165,7 @@ bool MotionState::apply_snapshot(const Snapshot &s, std::string &error) {
         start_sensor_sampling_locked();
     is_sampling = s.is_sampling;
     motion_data.apply_snapshot(s.data);
+    compass.restore(s.compass, host_clock::ticks_ns() / 1000);
     last_counter = s.last_counter;
     last_gyro_timestamp = s.last_gyro_timestamp;
     last_accel_timestamp = s.last_accel_timestamp;

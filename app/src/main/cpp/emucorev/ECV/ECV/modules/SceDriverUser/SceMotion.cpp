@@ -21,6 +21,7 @@
 #include <motion/functions.h>
 #include <motion/motion.h>
 
+#include <util/host_clock.h>
 #include <util/tracy.h>
 TRACY_MODULE_NAME(SceMotion);
 
@@ -68,7 +69,8 @@ EXPORT(SceBool, sceMotionGetGyroBiasCorrection) {
 
 EXPORT(SceBool, sceMotionGetMagnetometerState) {
     TRACY_FUNC(sceMotionGetMagnetometerState);
-    return UNIMPLEMENTED();
+    const std::lock_guard guard(emuenv.motion.mutex);
+    return emuenv.motion.compass.is_on();
 }
 
 // Answers and records measured on the console (programs twin44 and twin45)
@@ -127,12 +129,8 @@ EXPORT(int, sceMotionGetState, SceMotionState *motionState) {
         memcpy(&motionState->deviceQuat, &dev_quat, sizeof(motionState->deviceQuat));
 
         *reinterpret_cast<decltype(dev_quat.ToMatrix()) *>(&motionState->rotationMatrix) = dev_quat.ToMatrix();
-        // not right, but we can't do better without a magnetometer
-        memcpy(&motionState->nedMatrix, &motionState->rotationMatrix, sizeof(motionState->nedMatrix));
 
         motionState->hostTimestamp = motionState->timestamp;
-        // set it as unstable because we don't have one
-        motionState->magnFieldStability = SCE_MOTION_MAGNETIC_FIELD_UNSTABLE;
         motionState->dataInfo = 0;
     } else {
         // put some default values
@@ -144,13 +142,19 @@ EXPORT(int, sceMotionGetState, SceMotionState *motionState) {
         motionState->hostTimestamp = timestamp;
 
         motionState->acceleration.z = -1.0;
-        motionState->deviceQuat.z = 1;
+        motionState->deviceQuat.w = 1;
         for (int i = 0; i < 4; i++) {
-            // identity matrices
+            // identity matrix
             reinterpret_cast<float *>(&motionState->rotationMatrix.x.x)[i * 4 + i] = 1;
-            reinterpret_cast<float *>(&motionState->nedMatrix.x.x)[i * 4 + i] = 1;
         }
     }
+
+    static_assert(sizeof(Compass::Matrix) == sizeof(motionState->nedMatrix));
+    Compass::Matrix rotation;
+    memcpy(rotation.data(), &motionState->rotationMatrix, sizeof(rotation));
+    const Compass::Matrix directions = emuenv.motion.compass.north_east_down(rotation);
+    memcpy(&motionState->nedMatrix, directions.data(), sizeof(directions));
+    motionState->magnFieldStability = emuenv.motion.compass.is_stable(host_clock::ticks_ns() / 1000) ? SCE_MOTION_MAGNETIC_FIELD_VERYSTABLE : SCE_MOTION_MAGNETIC_FIELD_UNSTABLE;
 
     motionState->basicOrientation = get_basic_orientation(emuenv.motion);
     return SCE_MOTION_OK;
@@ -184,12 +188,16 @@ EXPORT(int, sceMotionInitLibraryExt) {
 
 EXPORT(int, sceMotionMagnetometerOff) {
     TRACY_FUNC(sceMotionMagnetometerOff);
-    return UNIMPLEMENTED();
+    const std::lock_guard guard(emuenv.motion.mutex);
+    emuenv.motion.compass.switch_off(host_clock::ticks_ns() / 1000);
+    return SCE_MOTION_OK;
 }
 
 EXPORT(int, sceMotionMagnetometerOn) {
     TRACY_FUNC(sceMotionMagnetometerOn);
-    return UNIMPLEMENTED();
+    const std::lock_guard guard(emuenv.motion.mutex);
+    emuenv.motion.compass.switch_on(host_clock::ticks_ns() / 1000);
+    return SCE_MOTION_OK;
 }
 
 EXPORT(int, sceMotionReset) {
