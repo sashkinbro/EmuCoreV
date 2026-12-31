@@ -223,6 +223,8 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     bool need_buffer_sync = false;
     // the post step makes the guest's bytes out of the mapped buffer itself (its components are in another order there)
     bool post_sync_from_mirror = false;
+    // the post step puts the pixels in the order of a swizzled or tiled surface (VKSurfaceCache::ordered_on_request)
+    bool post_sync_ordered = false;
 
     // the surface is synced only for GPU raw buffer reads: keep the data in the mapped
     // GPU buffer but skip the write-back to guest RAM (a CPU-side write-back would trip the
@@ -260,6 +262,7 @@ struct PostSurfaceSync {
     uint32_t width = 0;
     uint32_t height = 0;
     bool from_mirror = false; // ColorSurfaceCacheInfo::post_sync_from_mirror
+    SurfaceTiling tiling = SurfaceTiling::Linear; // the order the bytes are to be put in
     // written rectangle
     int32_t rect_x0 = 0;
     int32_t rect_y0 = 0;
@@ -288,6 +291,7 @@ inline PostSurfaceSync make_post_surface_sync(const ColorSurfaceCacheInfo &surfa
     job.rect_width = surface.post_sync_width;
     job.rect_height = surface.post_sync_height;
     job.from_mirror = surface.post_sync_from_mirror;
+    job.tiling = surface.post_sync_ordered ? surface.tiling : SurfaceTiling::Linear;
     if (surface.copy_buffer) {
         job.readback = surface.copy_buffer->mapped_data;
         job.readback_buffer = surface.copy_buffer;
@@ -618,6 +622,13 @@ private:
     std::atomic<bool> any_asked{ false };
     // the scene that has just ended need not be copied
     bool leave_on_gpu(ColorSurfaceCacheInfo &info);
+    // A swizzled or tiled picture is written to memory only where somebody reads it (renderer/pixel_order.h)
+    bool ordered_on_request(const ColorSurfaceCacheInfo &info) const;
+    // New pictures come over them, nobody has read them: they are not fetched any more
+    void forget_ordered(const DrawnPicture &newer);
+    static DrawnPicture drawn_picture(const ColorSurfaceCacheInfo &info) {
+        return { info.data.address(), info.data.address() + static_cast<uint64_t>(info.total_bytes), info.last_render_seq, info.tiling == SurfaceTiling::Linear };
+    }
     void bring_back_left(Address begin, uint64_t end, bool wait);
     void bring_back(ColorSurfaceCacheInfo &info);
     void end_open_segment(VKContext &context);

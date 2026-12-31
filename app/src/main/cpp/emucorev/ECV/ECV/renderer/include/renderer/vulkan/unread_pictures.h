@@ -17,6 +17,23 @@
 
 namespace renderer::vulkan {
 
+// A picture in memory: its bytes, and when it was drawn (a number that only grows)
+struct DrawnPicture {
+    uint64_t begin = 0, end = 0;
+    uint64_t drawn = 0;
+    bool row_by_row = true; // not swizzled or tiled
+
+    bool shares_memory_with(const DrawnPicture &other) const { return begin < other.end && other.begin < end; }
+
+    // Swizzled and tiled pictures are read right after they were drawn or never. So one that still waits for a reader is given up as soon
+    // as something newer lies over it, and does not have to be copied before.
+    bool gives_way_to(const DrawnPicture &newer) const { return !row_by_row && drawn < newer.drawn && shares_memory_with(newer); }
+
+    // Whether it has to be copied at once because the memory belongs to another one as well. Not for those that give way: the memory
+    // would get nothing of a picture drawn where an old one is still known.
+    bool minds(const DrawnPicture &other) const { return row_by_row && shares_memory_with(other); }
+};
+
 class UnreadPictures {
 public:
     static constexpr uint64_t frames_to_begin = 4; // without a reader, from the first picture on

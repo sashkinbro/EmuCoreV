@@ -15,6 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <renderer/pixel_order.h>
+#include <renderer/present_rows.h>
 #include <renderer/vulkan/surface_cache.h>
 
 #include <gxm/functions.h>
@@ -1234,8 +1236,9 @@ surface_policy::Writeback VKSurfaceCache::write_back_before_destroy(ColorSurface
     if (!info.texture.image || !info.data || info.total_bytes == 0)
         return surface_policy::Writeback::SkipUnsupportedLayout;
     // the new surface may take its first content from there: not before it has come
+    // (only a surface stored row by row does)
     if (info.left_on_gpu)
-        bring_back(info.data.address(), static_cast<uint64_t>(info.data.address()) + info.total_bytes, true);
+        bring_back(info.data.address(), static_cast<uint64_t>(info.data.address()) + info.total_bytes, info.tiling == SurfaceTiling::Linear);
     const surface_policy::Writeback decision = writeback_decision(info, mem);
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
@@ -1971,6 +1974,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     const bool carries_raw_image = state.features.preserve_f16_nan_as_u16 && base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && raw_copy_chosen;
     const uint64_t incoming_bytes = static_cast<uint64_t>(width) * height * vk::blockSize(vk_format) * (carries_raw_image ? 2 : 1);
     // the new surface goes over what others have drawn here
+    forget_ordered({ address, static_cast<uint64_t>(address) + total_surface_size, op_seq + 1 });
     bring_back(address, static_cast<uint64_t>(address) + total_surface_size, false);
     ColorSurfaceCacheInfo &info_added = claim_color_slot(mem, incoming_bytes);
     const bool reused_for_other_store = info_added.data && info_added.data.address() != address;
@@ -2112,7 +2116,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     // CPU-visible the moment the scene's notification fires. Every scene on a linear surface
     // is therefore written back at scene end. Only those that nobody reads wait for their first
     // reader, who then waits for them (leave_on_gpu).
-    *info_added.need_surface_sync = color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR;
+    // The memory of a swizzled or tiled one is right as well, but such pictures are hardly ever read: they always wait for a reader.
+    *info_added.need_surface_sync = color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR || ordered_on_request(info_added);
     // the trap still catches CPU writes, which invalidate the cached image
     if (can_mprotect_mapped_memory)
         arm_guest_trap(mem, info_added);
@@ -4214,9 +4219,30 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
     }
 }
 
+bool VKSurfaceCache::ordered_on_request(const ColorSurfaceCacheInfo &info) const {
+    return info.tiling != SurfaceTiling::Linear && state.mapping_method == MappingMethod::DoubleBuffer && state.guest_forward.started()
+        && !format_need_additional_memory(info.format)
+        && PixelOrder::known(info.tiling == SurfaceTiling::Swizzled, info.original_width, info.original_height, info.stride_bytes * 8 / gxm::bits_per_pixel(info.format));
+}
+
+void VKSurfaceCache::forget_ordered(const DrawnPicture &newer) {
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    std::erase_if(left_ranges, [&](const LeftRange &left) {
+        const auto found = color_address_lookup.find(static_cast<Address>(left.begin));
+        if (found == color_address_lookup.end() || !found->second->left_on_gpu || !drawn_picture(*found->second).gives_way_to(newer))
+            return false;
+        const Address address = found->first;
+        found->second->left_on_gpu = false;
+        std::erase_if(context.pending_buffer_syncs, [&](const BufferSyncRequest &request) { return request.left_on_gpu && request.location == address; });
+        state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([&state = this->state, address]() { state.guest_forward.arrived(address); }) });
+        return true;
+    });
+}
+
 bool VKSurfaceCache::leave_on_gpu(ColorSurfaceCacheInfo &info) {
+    const bool ordered = ordered_on_request(info);
     if (state.mapping_method != MappingMethod::DoubleBuffer || !state.guest_forward.started() || info.gpu_read_sync_only
-        || info.tiling != SurfaceTiling::Linear || !format_support_surface_sync(info.format) || !info.data || info.total_bytes == 0
+        || (info.tiling != SurfaceTiling::Linear && !ordered) || !format_support_surface_sync(info.format) || !info.data || info.total_bytes == 0
         || info.written_x1 <= info.written_x0 || info.written_y1 <= info.written_y0)
         return false;
     const uint64_t frame = static_cast<VKContext *>(state.context)->frame_timestamp;
@@ -4231,13 +4257,13 @@ bool VKSurfaceCache::leave_on_gpu(ColorSurfaceCacheInfo &info) {
         }
     }
     const uint64_t begin = info.data.address(), end = begin + info.total_bytes;
-    if (!unread_pictures.unread(info.data.address(), frame, info.first_frame) || !state.mirror_of(info.data.address(), info.total_bytes))
+    if (!unread_pictures.unread(info.data.address(), frame, ordered ? 0 : info.first_frame) || !state.mirror_of(info.data.address(), info.total_bytes))
         return false;
     // where two of them share memory, their order matters
     for (const auto &[address, other] : color_address_lookup) {
         if (address >= end)
             break;
-        if (other != &info && other->texture.image && static_cast<uint64_t>(address) + other->total_bytes > begin)
+        if (other != &info && other->texture.image && drawn_picture(info).minds(drawn_picture(*other)))
             return false;
     }
     if (!info.left_on_gpu) {
@@ -4431,6 +4457,8 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
     if (last_written_surface == nullptr || !*last_written_surface->need_surface_sync)
         return nullptr;
 
+    if (!left_ranges.empty())
+        forget_ordered(drawn_picture(*last_written_surface));
     if (!sync_whole_surface && leave_on_gpu(*last_written_surface)) {
         ColorSurfaceCacheInfo *const left = std::exchange(last_written_surface, nullptr);
         left->repack_sync_owed = false;
@@ -4442,6 +4470,10 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
         left->post_sync_from_mirror = false;
         return left;
     }
+    const bool ordered = ordered_on_request(*last_written_surface);
+    if (ordered && !sync_whole_surface && unread_pictures.unread(last_written_surface->data.address(), static_cast<VKContext *>(state.context)->frame_timestamp, 0))
+        return nullptr; // it cannot wait for a reader, and there has been none
+    last_written_surface->post_sync_ordered = ordered;
     // It was left there until now, and somebody has looked beside it: this write-back brings all of it, not only what this scene has drawn
     const bool comes_back = last_written_surface->left_on_gpu;
     if (comes_back) {
@@ -4488,7 +4520,7 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
     }
 
     const uint32_t pixel_stride = (last_written_surface->stride_bytes * 8) / gxm::bits_per_pixel(last_written_surface->format);
-    const bool needs_copy_buffer = format_need_additional_memory(last_written_surface->format) || surface_sync_needs_u4u4u4u4_repack(*last_written_surface) || surface_sync_needs_cpu_repack(*last_written_surface);
+    const bool needs_copy_buffer = format_need_additional_memory(last_written_surface->format) || surface_sync_needs_u4u4u4u4_repack(*last_written_surface) || surface_sync_needs_cpu_repack(*last_written_surface) || ordered;
 
     // For macrotile-sync surfaces at non-integer scale factors, clamp the sync
     // to only the rendered macroblocks.
@@ -4910,15 +4942,9 @@ static const uint8_t *finished_readback(const PostSurfaceSync &job, const size_t
     return cached.data();
 }
 
-// `to` gets stride_bytes for each row
-static void make_guest_rows(const PostSurfaceSync &job, uint8_t *to, const uint32_t first_row, const uint32_t rows) {
-    const uint32_t pixel_stride = (job.stride_bytes * 8) / gxm::bits_per_pixel(job.format);
+// the guest's bytes of these pixels, for the formats made_from_readback()
+static void convert_rows(const PostSurfaceSync &job, uint8_t *to, const uint8_t *from, const uint32_t pixel_stride, const uint32_t rows) {
     const uint32_t pixels = pixel_stride * rows;
-    const size_t host_row_bytes = static_cast<size_t>(pixel_stride) * vk::blockSize(job.host_format);
-    if (pixels == 0)
-        return;
-    const uint8_t *const from = finished_readback(job, first_row * host_row_bytes, rows * host_row_bytes);
-
     if (surface_sync_needs_u4u4u4u4_repack(job.format, job.host_format)) {
         pack_rgba8_to_r4g4b4a4(to, from, pixel_stride, rows);
     } else if (surface_sync_needs_f10_repack(job.format, job.host_format)) {
@@ -4940,6 +4966,39 @@ static void make_guest_rows(const PostSurfaceSync &job, uint8_t *to, const uint3
     }
 }
 
+// `to` gets stride_bytes for each row
+static void make_guest_rows(const PostSurfaceSync &job, uint8_t *to, const uint32_t first_row, const uint32_t rows) {
+    const uint32_t pixel_stride = (job.stride_bytes * 8) / gxm::bits_per_pixel(job.format);
+    const size_t host_row_bytes = static_cast<size_t>(pixel_stride) * vk::blockSize(job.host_format);
+    if (pixel_stride * rows != 0)
+        convert_rows(job, to, finished_readback(job, first_row * host_row_bytes, rows * host_row_bytes), pixel_stride, rows);
+}
+
+// The memory of a swizzled or tiled picture, chunk by chunk, out of the rows the GPU has copied
+static GuestForward::Rows ordered_rows(const PostSurfaceSync &job) {
+    const PixelOrder order(job.tiling == SurfaceTiling::Swizzled, job.width, job.height);
+    const uint32_t guest_bytes = gxm::bits_per_pixel(job.format) / 8, chunk_bytes = order.chunk_pixels() * guest_bytes;
+    return { static_cast<const uint8_t *>(job.readback), job.address, chunk_bytes, chunk_bytes, order.chunks(),
+        std::make_shared<const GuestForward::Make>([job, order, guest_bytes, chunk_bytes](uint8_t *to, const uint32_t first, const uint32_t count) {
+            const uint32_t host_bytes = static_cast<uint32_t>(vk::blockSize(job.host_format)), side = order.side();
+            const bool convert = made_from_readback(job), reorder = !convert && job.swizzle_r != vk::ComponentSwizzle::eR && format_support_swizzle(job.format);
+            if (job.readback_needs_invalidate && job.readback_allocation)
+                vkutil::invalidate_allocation(job.readback_allocation, 0, job.readback_size);
+            alignas(16) std::array<uint8_t, PixelOrder::kSide * 16> copied, line;
+            for (uint32_t chunk = first; chunk < first + count; chunk++, to += chunk_bytes) {
+                const auto [x, y] = order.corner(chunk);
+                for (uint32_t row = 0; row < side; row++) {
+                    copy_from_shared(copied.data(), static_cast<const uint8_t *>(job.readback) + (static_cast<size_t>(y + row) * job.width + x) * host_bytes, static_cast<size_t>(side) * host_bytes);
+                    if (convert)
+                        convert_rows(job, line.data(), copied.data(), side, 1);
+                    else if (reorder)
+                        order_components(copied.data(), side, job);
+                    order.place_row(to, row, convert ? line.data() : copied.data(), guest_bytes);
+                }
+            }
+        }) };
+}
+
 // The part of the guest's memory that was drawn
 static GuestForward::Rows written_rows(const PostSurfaceSync &job) {
     const uint32_t pixel_bytes = gxm::bits_per_pixel(job.format) / 8;
@@ -4951,6 +5010,8 @@ static GuestForward::Rows written_rows(const PostSurfaceSync &job) {
 }
 
 bool VKSurfaceCache::defer_post_surface_sync(const PostSurfaceSync &job) {
+    if (job.tiling != SurfaceTiling::Linear && job.address && job.readback && job.readback_buffer)
+        return state.guest_forward.defer(ordered_rows(job));
     if (job.from_mirror && job.address && job.stride_bytes != 0 && job.height != 0) {
         GuestForward::Rows drawn = written_rows(job);
         drawn.source = state.mirror_of(drawn.first, drawn.end() - drawn.first);
@@ -5004,16 +5065,38 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
         return;
     }
 
+    const auto there = [&mem](const uint64_t from, const uint64_t to) { return to <= UINT32_MAX && is_valid_addr_range(mem, static_cast<Address>(from), static_cast<Address>(to)); };
+    if (job.tiling != SurfaceTiling::Linear) {
+        if (!job.readback)
+            return;
+        const GuestForward::Rows drawn = ordered_rows(job);
+        std::vector<uint8_t> chunk(drawn.stride);
+        for (uint32_t i = 0; i < drawn.count; i++) {
+            const uint64_t at = drawn.first + static_cast<uint64_t>(i) * drawn.stride;
+            if (!there(at, at + drawn.stride))
+                continue;
+            (*drawn.make)(chunk.data(), i, 1);
+            std::memcpy(Ptr<uint8_t>(static_cast<Address>(at)).get(mem), chunk.data(), chunk.size());
+        }
+        return;
+    }
     if (!needs_readback) {
         // only the order of the components is different
         if (job.swizzle_r == vk::ComponentSwizzle::eR)
             return;
         const GuestForward::Rows drawn = written_rows(job);
-        if (job.from_mirror)
-            state.copy_mirrors_to_guest(mem, drawn.first, drawn.stride, drawn.row_bytes, drawn.count);
-        const uint32_t row_pixels = drawn.row_bytes / (gxm::bits_per_pixel(job.format) / 8);
-        for (uint32_t row = 0; row < drawn.count; row++)
-            order_components(Ptr<uint8_t>(drawn.first + row * drawn.stride).get(mem), row_pixels, job);
+        const uint32_t pixel_bytes = gxm::bits_per_pixel(job.format) / 8;
+        for_present_rows(
+            drawn.count, drawn.row_bytes,
+            [&](const uint32_t row, const uint32_t count) {
+                const Address at = drawn.first + row * drawn.stride;
+                if (job.from_mirror)
+                    return state.copy_mirrors_to_guest(mem, at, drawn.stride, drawn.row_bytes, count);
+                if (count == 1)
+                    return present_bytes(at, drawn.row_bytes, there);
+                return there(at, static_cast<uint64_t>(at) + static_cast<uint64_t>(count - 1) * drawn.stride + drawn.row_bytes) ? static_cast<uint64_t>(count) * drawn.row_bytes : 0;
+            },
+            [&](const uint32_t row, const uint32_t bytes) { order_components(Ptr<uint8_t>(drawn.first + row * drawn.stride).get(mem), bytes / pixel_bytes, job); });
         return;
     }
 
@@ -5024,6 +5107,10 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
         y0 = static_cast<uint32_t>(job.rect_y0);
         rows = job.rect_height;
     }
+    // the memory may end before the surface does (present_rows.h)
+    rows = static_cast<uint32_t>(present_bytes(static_cast<uint64_t>(job.address) + static_cast<uint64_t>(y0) * job.stride_bytes, static_cast<uint64_t>(rows) * job.stride_bytes, there) / job.stride_bytes);
+    if (rows == 0)
+        return;
 
     const uint32_t slice_pixels = pixel_stride * rows;
     uint8_t *dst_slice = pixels + static_cast<size_t>(y0) * job.stride_bytes;
@@ -5050,7 +5137,7 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
         const uint8_t *src_slice = finished_readback(job, 0, static_cast<size_t>(slice_pixels) * vk::blockSize(job.host_format));
         int src_stride = pixel_stride * 4;
         int dst_stride = pixel_stride * 3;
-        sws_scale(sws.context, &src_slice, &src_stride, 0, job.height, &dst_slice, &dst_stride);
+        sws_scale(sws.context, &src_slice, &src_stride, 0, rows, &dst_slice, &dst_stride);
     }
 }
 

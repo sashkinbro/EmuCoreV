@@ -540,3 +540,21 @@ TEST(UnreadPictures, ForgetsTheOldOnesFirst) {
         pictures.read(i * 0x1000, i, true);
     EXPECT_FALSE(pictures.unread(4999 * 0x1000, 5000, 0));
 }
+
+// The second face of Reality Fighters: painted where a picture of the first one was still known. It was neither copied nor left for a
+// reader, and the fighter had a black face.
+TEST(DrawnPictures, ANewPictureOverAnOldOneWaitsForItsReader) {
+    using renderer::vulkan::DrawnPicture;
+    const DrawnPicture first{ 0x65000000, 0x65100000, 10, false }, second{ 0x65080000, 0x65180000, 11, false }, beside{ 0x65100000, 0x65200000, 12, false };
+    EXPECT_FALSE(second.minds(first));
+    EXPECT_TRUE(first.gives_way_to(second));
+    EXPECT_FALSE(second.gives_way_to(first)) << "the older one takes nothing from the newer one";
+    EXPECT_FALSE(first.gives_way_to(first)) << "drawn again it goes on waiting";
+    EXPECT_FALSE(first.gives_way_to(beside));
+
+    const DrawnPicture rows{ 0x65000000, 0x65100000, 13, true };
+    EXPECT_TRUE(rows.minds(second)) << "one stored row by row is copied at once, in its turn";
+    EXPECT_FALSE(rows.minds({ 0x65100000, 0x65200000, 1, true }));
+    EXPECT_TRUE(second.gives_way_to(rows));
+    EXPECT_FALSE(rows.gives_way_to({ 0x65000000, 0x65100000, 14, true })) << "is fetched before";
+}
