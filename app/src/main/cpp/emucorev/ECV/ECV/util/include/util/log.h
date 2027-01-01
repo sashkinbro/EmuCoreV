@@ -70,9 +70,12 @@ std::string lab_text(fmt::format_string<First, Rest...> format, First &&first, R
             logging::lab_error(logging::lab_text(__VA_ARGS__));          \
     } while (0)
 #define LOG_CRITICAL(...) LOG_ERROR(__VA_ARGS__)
+// A measurement of the lab: told every time, whichever build measures.
+#define LOG_LAB(...) logging::lab_error(logging::lab_text(__VA_ARGS__))
 #else
 #define LOG_ERROR(...) LOG_AT_LEVEL(spdlog::level::err, __VA_ARGS__)
 #define LOG_CRITICAL(...) LOG_AT_LEVEL(spdlog::level::critical, __VA_ARGS__)
+#define LOG_LAB(...) LOG_ERROR(__VA_ARGS__)
 #endif
 
 #ifdef NDEBUG

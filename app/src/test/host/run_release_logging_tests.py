@@ -16,6 +16,12 @@ out.mkdir(parents=True, exist_ok=True)
 source = (root / 'app/src/main/cpp/emucorev/ECV/ECV/util/include/util/log.h').read_text()
 # The lab's optimised build tells its errors through a branch of its own: no release has it.
 lab = source.index('#if defined(NDEBUG) && defined(__ANDROID__) && ECV_ORACLE')
+# Its functions exist only there. Code that measures goes through LOG_LAB, which every build has: called by name they broke the Debug build (1 Jan 2027).
+core = root / 'app/src/main/cpp/emucorev/ECV/ECV'
+assert '#define LOG_LAB(' in source[lab:source.index('#else', lab)], 'LOG_LAB is missing in the build of the lab'
+by_name = [str(file.relative_to(core)) for file in core.rglob('*') if file.suffix in ('.cpp', '.h', '.inc') and file.name not in ('log.h', 'logging.cpp')
+           and any(name in file.read_text(encoding='utf-8', errors='replace') for name in ('logging::lab_error', 'logging::lab_text'))]
+assert not by_name, 'only the optimised lab build has these functions, use LOG_LAB: ' + ', '.join(by_name)
 source = source[:lab] + '#if 1\n' + source[source.index('#else', lab) + len('#else\n'):]
 prefix = source[source.index('#define SPDLOG_ACTIVE_LEVEL'):source.index('namespace logging')]
 # Keep the build guards before the level definition, if present.
@@ -48,17 +54,18 @@ int main(){
  LOG_TRACE("trace",++effects); LOG_DEBUG("debug",++effects);
  LOG_INFO("info",++effects); LOG_WARN("warn",++effects);
  LOG_ERROR("error",++effects); LOG_CRITICAL("critical",++effects);
+ LOG_LAB("measured",++effects);
  LOG_INFO_IF(++effects,"condition",++effects);
  for(int i=0;i<2;i++) LOG_WARN_ONCE("once",++effects);
 #ifdef NDEBUG
  const int expected=0;
 #else
- const int expected=9;
+ const int expected=10;
 #endif
  const char* export_name="test_export";
  const int error = RET_ERROR(-42);
  const int expected_final=expected+(expected?1:0);
- const int expected_calls=expected?9:0;
+ const int expected_calls=expected?10:0;
  if(spdlog::logger.calls!=expected_calls)return 2;
  spdlog::logger.enabled=false;
  LOG_ERROR("muted",++effects);

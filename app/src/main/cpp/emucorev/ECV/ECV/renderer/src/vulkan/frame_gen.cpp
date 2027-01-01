@@ -84,7 +84,7 @@ Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_
     if (lab_frames.size() > 40)
         lab_frames.erase(lab_frames.begin());
     if (allowed != lab_allowed)
-        logging::lab_error(logging::lab_text("ECVFRAMEGEN {} at {} ms: {}", allowed ? "begins" : "stops", now / 1000000, fmt::join(lab_frames, " ")));
+        LOG_LAB("ECVFRAMEGEN {} at {} ms: {}", allowed ? "begins" : "stops", now / 1000000, fmt::join(lab_frames, " "));
     lab_allowed = allowed;
 #endif
     if (!allowed) {
@@ -309,8 +309,8 @@ bool FrameGenerator::record(vk::CommandBuffer cmd, uint32_t slot_index, vk::Imag
             gpu_ms += shader_ms[n];
             each += fmt::format(" {:.2f}", gpu_samples ? shader_ms[n] / gpu_samples : 0.0);
         }
-        logging::lab_error(logging::lab_text("ECVFRAMEGEN {}x{} mode {}: {} game frames, {} generated, {} shown, GPU {:.2f} ms per frame; unchanged {}, cuts {}, motion {}, resting {}; copy luma stats motion select smooth warp{}", size.width,
-            size.height, static_cast<int>(mode), game_frames, generated, game_frames + generated, gpu_samples ? gpu_ms / gpu_samples : 0.0, scenes[0], scenes[1], scenes[2], resting, each));
+        LOG_LAB("ECVFRAMEGEN {}x{} mode {}: {} game frames, {} generated, {} shown, GPU {:.2f} ms per frame; unchanged {}, cuts {}, motion {}, resting {}; copy luma stats motion select smooth warp{}", size.width,
+            size.height, static_cast<int>(mode), game_frames, generated, game_frames + generated, gpu_samples ? gpu_ms / gpu_samples : 0.0, scenes[0], scenes[1], scenes[2], resting, each);
         scenes = {};
         logged = now;
         game_frames = generated = gpu_samples = resting = 0;
