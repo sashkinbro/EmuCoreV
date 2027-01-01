@@ -2805,5 +2805,5 @@
     <string name="settings_frame_generation_performance">性能</string>
     <string name="settings_frame_generation_quality">画质</string>
     <string name="settings_frame_generation_global">跟随通用设置</string>
-    <string name="settings_help_frame_generation">在游戏的两帧之间生成额外的一帧，让 30 帧看起来像 60 帧。会增加延迟（约一帧）和图形芯片负载。“性能”对运动的搜索较粗略，“画质”更精细。需要开启 V-Sync，且屏幕刷新率至少为游戏帧率的两倍。快速或复杂的运动可能出现拖影。图形芯片没有余力时会自动暂停，以免拖慢游戏。FPS 计数器同时显示两个数值：30 → 60 分别是游戏和屏幕。</string>
+    <string name="settings_help_frame_generation">在游戏的帧之间插入额外的帧，让动作看起来更流畅：30 帧看起来像 60 帧。60 帧的游戏需要 120 Hz 的屏幕。\n\n“性能”：图形芯片负载较低，适合性能较弱的设备。快速场景中的拖影会更明显。\n“画质”：更准确地跟踪运动，画面更干净，但负载更高。\n\n会增加少量延迟（约一帧），并需要开启 V-Sync。图形芯片跟不上时会自动暂停，以免拖慢游戏。\n\nFPS 计数器 30 → 60：游戏给出的帧数和屏幕上看到的帧数。</string>
 </resources>

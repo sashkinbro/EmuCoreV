@@ -2806,5 +2806,5 @@
     <string name="settings_frame_generation_performance">성능</string>
     <string name="settings_frame_generation_quality">품질</string>
     <string name="settings_frame_generation_global">일반 설정과 동일</string>
-    <string name="settings_help_frame_generation">게임의 두 프레임 사이에 프레임을 하나 더 만들어 30fps가 60처럼 보이게 합니다. 지연(약 한 프레임)과 그래픽 칩 부하가 늘어납니다. 성능은 움직임을 대략적으로, 품질은 더 세밀하게 찾습니다. V-Sync와 게임보다 두 배 이상 빠른 화면이 필요합니다. 빠르거나 복잡한 움직임은 번짐을 남길 수 있습니다. 그래픽 칩에 여유가 없으면 게임이 느려지지 않도록 자동으로 일시 중지됩니다. FPS 카운터에는 두 값이 모두 표시됩니다. 30 → 60은 게임과 화면입니다.</string>
+    <string name="settings_help_frame_generation">게임 프레임 사이에 프레임을 더 넣어 움직임이 더 부드럽게 보입니다. 30fps가 60처럼 보입니다. 60fps 게임에는 120Hz 화면이 필요합니다.\n\n성능: 그래픽 칩 부하가 적어 성능이 낮은 기기에 알맞습니다. 빠른 장면에서는 번짐이 더 잘 보입니다.\n품질: 움직임을 더 정확하게 따라가 화면이 더 깨끗하지만 부하가 더 큽니다.\n\n약간의 지연(약 한 프레임)이 생기며 V-Sync가 필요합니다. 그래픽 칩이 따라가지 못하면 게임이 느려지지 않도록 자동으로 일시 중지됩니다.\n\nFPS 카운터 30 → 60: 게임이 내는 프레임 수와 화면에 보이는 프레임 수입니다.</string>
 </resources>

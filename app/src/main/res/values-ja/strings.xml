@@ -2807,5 +2807,5 @@
     <string name="settings_frame_generation_performance">パフォーマンス</string>
     <string name="settings_frame_generation_quality">品質</string>
     <string name="settings_frame_generation_global">全体設定に従う</string>
-    <string name="settings_help_frame_generation">ゲームの2つのフレームの間に追加のフレームを作り、30fpsを60のように見せます。遅延（約1フレーム）とGPUの負荷が増えます。「パフォーマンス」は動きを粗く、「品質」は細かく調べます。V-Syncと、ゲームの2倍以上の速さの画面が必要です。速い動きや複雑な動きでは、にじみが出ることがあります。グラフィックチップに余裕がないときは、ゲームが遅くならないよう自動で一時停止します。FPS カウンターには両方が表示されます（30 → 60 はゲームと画面）。</string>
+    <string name="settings_help_frame_generation">ゲームのフレームの間に追加のフレームを入れ、動きをより滑らかに見せます（30fpsが60のように見えます）。60fpsのゲームには120Hzの画面が必要です。\n\n「パフォーマンス」：GPUの負荷が軽く、性能の低い端末向けです。速い場面ではにじみが目立ちやすくなります。\n「品質」：動きをより正確に追い、映像がきれいになりますが、負荷は高くなります。\n\nわずかな遅延（約1フレーム）が加わり、V-Syncが必要です。GPUの処理が追いつかないときは、ゲームが遅くならないよう自動で一時停止します。\n\nFPSカウンターの 30 → 60：ゲームのフレーム数と画面に表示されるフレーム数です。</string>
 </resources>

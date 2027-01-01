@@ -2811,5 +2811,5 @@
     <string name="settings_frame_generation_performance">Performans</string>
     <string name="settings_frame_generation_quality">Kalite</string>
     <string name="settings_frame_generation_global">Genel ayarlardaki gibi</string>
-    <string name="settings_help_frame_generation">Oyunun iki karesi arasına fazladan bir kare ekler; böylece 30 fps 60 gibi görünür. Gecikmeyi (yaklaşık bir kare) ve grafik yongasının yükünü artırır. Performans hareketi daha kaba, Kalite daha ince arar. V-Sync ve oyundan en az iki kat hızlı bir ekran gerekir. Hızlı veya karmaşık hareketler iz bırakabilir. Grafik yongasının boş gücü yoksa oyun yavaşlamasın diye kendiliğinden duraklar. FPS sayacı ikisini de gösterir: 30 → 60, oyun ve ekran demektir.</string>
+    <string name="settings_help_frame_generation">Oyunun kareleri arasına yeni kareler ekler, böylece hareket daha akıcı görünür: 30 fps 60 gibi. 60 fps çalışan bir oyun için 120 Hz ekran gerekir.\n\nPerformans: grafik yongasını daha az yorar, daha zayıf cihazlar içindir. Hızlı sahnelerde izler daha belirgindir.\nKalite: hareketi daha doğru izler, görüntü daha temizdir ama yük daha fazladır.\n\nKüçük bir gecikme ekler (yaklaşık bir kare) ve V-Sync gerektirir. Grafik yongası yetişemezse oyun yavaşlamasın diye kendiliğinden duraklar.\n\nFPS sayacı 30 → 60: oyunun verdiği ve ekranda görünen kare sayısı.</string>
 </resources>

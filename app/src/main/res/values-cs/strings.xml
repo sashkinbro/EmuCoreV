@@ -2822,5 +2822,5 @@
     <string name="settings_frame_generation_performance">Výkon</string>
     <string name="settings_frame_generation_quality">Kvalita</string>
     <string name="settings_frame_generation_global">Jako v obecném nastavení</string>
-    <string name="settings_help_frame_generation">Vytvoří další snímek mezi dvěma snímky hry, takže 30 fps vypadá jako 60. Přidává zpoždění (asi jeden snímek) a zátěž grafického čipu. Výkon hledá pohyb hruběji, Kvalita jemněji. Vyžaduje V-Sync a displej alespoň dvakrát rychlejší než hra. Rychlý nebo složitý pohyb může zanechat šmouhy. Když grafický čip nemá rezervu, funkce se sama pozastaví, aby se hra nezpomalila. Počítadlo FPS ukazuje obě hodnoty: 30 → 60 je hra a obrazovka.</string>
+    <string name="settings_help_frame_generation">Přidává snímky mezi snímky hry, takže pohyb vypadá plynuleji: 30 fps jako 60. Hra s 60 fps potřebuje displej s 120 Hz.\n\nVýkon: méně zatěžuje grafický čip, pro slabší zařízení. V rychlých scénách jsou šmouhy více vidět.\nKvalita: přesněji sleduje pohyb, obraz je čistší, ale zátěž je vyšší.\n\nPřidává malé zpoždění (asi jeden snímek) a vyžaduje V-Sync. Když grafický čip nestíhá, funkce se sama pozastaví, aby se hra nezpomalila.\n\nPočítadlo FPS 30 → 60: kolik dává hra a kolik vidíte na obrazovce.</string>
 </resources>
