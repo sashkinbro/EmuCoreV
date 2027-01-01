@@ -530,7 +530,7 @@ internal fun CompanionMonitor(game: CompanionGame) {
             Column(mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // The core reports no speed percentage, so there is no speed tile rather than a dash.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MonitorTile("FPS", "%.1f".format(latestFps), Modifier.weight(1f))
+                    MonitorTile("FPS", "%.1f".format(latestFps).let { own -> game.screenFps?.let { "\u2066$own → $it\u2069" } ?: own }, Modifier.weight(1f))
                     MonitorTile(stringResource(R.string.companion_monitor_session), game.timePlayed.substringAfterLast(' ').ifBlank { game.timePlayed }, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

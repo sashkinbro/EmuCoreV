@@ -31,12 +31,21 @@ object LiveGraphicsSettings {
     fun normalizeScreenFilter(value: String): String =
         screenFilters.firstOrNull { it.equals(value, ignoreCase = true) } ?: DEFAULT_SCREEN_FILTER
 
+    /** The values the core knows (renderer/frame_gen_model.h). */
+    const val FRAME_GENERATION_OFF = "off"
+    val frameGenerationModes = listOf(FRAME_GENERATION_OFF, "performance", "quality")
+
+    fun normalizeFrameGeneration(value: String): String =
+        frameGenerationModes.firstOrNull { it.equals(value, ignoreCase = true) } ?: FRAME_GENERATION_OFF
+
     enum class Option {
         /** Internal resolution multiplier: surfaces, render targets and the surface cache are rebuilt on the render thread. */
         RESOLUTION,
 
         /** Screen filter: a command consumed by the render thread. */
         SCREEN_FILTER,
+        /** The frame between two frames of the game: the render thread takes the mode at its next frame. */
+        FRAME_GENERATION,
         STRETCH_DISPLAY,
 
         FRAME_LIMIT,
@@ -75,6 +84,7 @@ object LiveGraphicsSettings {
     fun liveOptions(capabilities: Capabilities): Set<Option> = buildSet {
         if (capabilities.resolutionLimit >= MIN_RESOLUTION) add(Option.RESOLUTION)
         add(Option.SCREEN_FILTER)
+        add(Option.FRAME_GENERATION)
         add(Option.STRETCH_DISPLAY)
         add(Option.FRAME_LIMIT)
         add(Option.SHADER_NOTICE)

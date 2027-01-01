@@ -79,7 +79,8 @@ bool has_android_surface() {
 #endif
 
 ScreenRenderer::ScreenRenderer(VKState &state)
-    : state(state) {
+    : state(state)
+    , generator(state) {
 }
 
 bool ScreenRenderer::create() {
@@ -441,6 +442,7 @@ void ScreenRenderer::cleanup() {
 
     shader_chain.destroy();
     filter.reset();
+    generator.destroy();
 
     for (auto &img : vita_surface)
         img.destroy();
@@ -865,7 +867,9 @@ bool ScreenRenderer::swap_window() {
     if (const auto slot = std::exchange(release_slot, std::nullopt); slot && !state.request_queue.try_push(DisplayReleaseRequest{ release_fences[*slot], &release_slots, *slot }))
         release_slots.let_go(*slot);
 
-    const PresentRequest request{ swapchain, swapchain_image_idx, image_ready_semaphores[swapchain_image_idx] };
+    PresentRequest request{ swapchain, swapchain_image_idx, image_ready_semaphores[swapchain_image_idx] };
+    if (const auto delay = std::exchange(present_delay, std::chrono::nanoseconds{ 0 }); delay.count() > 0)
+        request.not_before = std::chrono::steady_clock::now() + delay;
     swapchain_image_idx = ~0;
     current_cmd_buffer = nullptr;
 
@@ -944,7 +948,10 @@ void ScreenRenderer::drain_present() {
     if (!present_thread.joinable())
         return;
     std::unique_lock<std::mutex> lock(present_mutex);
+    present_hurry = true;
+    present_cv.notify_all();
     present_cv.wait(lock, [this] { return !present_pending.has_value() && !present_busy; });
+    present_hurry = false;
 }
 
 void ScreenRenderer::present_thread_main() {
@@ -959,8 +966,10 @@ void ScreenRenderer::present_thread_main() {
         const PresentRequest request = *present_pending;
         present_pending.reset();
         present_busy = true;
-        lock.unlock();
         present_cv.notify_all();
+        if (request.not_before != std::chrono::steady_clock::time_point{})
+            present_cv.wait_until(lock, request.not_before, [this] { return present_hurry || present_quit; });
+        lock.unlock();
 
         const vk::Result result = present_now(request);
         if (result != vk::Result::eSuccess)

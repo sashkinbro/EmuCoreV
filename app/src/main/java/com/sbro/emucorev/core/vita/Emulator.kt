@@ -665,15 +665,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         } else if (!isFirmwareSession) {
             // Games: a panel that is not a multiple of 60 Hz cannot show 60 fps evenly (B141); move it to one
             // when it has such a mode. Otherwise keep the rate; the native side paces presentation.
-            @Suppress("DEPRECATION")
-            val display = windowManager.defaultDisplay
-            val current = display.mode
-            fun toPolicyMode(m: android.view.Display.Mode) =
-                GameDisplayModePolicy.Mode(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate)
-            GameDisplayModePolicy.pick(toPolicyMode(current), display.supportedModes.map(::toPolicyMode))?.let { target ->
-                Log.i(TAG, "Display mode ${target.refreshRate} Hz asked for the game session, the system says ${current.refreshRate} Hz")
-                window.attributes = window.attributes.apply { preferredDisplayModeId = target.id }
-            }
+            requestGameDisplayMode()
         }
         if (isFirmwareSession) inputOverlay.setTouchControlsActive(false)
         else GameSessionMarker.forContext(this).markLive(android.os.Process.myPid(), android.app.Application.getProcessName())
@@ -696,6 +688,10 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         com.sbro.emucorev.core.AppStartup.awaitReady()
         EmulatorStorage.prepareRuntime(this)
         VitaCoreConfigRepository(this).ensureDefaultsPersisted()
+        if (isGameSession && !isNativeShellSession) {
+            val mode = runCatching { com.sbro.emucorev.core.VitaGameSettingsRepository(this).loadEffective(currentGameIdOrIntent()).frameGeneration }.getOrNull()
+            showFramesMadeBetween(mode ?: com.sbro.emucorev.core.LiveGraphicsSettings.FRAME_GENERATION_OFF)
+        }
         refreshGamepadRuntimeInputSettings()
         startPlayTimeSessionIfNeeded()
         requestRetroArchShaderReapply(currentGameIdOrIntent())
@@ -705,6 +701,34 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         inputManager?.registerInputDeviceListener(this, null)
         attachComposeOverlay()
         hideSystemBars()
+    }
+
+    /** Frame generation is on: the screen should run at twice the rate of a 60 fps game where it can. */
+    @Volatile
+    internal var framesMadeBetween = false
+        private set
+    private var displayModeAtStart: GameDisplayModePolicy.Mode? = null
+
+    private fun requestGameDisplayMode() {
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        fun toPolicyMode(m: android.view.Display.Mode) =
+            GameDisplayModePolicy.Mode(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate)
+        // always from the mode the game began with, so that switching frame generation off goes back to it
+        val current = displayModeAtStart ?: toPolicyMode(display.mode).also { displayModeAtStart = it }
+        GameDisplayModePolicy.pick(current, display.supportedModes.map(::toPolicyMode), framesMadeBetween)?.let { target ->
+            Log.i(TAG, "Display mode ${target.refreshRate} Hz asked for the game session, the system says ${display.mode.refreshRate} Hz")
+            window.attributes = window.attributes.apply { preferredDisplayModeId = target.id }
+        }
+    }
+
+    /** The main thread: the screen follows the frame generation setting. */
+    internal fun showFramesMadeBetween(mode: String) {
+        val on = mode != com.sbro.emucorev.core.LiveGraphicsSettings.FRAME_GENERATION_OFF
+        if (on == framesMadeBetween) return
+        framesMadeBetween = on
+        requestGameDisplayMode()
+        mSurface?.declareGuestFrameRate()
     }
 
     override fun onResume() {
@@ -1386,6 +1410,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
 
     /** Apply a screen filter name (as stored in the profile) to the running session. */
     external fun setLiveScreenFilter(filter: String)
+    external fun setLiveFrameGeneration(mode: String)
 
     /**
      * Ask the core to capture and save a screenshot using its configured format. Blocking

@@ -2808,4 +2808,10 @@
     <string name="settings_animation_game_menu_help">Cuánto tardan en aparecer y ocultarse el menú sobre el juego, su tirador y el panel de acciones rápidas. El juego sigue cuando el menú desaparece, así que con menos tiempo vuelves antes.</string>
     <string name="settings_animation_decorations">Fondos y decoración</string>
     <string name="settings_animation_decorations_help">El ritmo de los fondos animados, los efectos del tema y las imágenes que se mueven solas. Con 2x van el doble de lentos; desactivados, se quedan quietos, también los fondos de pantalla en movimiento, y así se ahorra algo de batería.</string>
+    <string name="settings_frame_generation">Generación de fotogramas</string>
+    <string name="settings_frame_generation_off">Desactivada</string>
+    <string name="settings_frame_generation_performance">Rendimiento</string>
+    <string name="settings_frame_generation_quality">Calidad</string>
+    <string name="settings_frame_generation_global">Como en los ajustes generales</string>
+    <string name="settings_help_frame_generation">Crea un fotograma adicional entre dos fotogramas del juego, para que 30 fps se vean como 60. Añade retardo (cerca de un fotograma) y carga al chip gráfico. Rendimiento busca el movimiento con menos detalle y Calidad con más. Necesita V-Sync y una pantalla al menos el doble de rápida que el juego. Los movimientos rápidos o complejos pueden dejar manchas. Si al chip gráfico no le sobra potencia, se pausa sola para que el juego no vaya más lento. El contador de FPS muestra ambos valores: 30 → 60 son el juego y la pantalla.</string>
 </resources>

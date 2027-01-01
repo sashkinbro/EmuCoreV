@@ -277,8 +277,10 @@ bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) 
         metrics.tracking_started = true;
         metrics.last_fps_time = std::chrono::steady_clock::now();
         emuenv.frame_count = 0;
-        if (emuenv.renderer)
+        if (emuenv.renderer) {
             emuenv.renderer->presented_frames.store(0, std::memory_order_relaxed);
+            emuenv.renderer->generated_frames.store(0, std::memory_order_relaxed);
+        }
         return false;
     }
 
@@ -322,7 +324,9 @@ bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) 
         return true;
 
     auto &renderer = *emuenv.renderer;
-    renderer.performance_stats.publish(emuenv.fps, emuenv.ms_per_frame);
+    const uint32_t generated = renderer.generated_frames.exchange(0, std::memory_order_relaxed);
+    const bool generator_on = renderer.frame_generation.load(std::memory_order_relaxed) != 0;
+    renderer.performance_stats.publish(emuenv.fps, emuenv.ms_per_frame, generator_on ? emuenv.fps + (generated * 1000 + ms / 2) / ms : 0);
 
     return true;
 }

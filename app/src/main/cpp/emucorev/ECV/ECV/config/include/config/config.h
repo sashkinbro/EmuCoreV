@@ -141,6 +141,7 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "memory-mapping", "page-table", memory_mapping)                                   \
     code(bool, "high-accuracy", true, high_accuracy)                                                   \
     code(std::string, "screen-filter", "Bilinear", screen_filter)                                       \
+    code(std::string, "frame-generation", "off", frame_generation)                                      \
     code(bool, "v-sync", true, v_sync)                                                                  \
     code(int, "anisotropic-filtering", 1, anisotropic_filtering)                                        \
     code(bool, "async-pipeline-compilation", false, async_pipeline_compilation)                           \

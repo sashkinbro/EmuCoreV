@@ -2808,4 +2808,10 @@
     <string name="settings_animation_game_menu_help">Le temps que mettent le menu affiché sur le jeu, sa poignée et le panneau d’actions rapides à apparaître et à disparaître. Le jeu reprend une fois le menu parti : une durée plus courte vous y ramène plus vite.</string>
     <string name="settings_animation_decorations">Arrière-plans et décors</string>
     <string name="settings_animation_decorations_help">Le rythme des arrière-plans animés, des effets du thème et des images qui bougent d’elles-mêmes. Avec 2x, ils sont deux fois plus lents ; désactivés, ils restent immobiles, fonds d’écran animés compris, ce qui économise aussi un peu de batterie.</string>
+    <string name="settings_frame_generation">Génération d’images</string>
+    <string name="settings_frame_generation_off">Désactivée</string>
+    <string name="settings_frame_generation_performance">Performances</string>
+    <string name="settings_frame_generation_quality">Qualité</string>
+    <string name="settings_frame_generation_global">Comme dans les réglages généraux</string>
+    <string name="settings_help_frame_generation">Crée une image supplémentaire entre deux images du jeu, pour que 30 i/s ressemblent à 60. Ajoute de la latence (environ une image) et de la charge sur la puce graphique. Performances cherche le mouvement plus grossièrement, Qualité plus finement. Nécessite la V-Sync et un écran au moins deux fois plus rapide que le jeu. Les mouvements rapides ou complexes peuvent laisser des traînées. Si la puce graphique n\'a plus de marge, elle se met en pause d\'elle-même pour ne pas ralentir le jeu. Le compteur de FPS affiche les deux valeurs : 30 → 60, le jeu puis l\'écran.</string>
 </resources>

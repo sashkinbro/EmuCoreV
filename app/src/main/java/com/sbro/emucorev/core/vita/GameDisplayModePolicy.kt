@@ -30,10 +30,17 @@ object GameDisplayModePolicy {
      * rate of the game (frame rate override), a tablet at 144 Hz said "60 Hz", nothing was requested and every game
      * stuttered. Otherwise the lowest multiple of 60 Hz with the current resolution (least compositor and GPU power;
      * the emulator renders at the guest rate anyway). Without one the native side paces presentation instead.
+     *
+     * With frame generation a game at 60 fps needs a panel at 120 Hz or more, else there is no refresh to show the made frames in:
+     * then the lowest such multiple, when the panel has one.
      */
-    fun pick(current: Mode, supported: List<Mode>): Mode? {
+    fun pick(current: Mode, supported: List<Mode>, frameGeneration: Boolean = false): Mode? {
         val fitting = supported.filter {
             it.width == current.width && it.height == current.height && isMultipleOfGuestRate(it.refreshRate)
+        }
+        if (frameGeneration) {
+            val fast = fitting.filter { it.refreshRate >= 2 * GUEST_HZ - TOLERANCE_HZ }
+            (fast.firstOrNull { it.id == current.id } ?: fast.minByOrNull { it.refreshRate })?.let { return it }
         }
         return fitting.firstOrNull { it.id == current.id } ?: fitting.minByOrNull { it.refreshRate }
     }

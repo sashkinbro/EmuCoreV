@@ -175,8 +175,12 @@ struct State {
     RenderTaskPhase render_task_phase = RenderTaskPhase::Idle;
     bool render_task_result = false;
     std::atomic<int> frame_limit{ 0 };
+    // frame_gen::Mode, from any thread; the render thread takes it at its next picture
+    std::atomic<int> frame_generation{ 0 };
     // Frames actually presented (the limiter skips the rest); read and reset by the FPS counter.
     std::atomic<uint32_t> presented_frames{ 0 };
+    // Frames the frame generator put on the screen between them; the same reader.
+    std::atomic<uint32_t> generated_frames{ 0 };
 
     // Run `task` on the render thread at its next boundary between batches and wait for the
     // result. The task may touch every renderer-owned object (surface cache, render targets,

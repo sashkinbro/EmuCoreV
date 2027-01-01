@@ -24,6 +24,7 @@ struct Current {
     std::string memory_mapping = "page-table";
     bool high_accuracy = false;
     std::string screen_filter = "Bilinear";
+    std::string frame_generation = "off";
     bool v_sync = true;
     int anisotropic_filtering = 1;
     bool async_pipeline_compilation = true;

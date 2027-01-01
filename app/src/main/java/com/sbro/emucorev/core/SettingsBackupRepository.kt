@@ -315,6 +315,7 @@ class SettingsBackupRepository(
         .put("highAccuracy", highAccuracy)
         .put("memoryMapping", memoryMapping)
         .put("screenFilter", screenFilter)
+        .put("frameGeneration", frameGeneration)
         .put("anisotropicFiltering", anisotropicFiltering)
         .put("asyncPipelineCompilation", asyncPipelineCompilation)
         .put("showCompileShaders", showCompileShaders)
@@ -393,6 +394,7 @@ class SettingsBackupRepository(
         highAccuracy = optBoolean("highAccuracy", defaults.highAccuracy),
         memoryMapping = GpuMemoryMapping.normalize(optString("memoryMapping", defaults.memoryMapping)),
         screenFilter = optString("screenFilter", defaults.screenFilter),
+        frameGeneration = optString("frameGeneration", defaults.frameGeneration),
         anisotropicFiltering = optInt("anisotropicFiltering", defaults.anisotropicFiltering),
         asyncPipelineCompilation = optBoolean("asyncPipelineCompilation", defaults.asyncPipelineCompilation),
         showCompileShaders = optBoolean("showCompileShaders", defaults.showCompileShaders),

@@ -2798,4 +2798,10 @@
     <string name="settings_animation_game_menu_help">게임 위의 메뉴와 손잡이, 빠른 작업 패널이 나타나고 사라지는 시간입니다. 메뉴가 사라진 뒤 게임이 이어지므로 짧을수록 더 빨리 돌아갑니다.</string>
     <string name="settings_animation_decorations">배경과 장식</string>
     <string name="settings_animation_decorations_help">라이브 배경, 테마 효과, 스스로 움직이는 그림의 속도입니다. 2x에서는 두 배 느려지고, 끄면 움직이는 배경화면까지 멈춰 배터리도 조금 절약됩니다.</string>
+    <string name="settings_frame_generation">프레임 생성</string>
+    <string name="settings_frame_generation_off">끄기</string>
+    <string name="settings_frame_generation_performance">성능</string>
+    <string name="settings_frame_generation_quality">품질</string>
+    <string name="settings_frame_generation_global">일반 설정과 동일</string>
+    <string name="settings_help_frame_generation">게임의 두 프레임 사이에 프레임을 하나 더 만들어 30fps가 60처럼 보이게 합니다. 지연(약 한 프레임)과 그래픽 칩 부하가 늘어납니다. 성능은 움직임을 대략적으로, 품질은 더 세밀하게 찾습니다. V-Sync와 게임보다 두 배 이상 빠른 화면이 필요합니다. 빠르거나 복잡한 움직임은 번짐을 남길 수 있습니다. 그래픽 칩에 여유가 없으면 게임이 느려지지 않도록 자동으로 일시 중지됩니다. FPS 카운터에는 두 값이 모두 표시됩니다. 30 → 60은 게임과 화면입니다.</string>
 </resources>

@@ -2799,4 +2799,10 @@
     <string name="settings_animation_game_menu_help">Lama menu di atas game, pegangannya, dan panel tindakan cepat muncul dan menghilang. Game berlanjut setelah menu hilang, jadi waktu yang lebih singkat membuat Anda kembali lebih cepat.</string>
     <string name="settings_animation_decorations">Latar belakang dan hiasan</string>
     <string name="settings_animation_decorations_help">Laju latar belakang hidup, efek tema, dan gambar yang bergerak sendiri. Dengan 2x menjadi dua kali lebih lambat; jika dimatikan semuanya diam, termasuk wallpaper bergerak, sehingga baterai juga sedikit lebih hemat.</string>
+    <string name="settings_frame_generation">Pembuatan frame</string>
+    <string name="settings_frame_generation_off">Nonaktif</string>
+    <string name="settings_frame_generation_performance">Performa</string>
+    <string name="settings_frame_generation_quality">Kualitas</string>
+    <string name="settings_frame_generation_global">Seperti di setelan umum</string>
+    <string name="settings_help_frame_generation">Membuat frame tambahan di antara dua frame game, sehingga 30 fps terlihat seperti 60. Menambah jeda (sekitar satu frame) dan beban chip grafis. Performa mencari gerakan lebih kasar, Kualitas lebih halus. Membutuhkan V-Sync dan layar minimal dua kali lebih cepat dari game. Gerakan cepat atau rumit dapat meninggalkan noda. Jika chip grafis tidak punya tenaga tersisa, fitur ini berhenti sendiri agar game tidak melambat. Penghitung FPS menampilkan keduanya: 30 → 60 adalah game dan layar.</string>
 </resources>

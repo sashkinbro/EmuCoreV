@@ -2803,4 +2803,10 @@
     <string name="settings_animation_game_menu_help">Wie lange das Menü über dem Spiel, sein Griff und die Schnellaktionen zum Ein- und Ausblenden brauchen. Das Spiel läuft weiter, sobald das Menü weg ist: Eine kürzere Zeit bringt dich schneller zurück.</string>
     <string name="settings_animation_decorations">Hintergründe und Dekor</string>
     <string name="settings_animation_decorations_help">Das Tempo von Live-Hintergründen, Design-Effekten und Bildern, die sich von selbst bewegen. Bei 2x sind sie halb so schnell; ausgeschaltet stehen sie still, auch bewegte Hintergrundbilder, was zudem Akku spart.</string>
+    <string name="settings_frame_generation">Zwischenbildberechnung</string>
+    <string name="settings_frame_generation_off">Aus</string>
+    <string name="settings_frame_generation_performance">Leistung</string>
+    <string name="settings_frame_generation_quality">Qualität</string>
+    <string name="settings_frame_generation_global">Wie in den allgemeinen Einstellungen</string>
+    <string name="settings_help_frame_generation">Erzeugt ein zusätzliches Bild zwischen zwei Bildern des Spiels, sodass 30 FPS wie 60 aussehen. Das erhöht die Verzögerung (etwa ein Bild) und die Last auf dem Grafikchip. Leistung sucht Bewegung gröber, Qualität feiner. Benötigt V-Sync und einen Bildschirm, der mindestens doppelt so schnell wie das Spiel ist. Schnelle oder komplexe Bewegungen können Schlieren hinterlassen. Hat der Grafikchip keine Reserven, pausiert sie von selbst, damit das Spiel nicht langsamer wird. Der FPS-Zähler zeigt beides: 30 → 60 steht für Spiel und Bildschirm.</string>
 </resources>

@@ -88,6 +88,8 @@ struct DisplayState {
     int refresh_hz = 60;
     // Set by the session before the vblank thread starts: lock guest vblank to the panel vsync while v-sync is on.
     bool follow_panel_vsync = false;
+    // rate of the screen as measured by the vblank thread, 0 while unknown
+    std::atomic<int64_t> panel_milli_hz{ 0 };
     std::unique_ptr<PanelVsyncSource> panel_vsync;
     void set_shell_suspended(bool suspended);
     bool begin_vblank_update();

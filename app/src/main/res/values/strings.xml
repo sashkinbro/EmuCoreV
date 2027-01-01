@@ -2839,4 +2839,10 @@
     <string name="settings_animation_game_menu_help">How long the menu over a game, its handle and the quick actions panel take to appear and hide. The game goes on once the menu is gone, so a shorter time brings you back sooner.</string>
     <string name="settings_animation_decorations">Backgrounds and decorations</string>
     <string name="settings_animation_decorations_help">The pace of live backgrounds, theme effects and pictures that move by themselves. 2x makes them twice as slow; switched off, they stand still, moving wallpapers too, which also saves some battery.</string>
+    <string name="settings_frame_generation">Frame generation</string>
+    <string name="settings_frame_generation_off">Off</string>
+    <string name="settings_frame_generation_performance">Performance</string>
+    <string name="settings_frame_generation_quality">Quality</string>
+    <string name="settings_frame_generation_global">As in general settings</string>
+    <string name="settings_help_frame_generation">Makes an extra frame between two frames of the game, so that 30 fps looks like 60. It adds delay (about one frame) and load on the graphics chip. Performance looks for movement more coarsely, Quality more finely. It needs V-Sync and a screen at least twice as fast as the game. Fast or complex movement can leave smudges. If the graphics chip has nothing to spare, it pauses by itself so that the game does not slow down. The FPS counter shows both: 30 → 60 is the game and the screen.</string>
 </resources>

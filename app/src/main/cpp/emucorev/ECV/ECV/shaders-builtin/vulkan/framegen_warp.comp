@@ -1,0 +1,104 @@
+#version 450
+
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Frame generation: the middle frame. For the movements of the cells around a pixel both pictures are moved half of the way and mixed, the
+// movements that bring the same colour from both count most: soft where they differ instead of torn. What stands still with an edge in
+// it (interface, text) is never moved, and when too much of the picture has no movement that fits the newest picture is taken.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D current;
+layout(set = 0, binding = 1) uniform sampler2D previous;
+layout(set = 0, binding = 2) uniform sampler2D field;
+layout(set = 0, binding = 4, rgba8) uniform writeonly image2D middle;
+layout(set = 0, binding = 6, std430) readonly buffer Stats {
+    uint changed;
+    uint total;
+    uint unmatched; // blocks of the coarsest level that no movement explains
+    uint blocks;
+    uint poor; // cells of the field that no movement explains
+    uint cells;
+} stats;
+
+// frame_gen_model.h classify
+bool nothing_to_make() {
+    return stats.changed * 1000u < stats.total || stats.unmatched * 5u > stats.blocks * 2u || stats.poor * 5u > stats.cells * 2u;
+}
+
+float greatest(vec3 v) {
+    return max(v.r, max(v.g, v.b));
+}
+
+void main() {
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(middle);
+    if (any(greaterThanEqual(p, size)))
+        return;
+    const vec3 newest = texelFetch(current, p, 0).rgb;
+    vec3 colour = newest;
+    if (!nothing_to_make()) {
+        bool still = greatest(abs(newest - texelFetch(previous, p, 0).rgb)) < 0.006;
+        if (still) {
+            // flat ground that did not change may still have something passing over it in the middle
+            // as far as one pixel of the finest level spreads a movement over its neighbours, and a little further
+            const int reach = size.x / 480 + 2;
+            float edge = 0.0;
+            int also = 0; // a single point that looks the same by chance is no interface
+            const ivec2 around[4] = ivec2[](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+            const ivec2 corners[4] = ivec2[](ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1), ivec2(1, 1));
+            for (int n = 0; n < 8; n++) {
+                const ivec2 q = clamp(p + (n < 4 ? around[n] * 2 : corners[n & 3] * reach), ivec2(0), size - 1);
+                const vec3 there = texelFetch(current, q, 0).rgb;
+                edge = max(edge, greatest(abs(newest - there)));
+                if (n < 4 && greatest(abs(there - texelFetch(previous, q, 0).rgb)) < 0.006)
+                    also++;
+            }
+            still = edge > 0.08 && also >= 2;
+        }
+        if (!still) {
+            const vec2 uv = (vec2(p) + 0.5) / vec2(size);
+            const vec2 cells = vec2(textureSize(field, 0));
+            const vec2 at = uv * cells - 0.5;
+            const vec2 f = smoothstep(0.0, 1.0, fract(at));
+            const ivec2 corner = ivec2(floor(at));
+            vec2 d[4];
+            for (int n = 0; n < 4; n++)
+                d[n] = texelFetch(field, clamp(corner + ivec2(n & 1, n >> 1), ivec2(0), ivec2(cells) - 1), 0).rg;
+            const vec2 apart_most = max(abs(d[1] - d[0]), max(abs(d[2] - d[0]), abs(d[3] - d[0]))) * vec2(size);
+            if (max(apart_most.x, apart_most.y) < 1.0) {
+                // most of a picture moves evenly: one movement between the four
+                const vec2 even = mix(mix(d[0], d[1], f.x), mix(d[2], d[3], f.x), f.y) * 0.5;
+                colour = (textureLod(previous, uv - even, 0.0).rgb + textureLod(current, uv + even, 0.0).rgb) * 0.5;
+            } else {
+                vec3 sum = vec3(0.0);
+                float weights = 0.0;
+                for (int n = 0; n < 4; n++) {
+                    const vec3 a = textureLod(previous, uv - d[n] * 0.5, 0.0).rgb;
+                    const vec3 b = textureLod(current, uv + d[n] * 0.5, 0.0).rgb;
+                    const vec2 side = mix(1.0 - f, f, vec2(n & 1, n >> 1));
+                    const float apart = greatest(abs(a - b));
+                    const float w = (side.x * side.y + 0.01) / (0.002 + apart * apart);
+                    sum += (a + b) * 0.5 * w;
+                    weights += w;
+                }
+                colour = sum / weights;
+            }
+        }
+    }
+    imageStore(middle, p, vec4(colour, 1.0));
+}

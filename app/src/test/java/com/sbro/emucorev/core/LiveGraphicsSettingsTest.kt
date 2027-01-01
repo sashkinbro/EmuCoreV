@@ -24,6 +24,7 @@ class LiveGraphicsSettingsTest {
         val options = liveOptions(4f)
         assertTrue(Option.RESOLUTION in options)
         assertTrue(Option.SCREEN_FILTER in options)
+        assertTrue(Option.FRAME_GENERATION in options)
         assertTrue(Option.FRAME_LIMIT in options)
     }
 

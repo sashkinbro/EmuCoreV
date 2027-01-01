@@ -2804,4 +2804,10 @@
     <string name="settings_animation_game_menu_help">مدت پیدا و پنهان شدن منوی روی بازی، دستگیرهٔ آن و پنل کارهای سریع. بازی پس از رفتن منو ادامه می‌یابد، پس زمان کوتاه‌تر زودتر شما را برمی‌گرداند.</string>
     <string name="settings_animation_decorations">پس‌زمینه‌ها و تزئینات</string>
     <string name="settings_animation_decorations_help">آهنگ پس‌زمینه‌های زنده، جلوه‌های پوسته و تصویرهایی که خودشان حرکت می‌کنند. با 2x دو برابر آهسته‌تر می‌شوند؛ در حالت خاموش بی‌حرکت می‌مانند، تصویرهای زمینهٔ متحرک هم همین‌طور، و کمی از باتری صرفه‌جویی می‌شود.</string>
+    <string name="settings_frame_generation">تولید فریم</string>
+    <string name="settings_frame_generation_off">خاموش</string>
+    <string name="settings_frame_generation_performance">کارایی</string>
+    <string name="settings_frame_generation_quality">کیفیت</string>
+    <string name="settings_frame_generation_global">مانند تنظیمات عمومی</string>
+    <string name="settings_help_frame_generation">بین دو فریم بازی یک فریم اضافه می‌سازد تا ۳۰ فریم بر ثانیه مانند ۶۰ دیده شود. تأخیر (حدود یک فریم) و بار تراشه گرافیکی را بیشتر می‌کند. «کارایی» حرکت را تقریبی‌تر و «کیفیت» دقیق‌تر جست‌وجو می‌کند. به V-Sync و صفحه‌ای دست‌کم دو برابر سریع‌تر از بازی نیاز دارد. حرکت سریع یا پیچیده ممکن است لکه بر جا بگذارد. اگر تراشهٔ گرافیکی توان اضافه نداشته باشد، خودش موقتاً متوقف می‌شود تا بازی کند نشود. شمارندهٔ FPS هر دو عدد را نشان می‌دهد: ⁦30 → 60⁩ یعنی بازی و صفحه.</string>
 </resources>

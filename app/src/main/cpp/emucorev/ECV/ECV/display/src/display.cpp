@@ -352,6 +352,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
                 }
                 // Several vblanks due at once (missed vsyncs) are not replayed, the timer never did either.
                 const bool due = follower.on_vsync(timestamp_ns) > 0;
+                display.panel_milli_hz.store(follower.milli_hz(), std::memory_order_relaxed);
                 if (timer_mode) {
                     if (!follower.locked())
                         continue;
@@ -645,6 +646,7 @@ void DisplayState::deinit() {
     shell_suspended = false;
     refresh_hz = 60;
     follow_panel_vsync = false;
+    panel_milli_hz = 0;
     // pretty sure we set this on game boot
     fullscreen = false;
 }

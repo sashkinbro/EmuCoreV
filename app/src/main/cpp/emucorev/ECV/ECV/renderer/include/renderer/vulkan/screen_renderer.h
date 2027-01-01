@@ -21,6 +21,7 @@
 #include <vkutil/objects.h>
 
 #include "screen_filters.h"
+#include <renderer/vulkan/frame_gen.h>
 #include "emucorev/shaders/vulkan_shader_chain.h"
 #include <util/frame_pacing.h>
 
@@ -103,6 +104,17 @@ public:
     // set when we also need to recreate the surface before rebuilding swapchain
     bool need_surface_recreate = false;
 
+    // the frame between two frames of the game; holds nothing while off
+    FrameGenerator generator;
+    // how long after it is handed over the next picture is shown (the present thread waits, never the render thread)
+    std::chrono::nanoseconds present_delay{ 0 };
+    bool has_present_thread() const {
+        return present_thread.joinable();
+    }
+    // waits until no present is queued or running (before the swapchain, its semaphores, our images or the device go away);
+    // a picture that is being held back goes out at once
+    void drain_present();
+
     ScreenRenderer(VKState &state);
 
     bool create();
@@ -126,14 +138,13 @@ private:
         vk::SwapchainKHR swapchain;
         uint32_t image_index = 0;
         vk::Semaphore wait_semaphore;
+        std::chrono::steady_clock::time_point not_before{};
     };
 
     // Present thread: one request waits in the slot while the previous one is inside vkQueuePresentKHR, so the
     // render thread keeps recording while a FIFO present blocks on the panel.
     void start_present_thread();
     void stop_present_thread();
-    // waits until no present is queued or running (before the swapchain, its semaphores or the device go away)
-    void drain_present();
     void present_thread_main();
     vk::Result present_now(const PresentRequest &request);
     // the next frame gets a new surface and a new swapchain
@@ -150,6 +161,7 @@ private:
     std::optional<PresentRequest> present_pending;
     bool present_busy = false;
     bool present_quit = false;
+    bool present_hurry = false;
     // vk::Result of the last failed or suboptimal asynchronous present not yet consumed by the render thread;
     // 0 (success) = none
     std::atomic<int> present_async_result{ 0 };

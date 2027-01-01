@@ -27,8 +27,16 @@ data class NativePerformanceStats(
     val height: Int? = null,
     val paused: Boolean = false,
     /** How long the GPU worked for the emulator since the game was started, as the renderer sees it. */
-    val gpuBusyMs: Long? = null
-)
+    val gpuBusyMs: Long? = null,
+    /** Pictures a second on the screen with those of the frame generator; null while it is off. */
+    val screenFps: Int? = null
+) {
+    /**
+     * The frames of the game and, with frame generation, those on the screen: "30 → 60". The marks around it keep the
+     * order in a right-to-left language.
+     */
+    val frameRateText: String? get() = fps?.let { own -> screenFps?.let { "\u2066$own → $it\u2069" } ?: "$own" }
+}
 
 data class PerformanceStatsSample(
     val native: NativePerformanceStats = NativePerformanceStats(),
@@ -49,7 +57,7 @@ internal fun parseNativePerformanceStats(text: String): NativePerformanceStats =
     fun name(key: String) = (json.opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
     NativePerformanceStats(positive("fps"), positive("frameMs"), PerformanceHardwareLabels.gpu(name("gpu"), null)?.text, name("core"),
         positive("width"), positive("height"), json.optBoolean("paused", false),
-        (json.opt("gpuBusyMs") as? Number)?.toLong()?.takeIf { it >= 0 })
+        (json.opt("gpuBusyMs") as? Number)?.toLong()?.takeIf { it >= 0 }, positive("screenFps"))
 }.getOrDefault(NativePerformanceStats())
 
 data class GpuClock(val mhz: Int, val highestMhz: Int?)

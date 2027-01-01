@@ -1,0 +1,136 @@
+#version 450
+
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Frame generation: one vector per 8x8 block of a pyramid level, both ways. rg: current(x) is at previous(x + rg);
+// ba: previous(x) is at current(x + ba). In pixels of this level. All levels but the finest search around zero, all but
+// the coarsest also try what the coarser one found.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D current;
+layout(set = 0, binding = 1) uniform sampler2D previous;
+layout(set = 0, binding = 2) uniform sampler2D coarser;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D motion;
+layout(set = 0, binding = 6, std430) buffer Stats {
+    uint changed;
+    uint total;
+    uint unmatched; // blocks of the coarsest level that no movement explains
+    uint blocks;
+    uint poor; // cells of the field that no movement explains
+    uint cells;
+} stats;
+
+layout(push_constant) uniform Push {
+    vec4 flags; // x: this is the coarsest level, y: the finest one
+} push;
+
+
+vec2 size;
+vec2 centre;
+
+float own[16]; // the block itself, the same for every movement tried
+
+void take_block(int way) {
+    for (int n = 0; n < 16; n++) {
+        const vec2 at = (centre + vec2(n & 3, n >> 2) * 3.0 - 4.5) / size;
+        own[n] = way == 0 ? textureLod(current, at, 0.0).r : textureLod(previous, at, 0.0).r;
+    }
+}
+
+float cost(int way, vec2 v) {
+    float sum = 0.0;
+    for (int n = 0; n < 16; n++) {
+        const vec2 at = (centre + v + vec2(n & 3, n >> 2) * 3.0 - 4.5) / size;
+        sum += abs(own[n] - (way == 0 ? textureLod(previous, at, 0.0).r : textureLod(current, at, 0.0).r));
+    }
+    // of equal matches the shorter vector: flat areas stay still
+    return sum / 16.0 + 0.0004 * length(v);
+}
+
+vec2 best;
+float best_cost;
+
+void consider(int way, vec2 v) {
+    const float c = cost(way, v);
+    if (c < best_cost) {
+        best_cost = c;
+        best = v;
+    }
+}
+
+vec2 search(int way, ivec2 block) {
+    take_block(way);
+    best = vec2(0.0);
+    best_cost = cost(way, best);
+    // small levels are cheap to search all round: a small object that moves on its own is in no coarser block
+    if (push.flags.y < 0.5) {
+        for (int y = -4; y <= 4; y += 2)
+            for (int x = -4; x <= 4; x += 2)
+                if (x != 0 || y != 0)
+                    consider(way, vec2(x, y));
+    }
+    if (push.flags.x < 0.5) {
+        const ivec2 last = textureSize(coarser, 0) - 1;
+        const ivec2 parent = block / 2;
+        const ivec2 around[5] = ivec2[](ivec2(0, 0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+        for (int n = 0; n < 5; n++) {
+            const vec4 m = texelFetch(coarser, clamp(parent + around[n], ivec2(0), last), 0);
+            consider(way, (way == 0 ? m.rg : m.ba) * 2.0);
+        }
+    }
+    const int rounds = push.flags.y > 0.5 ? 2 : 1;
+    float step_size = 1.0;
+    for (int r = 0; r < rounds; r++) {
+        const vec2 from = best;
+        for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+                if (x != 0 || y != 0)
+                    consider(way, from + vec2(x, y) * step_size);
+        step_size = 0.5;
+    }
+    return best;
+}
+
+// how much the brightness varies in and around the block
+float contrast() {
+    float mean = 0.0;
+    float square = 0.0;
+    for (int n = 0; n < 16; n++) {
+        mean += own[n];
+        square += own[n] * own[n];
+    }
+    mean /= 16.0;
+    return sqrt(max(0.0, square / 16.0 - mean * mean));
+}
+
+void main() {
+    const ivec2 block = ivec2(gl_GlobalInvocationID.xy);
+    // the coarsest level finds out whether this is one scene moving (frame_gen_model.h classify)
+    const bool coarsest = push.flags.x > 0.5;
+    if (any(greaterThanEqual(block, imageSize(motion))) || stats.changed * 1000u < stats.total
+        || (!coarsest && stats.unmatched * 5u > stats.blocks * 2u))
+        return;
+    size = vec2(textureSize(current, 0));
+    centre = vec2(block) * 8.0 + 4.0;
+    const vec2 forward = search(0, block);
+    // dark scenes differ little: what counts is whether the match is better than one of two unrelated pictures
+    if (coarsest && best_cost > 0.012 && best_cost > 0.8 * contrast())
+        atomicAdd(stats.unmatched, 1u);
+    const vec2 backward = search(1, block);
+    imageStore(motion, block, vec4(forward, backward));
+}

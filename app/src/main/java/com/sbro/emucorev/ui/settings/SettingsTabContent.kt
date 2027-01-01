@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.frameGenerationLabel
 import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.helpAside
 import com.sbro.emucorev.ui.common.HelpAside
@@ -470,6 +471,15 @@ private fun graphicsBlocks(
                 Chips(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), { viewModel.updateCoreSettings { it.copy(screenFilter = defaults.screenFilter) } }) {
                     for (filter in LiveGraphicsSettings.screenFilters) {
                         TextChip(filter, uiState.coreConfig.screenFilter, viewModel) { config, value -> config.copy(screenFilter = value) }
+                    }
+                }
+            }
+            row("frame-generation", searchAs(R.string.settings_frame_generation, R.string.settings_help_frame_generation)) {
+                Chips(stringResource(R.string.settings_frame_generation), stringResource(R.string.settings_help_frame_generation), {
+                    viewModel.updateCoreSettings { it.copy(frameGeneration = defaults.frameGeneration) }
+                }) {
+                    for (mode in LiveGraphicsSettings.frameGenerationModes) {
+                        TextChip(mode, stringResource(frameGenerationLabel(mode)), uiState.coreConfig.frameGeneration, viewModel) { config, value -> config.copy(frameGeneration = value) }
                     }
                 }
             }

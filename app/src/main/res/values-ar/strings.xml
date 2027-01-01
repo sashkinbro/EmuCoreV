@@ -2823,4 +2823,10 @@
     <string name="settings_animation_game_menu_help">المدة التي تستغرقها القائمة فوق اللعبة ومقبضها ولوحة الإجراءات السريعة للظهور والاختفاء. تستمر اللعبة بعد اختفاء القائمة، فكلما قصر الوقت عدت أسرع.</string>
     <string name="settings_animation_decorations">الخلفيات والزينة</string>
     <string name="settings_animation_decorations_help">وتيرة الخلفيات الحية وتأثيرات السمات والصور التي تتحرك من تلقاء نفسها. مع 2x تصبح أبطأ بمرتين، وعند الإيقاف تثبت في مكانها هي والخلفيات المتحركة، وهذا يوفر بعض طاقة البطارية.</string>
+    <string name="settings_frame_generation">توليد الإطارات</string>
+    <string name="settings_frame_generation_off">إيقاف</string>
+    <string name="settings_frame_generation_performance">الأداء</string>
+    <string name="settings_frame_generation_quality">الجودة</string>
+    <string name="settings_frame_generation_global">كما في الإعدادات العامة</string>
+    <string name="settings_help_frame_generation">ينشئ إطارًا إضافيًا بين إطارين من اللعبة، فتبدو 30 إطارًا في الثانية مثل 60. يضيف تأخيرًا (نحو إطار واحد) وحملًا على معالج الرسومات. «الأداء» يبحث عن الحركة بشكل أقل دقة و«الجودة» بشكل أدق. يتطلب V-Sync وشاشة أسرع من اللعبة بمرتين على الأقل. قد تترك الحركة السريعة أو المعقدة آثارًا ضبابية. إذا لم يبقَ لدى شريحة الرسومات قدرة فائضة تتوقف مؤقتًا من تلقاء نفسها حتى لا تتباطأ اللعبة. يعرض عداد FPS الرقمين معًا: ⁦30 → 60⁩ أي اللعبة ثم الشاشة.</string>
 </resources>

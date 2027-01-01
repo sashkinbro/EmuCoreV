@@ -34,6 +34,12 @@ int main() {
     telemetry.publish(60, 17);
     auto resumed = telemetry.frame_metrics.load(std::memory_order_acquire);
     if (uint32_t(resumed) != 60 || uint32_t(resumed >> 32) != 17 || telemetry.updated_ms.load() <= 0) return 4;
+    // without frame generation there is no second number, with it both are there, and nothing stays behind
+    if (telemetry.screen_fps.load()) return 5;
+    telemetry.publish(30, 33, 60);
+    if (telemetry.screen_fps.load() != 60 || uint32_t(telemetry.frame_metrics.load()) != 30) return 6;
+    telemetry.reset();
+    if (telemetry.screen_fps.load()) return 7;
     std::puts("PASS: coherent concurrent FPS pair; cleared metrics on reset; fresh metrics after resume");
 }
 ''', encoding="utf-8")

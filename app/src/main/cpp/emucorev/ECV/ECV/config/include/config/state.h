@@ -78,6 +78,7 @@ struct Config {
         // 1 = single-sample, 2/4 = request Vulkan multisampling when the device and scene allow it.
         int msaa_samples_override = 1;
         std::string screen_filter = "Bilinear";
+        std::string frame_generation = "off";
         // Memory mapping method a save state was recorded with (MappingMethod value), -1 = the renderer picks the method
         // from the GPU capabilities; runtime only, never read from or written to the config files
         int memory_mapping_override = -1;

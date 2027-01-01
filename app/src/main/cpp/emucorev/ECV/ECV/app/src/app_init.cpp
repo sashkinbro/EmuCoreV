@@ -58,6 +58,7 @@
 #include <overlay/trophy_notification.h>
 #include <packages/sfo.h>
 #include <regmgr/state.h>
+#include <renderer/frame_gen_model.h>
 #include <renderer/functions.h>
 #include <renderer/state.h>
 #include <renderer/texture_cache.h>
@@ -473,6 +474,7 @@ void apply_renderer_config(EmuEnvState &emuenv) {
     r.msaa_samples_override = (cc.msaa_samples_override == 2 || cc.msaa_samples_override == 4) ? cc.msaa_samples_override : 1;
     r.set_vsync_state(cc.v_sync);
     r.set_screen_filter(cc.screen_filter);
+    r.frame_generation = static_cast<int>(renderer::frame_gen::mode_from_name(cc.frame_generation));
     r.set_anisotropic_filtering(cc.anisotropic_filtering);
     r.set_stretch_display(cc.stretch_the_display_area);
     r.set_async_compilation(cc.async_pipeline_compilation);
@@ -567,6 +569,7 @@ void apply_runtime_settings(EmuEnvState &emuenv) {
     auto &r = *emuenv.renderer;
     r.set_vsync_state(cc.v_sync);
     r.set_screen_filter(cc.screen_filter);
+    r.frame_generation = static_cast<int>(renderer::frame_gen::mode_from_name(cc.frame_generation));
     r.set_anisotropic_filtering(cc.anisotropic_filtering);
     r.set_stretch_display(cc.stretch_the_display_area);
     r.set_async_compilation(cc.async_pipeline_compilation);

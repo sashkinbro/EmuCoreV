@@ -56,6 +56,16 @@ class GameDisplayModePolicyTest {
     }
 
     @Test
+    fun frameGenerationAsksForTwiceTheRateOfTheGame() {
+        val modes = listOf(mode(1, 60f), mode(2, 90f), mode(3, 120f), mode(4, 144f), mode(5, 240f))
+        for (current in modes.take(4)) assertEquals(3, GameDisplayModePolicy.pick(current, modes, frameGeneration = true)?.id)
+        assertEquals(5, GameDisplayModePolicy.pick(modes[4], modes, frameGeneration = true)?.id) // fast already
+        // no such mode: as without it, a game at 30 fps still gains
+        assertEquals(1, GameDisplayModePolicy.pick(mode(2, 90f), modes.take(2), frameGeneration = true)?.id)
+        assertEquals(1, GameDisplayModePolicy.pick(mode(1, 60f), modes)?.id)
+    }
+
+    @Test
     fun modeOfAnotherResolutionIsNeverPicked() {
         val modes = listOf(mode(1, 90f), mode(2, 60f, w = 1920, h = 864), mode(3, 120f, w = 1920, h = 864))
         assertNull(GameDisplayModePolicy.pick(mode(1, 90f), modes))

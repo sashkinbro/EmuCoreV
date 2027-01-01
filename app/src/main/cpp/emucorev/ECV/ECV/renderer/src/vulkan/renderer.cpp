@@ -2237,7 +2237,7 @@ void VKState::cleanup() {
 void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState &mem) {
     restore_presentation_ticket = {};
     // we are displaying this frame, wait for a new one
-    should_display = false;
+    const bool was_waiting = should_display.exchange(false);
 
     DisplayFrameInfo frame;
     FirstPresentReadiness::Ticket frame_ticket;
@@ -2257,6 +2257,13 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
 
     if (!frame.base && !has_overlays)
         return;
+
+    // a repaint for what lies on top of the game is not a new frame of it
+    const uint64_t flip = display.last_setframe_vblank_count.load();
+    const bool new_frame = was_waiting && frame.base && flip != std::exchange(shown_flip, flip);
+    const frame_gen::Plan plan = screen_renderer.generator.next_frame(static_cast<frame_gen::Mode>(frame_generation.load(std::memory_order_relaxed)),
+        new_frame, android_menu_paused.load(std::memory_order_relaxed), display.panel_milli_hz.load(std::memory_order_relaxed),
+        screen_renderer.has_present_thread());
 
     if (!screen_renderer.acquire_swapchain_image())
         return;
@@ -2289,12 +2296,24 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
         }
     }
 
-    if (has_overlays && screen_renderer.current_cmd_buffer) {
-        overlay_renderer.prepare(screen_renderer.current_cmd_buffer,
-            *overlay_manager,
-            display.viewport_w, display.viewport_h,
-            screen_renderer.swapchain_image_idx);
-    }
+    const auto prepare_overlays = [&] {
+        if (has_overlays && screen_renderer.current_cmd_buffer) {
+            overlay_renderer.prepare(screen_renderer.current_cmd_buffer,
+                *overlay_manager,
+                display.viewport_w, display.viewport_h,
+                screen_renderer.swapchain_image_idx);
+        }
+    };
+    const auto draw_overlays = [&] {
+        if (has_overlays && screen_renderer.current_cmd_buffer) {
+            overlay_renderer.render(screen_renderer.current_cmd_buffer,
+                screen_renderer.default_render_pass,
+                screen_renderer.extent,
+                display.viewport_x, display.viewport_y,
+                display.viewport_w, display.viewport_h);
+        }
+    };
+    prepare_overlays();
 
     if (frame.base) {
         // Check if the surface exists
@@ -2390,19 +2409,32 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
             batch.flush(screen_renderer.current_cmd_buffer);
         }
 
+        // Frame generation. A picture out of guest memory is left out: its image belongs to one swapchain image.
+        if (plan.analyse && present_path == 1 && screen_renderer.current_cmd_buffer
+            && screen_renderer.generator.record(screen_renderer.current_cmd_buffer, screen_renderer.swapchain_image_idx,
+                surface_handle, layout, viewport, plan.generate)) {
+            // the frame between goes out now, with the overlays drawn over it, the real one half a frame later
+            const vkutil::Image &middle = screen_renderer.generator.middle();
+            const emucorev::shaders::ShaderChainImage middle_source{ static_cast<VkImage>(middle.image),
+                VK_FORMAT_R8G8B8A8_UNORM, middle.width, middle.height };
+            screen_renderer.render(middle.view, vk::ImageLayout::eGeneral,
+                Viewport{ 0, 0, middle.width, middle.height, middle.width, middle.height }, &middle_source);
+            draw_overlays();
+            if (screen_renderer.swap_window())
+                generated_frames.fetch_add(1, std::memory_order_relaxed);
+            if (!screen_renderer.acquire_swapchain_image())
+                return;
+            prepare_overlays();
+            screen_renderer.present_delay = std::chrono::nanoseconds(plan.delay_ns);
+        }
+
         screen_renderer.render(surface_handle, layout, viewport,
             can_run_shader_chain ? &shader_source : nullptr);
     } else if (has_overlays) {
         screen_renderer.begin_default_render_pass();
     }
 
-    if (has_overlays && screen_renderer.current_cmd_buffer) {
-        overlay_renderer.render(screen_renderer.current_cmd_buffer,
-            screen_renderer.default_render_pass,
-            screen_renderer.extent,
-            display.viewport_x, display.viewport_y,
-            display.viewport_w, display.viewport_h);
-    }
+    draw_overlays();
     if (frame.base && screen_renderer.current_cmd_buffer)
         restore_presentation_ticket = frame_ticket;
 }

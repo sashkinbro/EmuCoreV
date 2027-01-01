@@ -1,0 +1,42 @@
+#version 450
+
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Frame generation: how much changed between the two smallest brightness pictures (unchanged picture, scene cut).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D current;
+layout(set = 0, binding = 1) uniform sampler2D previous;
+layout(set = 0, binding = 6, std430) buffer Stats {
+    uint changed;
+    uint total;
+    uint unmatched; // blocks of the coarsest level that no movement explains
+    uint blocks;
+    uint poor; // cells of the field that no movement explains
+    uint cells;
+} stats;
+
+void main() {
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, textureSize(current, 0))))
+        return;
+    const uint d = uint(abs(texelFetch(current, p, 0).r - texelFetch(previous, p, 0).r) * 255.0 + 0.5);
+    if (d > 2u) {
+        atomicAdd(stats.changed, 1u);
+    }
+}

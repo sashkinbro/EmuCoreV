@@ -31,6 +31,7 @@ internal object NativeCoreConfigDefaults {
         "memory-mapping" to "page-table",
         "high-accuracy" to "true",
         "screen-filter" to "Bilinear",
+        "frame-generation" to "off",
         "v-sync" to "true",
         "anisotropic-filtering" to "1",
         "async-pipeline-compilation" to "false",

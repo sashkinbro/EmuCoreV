@@ -57,6 +57,14 @@ class PerformanceStatsTest {
         assertEquals(NativePerformanceStats(), parseNativePerformanceStats("broken"))
     }
 
+    @Test fun frameGenerationShowsTheGameAndTheScreen() {
+        assertEquals("30", parseNativePerformanceStats("""{"fps":30,"screenFps":0}""").frameRateText) // switched off: one number
+        assertEquals("\u206630 → 60\u2069", parseNativePerformanceStats("""{"fps":30,"screenFps":60}""").frameRateText)
+        // on, but it steps aside for a game that is slow already
+        assertEquals("\u206627 → 27\u2069", parseNativePerformanceStats("""{"fps":27,"screenFps":27}""").frameRateText)
+        assertNull(parseNativePerformanceStats("""{"screenFps":60}""").frameRateText)
+    }
+
     @Test fun gpuModelsUseTheSameShortRendererNamesAsDeviceGpuInfo() {
         assertEquals("Adreno 750", parseGpuModelName("Qualcomm Adreno (TM) 750 Vulkan Driver 1.3.296"))
         assertEquals("Adreno 750", parseGpuModelName("Turnip Adreno (TM) 750"))

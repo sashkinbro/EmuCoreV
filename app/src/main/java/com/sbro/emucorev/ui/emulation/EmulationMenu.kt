@@ -5,6 +5,7 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.ui.common.frameGenerationLabel
 import com.sbro.emucorev.ui.common.WholeWords
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.sbro.emucorev.ui.common.focusFrame
@@ -824,6 +825,16 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
                     (index to filter).takeIf { callbacks.screenFilterMask and (1 shl index) != 0 }
                 },
                 onSelected = { callbacks.onScreenFilter(LiveGraphicsSettings.screenFilters[it]) }
+            )
+        }
+        if (LiveGraphicsSettings.Option.FRAME_GENERATION in live) {
+            val modes = listOf<String?>(null) + LiveGraphicsSettings.frameGenerationModes
+            MenuChipRow(
+                label = stringResource(R.string.settings_frame_generation),
+                help = stringResource(R.string.settings_help_frame_generation),
+                selected = modes.indexOf(callbacks.frameGenerationOverride),
+                options = modes.mapIndexed { index, mode -> index to stringResource(frameGenerationLabel(mode)) },
+                onSelected = { callbacks.onFrameGeneration(modes[it]) }
             )
         }
         MenuToggleRow(
@@ -1833,6 +1844,9 @@ data class EmulationMenuCallbacks(
     val onAudioVolume: (Int) -> Unit,
     val onResolutionMultiplier: (Float) -> Unit = {},
     val onScreenFilter: (String) -> Unit = {},
+    /** The game's own frame generation mode (null: as in the general settings), switched live. */
+    val frameGenerationOverride: String? = null,
+    val onFrameGeneration: (String?) -> Unit = {},
     /** Largest resolution multiplier the running session can switch to; 0 hides the resolution row. */
     val screenFilterMask: Int = LiveGraphicsSettings.BASIC_FILTER_MASK,
     val liveResolutionLimit: Float = 0f,

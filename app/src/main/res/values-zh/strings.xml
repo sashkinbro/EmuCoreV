@@ -2797,4 +2797,10 @@
     <string name="settings_animation_game_menu_help">游戏上方的菜单、其拉手和快捷操作面板出现和隐藏所用的时间。菜单消失后游戏才会继续，因此时间越短，返回游戏越快。</string>
     <string name="settings_animation_decorations">背景和装饰</string>
     <string name="settings_animation_decorations_help">动态背景、主题特效和自动播放的图片的节奏。设为 2x 时速度减半；关闭后全部静止，动态壁纸也一样，还能省一点电。</string>
+    <string name="settings_frame_generation">帧生成</string>
+    <string name="settings_frame_generation_off">关闭</string>
+    <string name="settings_frame_generation_performance">性能</string>
+    <string name="settings_frame_generation_quality">画质</string>
+    <string name="settings_frame_generation_global">跟随通用设置</string>
+    <string name="settings_help_frame_generation">在游戏的两帧之间生成额外的一帧，让 30 帧看起来像 60 帧。会增加延迟（约一帧）和图形芯片负载。“性能”对运动的搜索较粗略，“画质”更精细。需要开启 V-Sync，且屏幕刷新率至少为游戏帧率的两倍。快速或复杂的运动可能出现拖影。图形芯片没有余力时会自动暂停，以免拖慢游戏。FPS 计数器同时显示两个数值：30 → 60 分别是游戏和屏幕。</string>
 </resources>

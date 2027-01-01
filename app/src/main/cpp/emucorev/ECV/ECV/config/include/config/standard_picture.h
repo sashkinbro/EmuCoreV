@@ -36,6 +36,7 @@ void use_standard_picture(Settings &settings) {
         && settings.high_accuracy == standard.high_accuracy
         && settings.memory_mapping == standard.memory_mapping
         && settings.screen_filter == standard.screen_filter
+        && settings.frame_generation == standard.frame_generation
         && settings.v_sync == standard.v_sync
         && settings.anisotropic_filtering == standard.anisotropic_filtering
         && settings.async_pipeline_compilation == standard.async_pipeline_compilation
@@ -45,6 +46,7 @@ void use_standard_picture(Settings &settings) {
     settings.high_accuracy = had_them ? false : standard.high_accuracy;
     settings.memory_mapping = had_them ? "double-buffer" : standard.memory_mapping;
     settings.screen_filter = standard.screen_filter;
+    settings.frame_generation = standard.frame_generation;
     settings.v_sync = standard.v_sync;
     settings.anisotropic_filtering = standard.anisotropic_filtering;
     settings.async_pipeline_compilation = standard.async_pipeline_compilation;

@@ -149,6 +149,19 @@ class VitaGameSettingsRepository(private val context: Context) {
         }
     }
 
+    /** The game's own frame generation mode, pinned even when it equals the general one; null follows the general settings. */
+    fun setFrameGeneration(titleId: String, mode: String?) {
+        if (!isUsableTitleId(titleId)) return
+        synchronized(CONFIG_IO_LOCK) {
+            if (mode == null && !hasCustomConfig(titleId)) return
+            val profile = loadProfile(titleId)
+            val config = profile.config.copy(frameGeneration = mode ?: globalRepository.ensureDefaultsPersisted().frameGeneration)
+            val field = VitaCoreConfig::frameGeneration.name
+            val overrides = profile.overrides.orEmpty().let { if (mode == null) it - field else it + field }
+            saveProfileInternal(titleId, config, profile.customDriverOverride, profile.keyboardMouse, overrides)
+        }
+    }
+
     /** Persists or clears a game-specific keyboard/mouse override without touching other settings. */
     fun updateKeyboardMouse(titleId: String, keyboardMouse: KeyboardMouseSettings?) {
         if (!isUsableTitleId(titleId)) return
@@ -277,6 +290,7 @@ class VitaGameSettingsRepository(private val context: Context) {
                 highAccuracy = gpu.boolAttr("high-accuracy", config.highAccuracy),
                 memoryMapping = GpuMemoryMapping.normalize(gpu.getAttribute("memory-mapping").ifBlank { config.memoryMapping }),
                 screenFilter = gpu.stringAttr("screen-filter", config.screenFilter),
+                frameGeneration = gpu.stringAttr("frame-generation", config.frameGeneration),
                 vSync = gpu.boolAttr("v-sync", config.vSync),
                 anisotropicFiltering = gpu.intAttr("anisotropic-filtering", config.anisotropicFiltering),
                 asyncPipelineCompilation = gpu.boolAttr("async-pipeline-compilation", config.asyncPipelineCompilation),
@@ -403,6 +417,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("high-accuracy", config.highAccuracy.toString())
             setAttribute("memory-mapping", GpuMemoryMapping.normalize(config.memoryMapping))
             setAttribute("screen-filter", config.screenFilter)
+            setAttribute("frame-generation", config.frameGeneration)
             setAttribute("v-sync", config.vSync.toString())
             setAttribute("anisotropic-filtering", config.anisotropicFiltering.toString())
             setAttribute("async-pipeline-compilation", config.asyncPipelineCompilation.toString())

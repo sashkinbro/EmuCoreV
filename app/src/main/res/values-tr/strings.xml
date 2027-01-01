@@ -2803,4 +2803,10 @@
     <string name="settings_animation_game_menu_help">Oyunun üzerindeki menünün, tutamağının ve hızlı işlemler panelinin görünme ve gizlenme süresi. Oyun, menü gittikten sonra devam eder; süre kısaldıkça oyuna daha çabuk dönersiniz.</string>
     <string name="settings_animation_decorations">Arka planlar ve süslemeler</string>
     <string name="settings_animation_decorations_help">Canlı arka planların, tema efektlerinin ve kendi kendine hareket eden resimlerin temposu. 2x ile iki kat yavaşlar; kapatıldığında hareketli duvar kağıtları dahil hepsi durur, bu da biraz pil tasarrufu sağlar.</string>
+    <string name="settings_frame_generation">Kare üretimi</string>
+    <string name="settings_frame_generation_off">Kapalı</string>
+    <string name="settings_frame_generation_performance">Performans</string>
+    <string name="settings_frame_generation_quality">Kalite</string>
+    <string name="settings_frame_generation_global">Genel ayarlardaki gibi</string>
+    <string name="settings_help_frame_generation">Oyunun iki karesi arasına fazladan bir kare ekler; böylece 30 fps 60 gibi görünür. Gecikmeyi (yaklaşık bir kare) ve grafik yongasının yükünü artırır. Performans hareketi daha kaba, Kalite daha ince arar. V-Sync ve oyundan en az iki kat hızlı bir ekran gerekir. Hızlı veya karmaşık hareketler iz bırakabilir. Grafik yongasının boş gücü yoksa oyun yavaşlamasın diye kendiliğinden duraklar. FPS sayacı ikisini de gösterir: 30 → 60, oyun ve ekran demektir.</string>
 </resources>

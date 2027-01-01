@@ -2808,4 +2808,10 @@
     <string name="settings_animation_game_menu_help">Quanto tempo o menu sobre o jogo, sua alça e o painel de ações rápidas levam para aparecer e sumir. O jogo continua quando o menu some, então um tempo menor traz você de volta antes.</string>
     <string name="settings_animation_decorations">Fundos e decorações</string>
     <string name="settings_animation_decorations_help">O ritmo dos fundos animados, dos efeitos do tema e das imagens que se movem sozinhas. Com 2x ficam duas vezes mais lentos; desativados, ficam parados, inclusive os papéis de parede em movimento, o que também poupa um pouco de bateria.</string>
+    <string name="settings_frame_generation">Geração de quadros</string>
+    <string name="settings_frame_generation_off">Desativada</string>
+    <string name="settings_frame_generation_performance">Desempenho</string>
+    <string name="settings_frame_generation_quality">Qualidade</string>
+    <string name="settings_frame_generation_global">Como nas configurações gerais</string>
+    <string name="settings_help_frame_generation">Cria um quadro extra entre dois quadros do jogo, fazendo 30 fps parecerem 60. Aumenta o atraso (cerca de um quadro) e a carga no chip gráfico. Desempenho procura o movimento de forma mais grosseira e Qualidade de forma mais fina. Requer V-Sync e uma tela pelo menos duas vezes mais rápida que o jogo. Movimentos rápidos ou complexos podem deixar borrões. Se o chip gráfico não tiver folga, ela pausa sozinha para não deixar o jogo mais lento. O contador de FPS mostra os dois valores: 30 → 60 são o jogo e a tela.</string>
 </resources>

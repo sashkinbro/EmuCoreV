@@ -2803,4 +2803,10 @@
     <string name="settings_animation_game_menu_help">गेम के ऊपर का मेनू, उसका हैंडल और त्वरित कार्रवाई पैनल दिखने और छिपने में लगने वाला समय। मेनू हटने के बाद गेम आगे चलता है, इसलिए कम समय में आप जल्दी लौटते हैं।</string>
     <string name="settings_animation_decorations">बैकग्राउंड और सजावट</string>
     <string name="settings_animation_decorations_help">लाइव बैकग्राउंड, थीम के प्रभावों और अपने आप हिलने वाली तस्वीरों की रफ़्तार। 2x पर वे दोगुने धीमे चलते हैं; बंद करने पर चलते वॉलपेपर समेत सब रुक जाते हैं, जिससे थोड़ी बैटरी भी बचती है।</string>
+    <string name="settings_frame_generation">फ़्रेम जनरेशन</string>
+    <string name="settings_frame_generation_off">बंद</string>
+    <string name="settings_frame_generation_performance">परफ़ॉर्मेंस</string>
+    <string name="settings_frame_generation_quality">क्वालिटी</string>
+    <string name="settings_frame_generation_global">सामान्य सेटिंग्स जैसा</string>
+    <string name="settings_help_frame_generation">गेम के दो फ़्रेम के बीच एक अतिरिक्त फ़्रेम बनाता है, जिससे 30 fps 60 जैसा दिखता है। इससे देरी (लगभग एक फ़्रेम) और ग्राफ़िक्स चिप पर भार बढ़ता है। परफ़ॉर्मेंस हलचल को मोटे तौर पर और क्वालिटी बारीकी से खोजती है। इसके लिए V-Sync और गेम से कम से कम दोगुनी तेज़ स्क्रीन चाहिए। तेज़ या जटिल हलचल से धब्बे रह सकते हैं। ग्राफ़िक्स चिप के पास अतिरिक्त क्षमता न हो तो यह खुद रुक जाता है ताकि गेम धीमा न हो। FPS काउंटर दोनों संख्याएँ दिखाता है: 30 → 60 यानी गेम और स्क्रीन।</string>
 </resources>

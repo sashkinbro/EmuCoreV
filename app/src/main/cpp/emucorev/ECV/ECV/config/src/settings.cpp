@@ -47,6 +47,7 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.msaa_samples_override = cfg.msaa_samples_override;
     current.high_accuracy = cfg.high_accuracy;
     current.screen_filter = cfg.screen_filter;
+    current.frame_generation = cfg.frame_generation;
     current.v_sync = cfg.v_sync;
     current.anisotropic_filtering = cfg.anisotropic_filtering;
     current.async_pipeline_compilation = cfg.async_pipeline_compilation;
@@ -84,6 +85,7 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.high_accuracy = current.high_accuracy;
     cfg.memory_mapping = current.memory_mapping;
     cfg.screen_filter = current.screen_filter;
+    cfg.frame_generation = current.frame_generation;
     cfg.v_sync = current.v_sync;
     cfg.anisotropic_filtering = current.anisotropic_filtering;
     cfg.async_pipeline_compilation = current.async_pipeline_compilation;

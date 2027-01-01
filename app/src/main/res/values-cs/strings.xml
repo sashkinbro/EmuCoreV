@@ -2814,4 +2814,10 @@
     <string name="settings_animation_game_menu_help">Jak dlouho se objevuje a skrývá nabídka nad hrou, její úchyt a panel rychlých akcí. Hra pokračuje, až nabídka zmizí, takže kratší čas vás vrátí dřív.</string>
     <string name="settings_animation_decorations">Pozadí a ozdoby</string>
     <string name="settings_animation_decorations_help">Tempo živých pozadí, efektů motivu a obrázků, které se hýbou samy. S 2x jsou dvakrát pomalejší; vypnuté stojí, i pohyblivé tapety, což také šetří baterii.</string>
+    <string name="settings_frame_generation">Generování snímků</string>
+    <string name="settings_frame_generation_off">Vypnuto</string>
+    <string name="settings_frame_generation_performance">Výkon</string>
+    <string name="settings_frame_generation_quality">Kvalita</string>
+    <string name="settings_frame_generation_global">Jako v obecném nastavení</string>
+    <string name="settings_help_frame_generation">Vytvoří další snímek mezi dvěma snímky hry, takže 30 fps vypadá jako 60. Přidává zpoždění (asi jeden snímek) a zátěž grafického čipu. Výkon hledá pohyb hruběji, Kvalita jemněji. Vyžaduje V-Sync a displej alespoň dvakrát rychlejší než hra. Rychlý nebo složitý pohyb může zanechat šmouhy. Když grafický čip nemá rezervu, funkce se sama pozastaví, aby se hra nezpomalila. Počítadlo FPS ukazuje obě hodnoty: 30 → 60 je hra a obrazovka.</string>
 </resources>

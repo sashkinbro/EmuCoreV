@@ -2813,4 +2813,10 @@
     <string name="settings_animation_game_menu_help">Jak długo pojawia się i znika menu nad grą, jego uchwyt i panel szybkich akcji. Gra rusza dalej, gdy menu zniknie, więc krótszy czas oznacza szybszy powrót.</string>
     <string name="settings_animation_decorations">Tła i ozdoby</string>
     <string name="settings_animation_decorations_help">Tempo żywych teł, efektów motywu i obrazków, które ruszają się same. Przy 2x są dwa razy wolniejsze; wyłączone stoją w miejscu, także ruchome tapety, co oszczędza też trochę baterii.</string>
+    <string name="settings_frame_generation">Generowanie klatek</string>
+    <string name="settings_frame_generation_off">Wyłączone</string>
+    <string name="settings_frame_generation_performance">Wydajność</string>
+    <string name="settings_frame_generation_quality">Jakość</string>
+    <string name="settings_frame_generation_global">Jak w ustawieniach ogólnych</string>
+    <string name="settings_help_frame_generation">Tworzy dodatkową klatkę między dwiema klatkami gry, dzięki czemu 30 kl./s wygląda jak 60. Zwiększa opóźnienie (około jednej klatki) i obciążenie układu graficznego. Wydajność szuka ruchu mniej dokładnie, Jakość dokładniej. Wymaga V-Sync i ekranu co najmniej dwa razy szybszego niż gra. Szybki lub złożony ruch może zostawiać smugi. Gdy układ graficzny nie ma zapasu mocy, funkcja sama się wstrzymuje, aby gra nie zwolniła. Licznik FPS pokazuje obie liczby: 30 → 60 to gra i ekran.</string>
 </resources>

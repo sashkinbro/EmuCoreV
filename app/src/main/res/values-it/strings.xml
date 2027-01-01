@@ -2808,4 +2808,10 @@
     <string name="settings_animation_game_menu_help">Quanto impiegano ad apparire e a sparire il menu sopra il gioco, la sua maniglia e il pannello delle azioni rapide. Il gioco riprende quando il menu è sparito: con un tempo più breve torni prima.</string>
     <string name="settings_animation_decorations">Sfondi e decorazioni</string>
     <string name="settings_animation_decorations_help">Il ritmo degli sfondi animati, degli effetti del tema e delle immagini che si muovono da sole. Con 2x sono due volte più lenti; disattivati restano fermi, compresi gli sfondi in movimento, e si risparmia anche un po\' di batteria.</string>
+    <string name="settings_frame_generation">Generazione di fotogrammi</string>
+    <string name="settings_frame_generation_off">Disattivata</string>
+    <string name="settings_frame_generation_performance">Prestazioni</string>
+    <string name="settings_frame_generation_quality">Qualità</string>
+    <string name="settings_frame_generation_global">Come nelle impostazioni generali</string>
+    <string name="settings_help_frame_generation">Crea un fotogramma in più tra due fotogrammi del gioco, così 30 fps sembrano 60. Aggiunge ritardo (circa un fotogramma) e carico sul chip grafico. Prestazioni cerca il movimento in modo più grossolano, Qualità in modo più fine. Richiede V-Sync e uno schermo almeno due volte più veloce del gioco. Movimenti rapidi o complessi possono lasciare sbavature. Se il chip grafico non ha margine, si mette in pausa da sola per non rallentare il gioco. Il contatore FPS mostra entrambi i valori: 30 → 60 sono il gioco e lo schermo.</string>
 </resources>

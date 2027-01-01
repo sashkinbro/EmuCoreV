@@ -2813,4 +2813,10 @@
     <string name="settings_animation_game_menu_help">Сколько появляются и прячутся меню поверх игры, его ручка и панель быстрых действий. Игра продолжается, когда меню исчезло, поэтому с меньшим временем вы вернётесь быстрее.</string>
     <string name="settings_animation_decorations">Фоны и украшения</string>
     <string name="settings_animation_decorations_help">Темп живых фонов, эффектов темы и картинок, которые движутся сами. С 2x они вдвое медленнее; выключенные стоят на месте, подвижные обои тоже, и это немного экономит заряд.</string>
+    <string name="settings_frame_generation">Генерация кадров</string>
+    <string name="settings_frame_generation_off">Выключено</string>
+    <string name="settings_frame_generation_performance">Производительность</string>
+    <string name="settings_frame_generation_quality">Качество</string>
+    <string name="settings_frame_generation_global">Как в общих настройках</string>
+    <string name="settings_help_frame_generation">Создаёт дополнительный кадр между двумя кадрами игры, поэтому 30 к/с выглядят как 60. Добавляет задержку (около одного кадра) и нагрузку на графический чип. «Производительность» ищет движение грубее, «Качество» — точнее. Нужны V-Sync и экран минимум вдвое быстрее игры. Быстрое или сложное движение может оставлять размытые следы. Если чип не успевает, генерация сама приостанавливается, чтобы игра не замедлилась. Счётчик FPS показывает оба числа: 30 → 60 — это игра и экран.</string>
 </resources>

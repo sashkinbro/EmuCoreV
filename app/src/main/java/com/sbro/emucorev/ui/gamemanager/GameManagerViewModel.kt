@@ -37,6 +37,8 @@ data class GameManagerUiState(
     val defaults: VitaCoreConfig = VitaCoreConfig(),
     val installedGpuDrivers: List<InstalledGpuDriver> = emptyList(),
     val customDriverOverride: String? = null,
+    /** The game's own frame generation mode; null follows the general settings. */
+    val frameGenerationOverride: String? = null,
     val hasCustomProfile: Boolean = false,
     val keyboardMouse: KeyboardMouseSettings? = null,
     val globalKeyboardMouse: KeyboardMouseSettings = KeyboardMouseSettings(),
@@ -77,6 +79,7 @@ class GameManagerViewModel(application: Application) : AndroidViewModel(applicat
                             request.keyboardMouse
                         )
                         is ProfileWriteRequest.Reset -> perGameRepository.reset(request.titleId)
+                        is ProfileWriteRequest.FrameGeneration -> perGameRepository.setFrameGeneration(request.titleId, request.mode)
                     }
                 }.onFailure { error ->
                     Log.e(TAG, "Could not persist settings for ${request.titleId}", error)
@@ -111,6 +114,8 @@ class GameManagerViewModel(application: Application) : AndroidViewModel(applicat
                 defaults = defaults,
                 installedGpuDrivers = installedGpuDrivers,
                 customDriverOverride = profile?.customDriverOverride,
+                frameGenerationOverride = profile?.takeIf { VitaCoreConfig::frameGeneration.name in it.overrides.orEmpty() }
+                    ?.config?.frameGeneration,
                 hasCustomProfile = selected?.let(perGameRepository::hasCustomConfig) == true,
                 keyboardMouse = profile?.keyboardMouse,
                 globalKeyboardMouse = preferences.keyboardMouseSettings,
@@ -185,12 +190,24 @@ class GameManagerViewModel(application: Application) : AndroidViewModel(applicat
         )
     }
 
+    fun selectFrameGeneration(mode: String?) {
+        val titleId = _uiState.value.selectedTitleId ?: return
+        val state = _uiState.value
+        _uiState.value = state.copy(
+            config = state.config.copy(frameGeneration = mode ?: state.defaults.frameGeneration),
+            frameGenerationOverride = mode,
+            hasCustomProfile = mode != null || state.hasCustomProfile
+        )
+        enqueueProfileWrite(ProfileWriteRequest.FrameGeneration(titleId, mode))
+    }
+
     fun resetSelectedToGlobal() {
         val titleId = _uiState.value.selectedTitleId ?: return
         val defaults = _uiState.value.defaults
         _uiState.value = _uiState.value.copy(
             config = defaults,
             customDriverOverride = null,
+            frameGenerationOverride = null,
             hasCustomProfile = false,
             keyboardMouse = null
         )
@@ -216,6 +233,7 @@ class GameManagerViewModel(application: Application) : AndroidViewModel(applicat
                         request.keyboardMouse
                     )
                     is ProfileWriteRequest.Reset -> perGameRepository.reset(request.titleId)
+                    is ProfileWriteRequest.FrameGeneration -> perGameRepository.setFrameGeneration(request.titleId, request.mode)
                 }
             }.onFailure { error ->
                 Log.e(TAG, "Could not flush settings for ${request.titleId}", error)
@@ -246,6 +264,8 @@ class GameManagerViewModel(application: Application) : AndroidViewModel(applicat
         ) : ProfileWriteRequest
 
         data class Reset(override val titleId: String) : ProfileWriteRequest
+
+        data class FrameGeneration(override val titleId: String, val mode: String?) : ProfileWriteRequest
     }
 
     private companion object {

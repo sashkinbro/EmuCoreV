@@ -20,6 +20,7 @@ internal val vitaKindPreviews: List<KindPreview> = listOf(
     KindPreview(R.string.settings_help_screen_filter, HelpPreviewKind.TextureFiltering,
         labelText = previewTexts("Nearest", "Bilinear")),
     KindPreview(R.string.settings_help_vsync, HelpPreviewKind.VSync, OFF_ON),
+    KindPreview(R.string.settings_help_frame_generation, HelpPreviewKind.FrameLimiter, labelText = previewTexts("30", "60")),
     KindPreview(R.string.settings_help_stretch_display, HelpPreviewKind.AspectRatio, OFF_ON),
     KindPreview(R.string.settings_help_frame_limit, HelpPreviewKind.FrameLimiter, labelText = PreviewLabelText {
         it.getString(R.string.settings_frame_limit_auto) to "30"

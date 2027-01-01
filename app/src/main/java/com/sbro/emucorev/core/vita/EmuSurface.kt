@@ -72,22 +72,24 @@ class EmuSurface(context: Context) : SurfaceView(context),
     override fun surfaceCreated(holder: SurfaceHolder) {
         // Counted by the core: a destroyed surface of the previous activity must not hide this one from it.
         HostBridge.surfaceCreated(holder.surface)
-        declareGuestFrameRate(holder)
+        declareGuestFrameRate()
     }
 
     /**
      * Tells the system the content is 60 fps fixed-rate, so it picks a panel mode that is a multiple of 60
      * (60/120) where one exists. Only a hint: on other panels the native vsync follower paces the guest.
+     * With frame generation it may be twice as much.
      */
-    private fun declareGuestFrameRate(holder: SurfaceHolder) {
+    fun declareGuestFrameRate() {
+        val rate = if (emulator?.framesMadeBetween == true && display?.supportedModes.orEmpty().any { it.refreshRate >= 119.5f }) 120f else 60f
         if (emulator?.isGameSession != true || !holder.surface.isValid) return
         try {
             when {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> holder.surface.setFrameRate(
-                    60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                    rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
                 )
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> holder.surface.setFrameRate(
-                    60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+                    rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
                 )
             }
         } catch (_: RuntimeException) {

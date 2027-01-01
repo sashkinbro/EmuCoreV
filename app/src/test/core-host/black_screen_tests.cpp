@@ -19,20 +19,21 @@ struct Settings {
     bool high_accuracy = true;
     std::string memory_mapping = "page-table";
     std::string screen_filter = "Bilinear";
+    std::string frame_generation = "off";
     bool v_sync = true;
     int anisotropic_filtering = 1;
     bool async_pipeline_compilation = false;
     bool import_textures = false;
     int audio_volume = 100;
     auto all() const {
-        return std::tie(resolution_multiplier, msaa_samples_override, high_accuracy, memory_mapping, screen_filter, v_sync, anisotropic_filtering,
+        return std::tie(resolution_multiplier, msaa_samples_override, high_accuracy, memory_mapping, screen_filter, frame_generation, v_sync, anisotropic_filtering,
             async_pipeline_compilation, import_textures);
     }
 };
 } // namespace
 
 TEST(BlackScreen, EverySettingOfThePictureGoesBackToItsDefault) {
-    Settings s{ 3.0f, 4, false, "native-buffer", "FSR", false, 16, true, true, 40 };
+    Settings s{ 3.0f, 4, false, "native-buffer", "FSR", "quality", false, 16, true, true, 40 };
     config::use_standard_picture(s);
     EXPECT_EQ(s.all(), Settings{}.all());
     EXPECT_EQ(s.audio_volume, 40); // not a matter of the picture

@@ -2799,4 +2799,10 @@
     <string name="settings_animation_game_menu_help">ゲーム上のメニュー、そのハンドル、クイック操作パネルが表示されたり消えたりする時間です。メニューが消えてからゲームが再開するため、短いほど早く戻れます。</string>
     <string name="settings_animation_decorations">背景と装飾</string>
     <string name="settings_animation_decorations_help">ライブ背景、テーマの効果、自動で動く絵の速さです。2xで半分の速さになり、オフにすると動く壁紙も含めて静止し、バッテリーの節約にもなります。</string>
+    <string name="settings_frame_generation">フレーム生成</string>
+    <string name="settings_frame_generation_off">オフ</string>
+    <string name="settings_frame_generation_performance">パフォーマンス</string>
+    <string name="settings_frame_generation_quality">品質</string>
+    <string name="settings_frame_generation_global">全体設定に従う</string>
+    <string name="settings_help_frame_generation">ゲームの2つのフレームの間に追加のフレームを作り、30fpsを60のように見せます。遅延（約1フレーム）とGPUの負荷が増えます。「パフォーマンス」は動きを粗く、「品質」は細かく調べます。V-Syncと、ゲームの2倍以上の速さの画面が必要です。速い動きや複雑な動きでは、にじみが出ることがあります。グラフィックチップに余裕がないときは、ゲームが遅くならないよう自動で一時停止します。FPS カウンターには両方が表示されます（30 → 60 はゲームと画面）。</string>
 </resources>

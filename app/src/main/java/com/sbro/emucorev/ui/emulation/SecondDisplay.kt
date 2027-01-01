@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.NativePerformanceStats
 import com.sbro.emucorev.ui.common.helpAside
 import com.sbro.emucorev.ui.common.HelpAside
 import android.util.DisplayMetrics
@@ -358,6 +359,8 @@ internal data class CompanionGame(
     val paused: Boolean,
     val timePlayed: String,
     val fps: String? = null,
+    /** With frame generation: pictures a second on the screen. */
+    val screenFps: Int? = null,
     val speedPercent: Int? = null,
     val slotLabel: String? = null,
     /** The selected save slot number, for the gallery's highlight. */
@@ -390,7 +393,7 @@ internal fun SecondDisplayHost(
     onPerformanceRequested: (Boolean) -> Unit = {},
     input: CompanionInput? = null,
     gamepad: (@Composable () -> Unit)? = null,
-    sampleFps: (suspend () -> String?)? = null
+    sampleStats: (suspend () -> NativePerformanceStats)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.hostActivity() } ?: return
@@ -433,12 +436,12 @@ internal fun SecondDisplayHost(
         onDispose { onPerformanceRequested(false) }
     }
 
-    var sampledFps by remember(performanceRequested) { mutableStateOf<String?>(null) }
-    val latestSampler by rememberUpdatedState(sampleFps)
-    LaunchedEffect(performanceRequested, game.paused, sampleFps != null) {
+    var sampled by remember(performanceRequested) { mutableStateOf<NativePerformanceStats?>(null) }
+    val latestSampler by rememberUpdatedState(sampleStats)
+    LaunchedEffect(performanceRequested, game.paused, sampleStats != null) {
         if (!performanceRequested || game.paused || latestSampler == null) return@LaunchedEffect
         while (true) {
-            sampledFps = latestSampler?.invoke()
+            sampled = latestSampler?.invoke()
             delay(500)
         }
     }
@@ -450,7 +453,7 @@ internal fun SecondDisplayHost(
         currentSettings?.let { config ->
             MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes) {
                 CompanionScreen(
-                    game = game.copy(fps = game.fps ?: sampledFps),
+                    game = game.copy(fps = game.fps ?: sampled?.fps?.toString(), screenFps = sampled?.screenFps),
                     actions = actions,
                     settings = config,
                     input = input,
@@ -730,7 +733,7 @@ private fun CompanionGameCard(game: CompanionGame, settings: CompanionDisplaySet
     )
     if (settings.showPerformance) {
         val metrics = listOfNotNull(
-            game.fps?.let { "$it FPS" },
+            game.fps?.let { own -> (game.screenFps?.let { "\u2066$own → $it\u2069" } ?: own) + " FPS" },
             game.speedPercent?.let { "$it%" },
             game.timePlayed
         )

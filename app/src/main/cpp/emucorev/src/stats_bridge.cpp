@@ -40,7 +40,8 @@ Java_com_sbro_emucorev_core_PerformanceStatsBridge_nativeSnapshot(JNIEnv *env, j
         << ",\"paused\":" << (controller->is_paused() ? "true" : "false")
         << ",\"gpuBusyMs\":" << state.gpu_busy.Total() / 1'000'000;
     if (updated > 0 && renderer::PerformanceStatsTelemetry::now_ms() - updated < 3000 && !controller->is_paused())
-        out << ",\"fps\":" << uint32_t(packed) << ",\"frameMs\":" << uint32_t(packed >> 32);
+        out << ",\"fps\":" << uint32_t(packed) << ",\"frameMs\":" << uint32_t(packed >> 32)
+            << ",\"screenFps\":" << telemetry.screen_fps.load(std::memory_order_acquire);
     {
         std::lock_guard display_lock(emuenv->display.display_info_mutex);
         // Host render size: the guest frame scaled by the internal resolution multiplier (changes live).

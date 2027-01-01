@@ -1,0 +1,70 @@
+#version 450
+
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Frame generation: the field of movements without its outliers. Every cell takes the movement most of its neighbours agree with and
+// the mean of those close to it: a movement that only one cell has is a wrong match, and would tear the picture.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D raw;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D field;
+layout(set = 0, binding = 6, std430) readonly buffer Stats {
+    uint changed;
+    uint total;
+    uint unmatched; // blocks of the coarsest level that no movement explains
+    uint blocks;
+    uint poor; // cells of the field that no movement explains
+    uint cells;
+} stats;
+
+void main() {
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(field);
+    if (any(greaterThanEqual(p, size)) || stats.changed * 1000u < stats.total || stats.unmatched * 5u > stats.blocks * 2u)
+        return;
+    // in cells, so that both directions count the same
+    vec3 near[9];
+    for (int n = 0; n < 9; n++)
+        near[n] = texelFetch(raw, clamp(p + ivec2(n % 3, n / 3) - 1, ivec2(0), size - 1), 0).rgb * vec3(size, 1.0);
+    int middle = 4;
+    float furthest = 0.0;
+    for (int n = 0; n < 9; n++)
+        furthest = max(furthest, distance(near[n].xy, near[4].xy));
+    // cells that agree have no outlier among them
+    if (furthest > 0.5) {
+        float least = 1e9;
+        for (int n = 0; n < 9; n++) {
+            float sum = n == 4 ? -0.5 : 0.0;
+            for (int k = 0; k < 9; k++)
+                sum += min(distance(near[n].xy, near[k].xy), 4.0) / (1.0 + 20.0 * near[k].z);
+            if (sum < least) {
+                least = sum;
+                middle = n;
+            }
+        }
+    }
+    vec3 mean = vec3(0.0);
+    float weights = 0.0;
+    for (int k = 0; k < 9; k++) {
+        const float w = max(0.0, 1.0 - distance(near[middle].xy, near[k].xy)) / (1.0 + 20.0 * near[k].z);
+        mean += near[k] * w;
+        weights += w;
+    }
+    mean /= weights;
+    imageStore(field, p, vec4(mean.xy / vec2(size), mean.z, 1.0));
+}

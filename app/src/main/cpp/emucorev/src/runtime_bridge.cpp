@@ -15,6 +15,7 @@
 #include <config/state.h>
 #include <emuenv/state.h>
 #include <io/state.h>
+#include <renderer/frame_gen_model.h>
 #include <renderer/state.h>
 #include <ime/keyboard.h>
 #include <ime/functions.h>
@@ -234,6 +235,25 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveScreenFilter(
     env->ReleaseStringUTFChars(filter, chars);
     if (emuenv->renderer)
         emuenv->renderer->set_screen_filter(emuenv->cfg.current_config.screen_filter);
+}
+
+// "off", "performance" or "quality"; the running game takes it at its next frame.
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_vita_Emulator_setLiveFrameGeneration(
+    JNIEnv *env,
+    jobject /*thiz*/,
+    jstring mode) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
+    auto *emuenv = ecv::session().emuenv();
+    if (!emuenv || !mode)
+        return;
+    const char *chars = env->GetStringUTFChars(mode, nullptr);
+    if (!chars)
+        return;
+    emuenv->cfg.current_config.frame_generation = chars;
+    env->ReleaseStringUTFChars(mode, chars);
+    if (emuenv->renderer)
+        emuenv->renderer->frame_generation = static_cast<int>(renderer::frame_gen::mode_from_name(emuenv->cfg.current_config.frame_generation));
 }
 
 // Blocking (frame readback + image encode): callers must run it off the UI thread.

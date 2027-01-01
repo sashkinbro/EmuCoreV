@@ -1,0 +1,36 @@
+#version 450
+
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Frame generation: one level of the brightness pyramid from the picture above it.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source;
+layout(set = 0, binding = 4, rgba8) uniform writeonly image2D luma;
+
+void main() {
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(luma);
+    if (any(greaterThanEqual(p, size)))
+        return;
+    const vec2 uv = (vec2(p) + 0.5) / vec2(size);
+    const vec2 q = 0.25 / vec2(size);
+    const vec3 rgb = textureLod(source, uv + vec2(-q.x, -q.y), 0.0).rgb + textureLod(source, uv + vec2(q.x, -q.y), 0.0).rgb
+        + textureLod(source, uv + vec2(-q.x, q.y), 0.0).rgb + textureLod(source, uv + vec2(q.x, q.y), 0.0).rgb;
+    imageStore(luma, p, vec4(dot(rgb * 0.25, vec3(0.299, 0.587, 0.114))));
+}

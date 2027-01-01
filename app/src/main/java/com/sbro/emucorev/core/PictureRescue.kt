@@ -62,7 +62,7 @@ internal class PictureRescue(context: Context) {
         /** Everything a picture can depend on. */
         fun settings(config: VitaCoreConfig, screenShader: String, build: Int): String = listOf(
             build, config.customDriverName, config.resolutionMultiplier, config.msaaSamples, config.highAccuracy, config.memoryMapping,
-            config.screenFilter, config.vSync, config.anisotropicFiltering, config.asyncPipelineCompilation, config.importTextures, screenShader
+            config.screenFilter, config.frameGeneration, config.vSync, config.anisotropicFiltering, config.asyncPipelineCompilation, config.importTextures, screenShader
         ).joinToString("|")
 
         /** What a driver left for later starts of [titleId], and the answers of the start-up tests. The game's shaders stay: they are ours. */

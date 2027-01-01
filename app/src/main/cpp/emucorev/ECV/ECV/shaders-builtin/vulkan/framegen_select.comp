@@ -1,0 +1,109 @@
+#version 450
+
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Frame generation: the movement (previous to current) of every cell of the middle frame: of all those the blocks around it found the
+// one that fits best, or none. rg: movement in texture coordinates, b: how badly it fits. Smoothed by the next pass.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D current;
+layout(set = 0, binding = 1) uniform sampler2D previous;
+layout(set = 0, binding = 2) uniform sampler2D motion;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D field;
+layout(set = 0, binding = 6, std430) buffer Stats {
+    uint changed;
+    uint total;
+    uint unmatched; // blocks of the coarsest level that no movement explains
+    uint blocks;
+    uint poor; // cells of the field that no movement explains
+    uint cells;
+} stats;
+
+layout(push_constant) uniform Push {
+    vec4 flags; // x: quality
+} push;
+
+vec2 size;
+vec2 centre;
+vec2 cell;
+vec2 best;
+float best_cost;
+float contrast;
+
+void consider(vec2 d) {
+    if (best_cost < 1e8 && dot(d - best, d - best) < 0.06)
+        return;
+    float sum = 0.0;
+    float mean = 0.0;
+    float square = 0.0;
+    const int side = push.flags.x > 0.5 ? 5 : 4;
+    const float points = float(side * side);
+    for (int y = 0; y < side; y++) {
+        for (int x = 0; x < side; x++) {
+            const vec2 at = centre + (vec2(x, y) - float(side - 1) * 0.5) * cell * (push.flags.x > 0.5 ? 0.6 : 0.8);
+            const float a = textureLod(previous, (at - d * 0.5) / size, 0.0).r;
+            const float b = textureLod(current, (at + d * 0.5) / size, 0.0).r;
+            sum += abs(a - b);
+            mean += a;
+            square += a * a;
+        }
+    }
+    // of equal matches the shorter movement
+    const float c = sum / points + 0.0003 * length(d);
+    if (c < best_cost) {
+        best_cost = c;
+        best = d;
+        mean /= points;
+        contrast = sqrt(max(0.0, square / points - mean * mean));
+    }
+}
+
+void main() {
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(field))) || stats.changed * 1000u < stats.total || stats.unmatched * 5u > stats.blocks * 2u)
+        return;
+    size = vec2(textureSize(current, 0));
+    cell = size / vec2(imageSize(field));
+    centre = (vec2(p) + 0.5) * cell;
+    best = vec2(0.0);
+    best_cost = 1e9;
+    consider(vec2(0.0));
+    const ivec2 last = textureSize(motion, 0) - 1;
+    // the four blocks nearest to the cell, or the nine around it
+    const bool all = push.flags.x > 0.5;
+    const ivec2 block = all ? ivec2(floor(centre / 8.0)) : ivec2(floor(centre / 8.0 - 0.5));
+    for (int y = all ? -1 : 0; y <= 1; y++) {
+        for (int x = all ? -1 : 0; x <= 1; x++) {
+            const vec4 m = texelFetch(motion, clamp(block + ivec2(x, y), ivec2(0), last), 0);
+            consider(-m.rg);
+            consider(m.ba);
+        }
+    }
+    // before the search goes on: it finds something alike in unrelated pictures too
+    if (best_cost > 0.012 && best_cost > 0.9 * contrast)
+        atomicAdd(stats.poor, 1u);
+    if (all) {
+        for (float d = 1.0; d > 0.3; d *= 0.5) {
+            const vec2 from = best;
+            for (int n = 0; n < 9; n++)
+                if (n != 4)
+                    consider(from + vec2(n % 3 - 1, n / 3 - 1) * d);
+        }
+    }
+    imageStore(field, p, vec4(best / size, best_cost, 1.0));
+}

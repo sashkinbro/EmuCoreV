@@ -155,7 +155,7 @@ internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: Per
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
                         fontSize = (11 * scale).sp, lineHeight = (14 * scale).sp,
                         fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
-                Text(if (sample.native.paused) paused else sample.native.fps?.toString() ?: unavailable,
+                Text(if (sample.native.paused) paused else sample.native.frameRateText ?: unavailable,
                     color = frameRateColor(level).copy(alpha = opacity),
                     style = androidx.compose.material3.MaterialTheme.typography.labelLarge.copy(
                         fontSize = (14 * scale).sp, lineHeight = (18 * scale).sp,
@@ -213,7 +213,7 @@ internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: Per
                 if (inFooter) footerStarted = true
                 val value = when (metric) {
                     StatsMetric.VERSION -> "EmuCoreV ${BuildConfig.VERSION_NAME} | ${formatCoreDisplayName(sample.native.core)}"
-                    StatsMetric.FPS -> if (sample.native.paused) paused else sample.native.fps?.toString() ?: unavailable
+                    StatsMetric.FPS -> if (sample.native.paused) paused else sample.native.frameRateText ?: unavailable
                     StatsMetric.FRAME_TIME -> if (sample.native.paused) paused else sample.native.frameMs?.let { "$it ms" } ?: unavailable
                     StatsMetric.CPU -> listOfNotNull(sample.cpuModel, sample.cpuPercent?.let { number(it, "%") }).joinToString(" · ").ifEmpty { unavailable }
                     StatsMetric.CPU_MODEL -> sample.cpuModel ?: unavailable

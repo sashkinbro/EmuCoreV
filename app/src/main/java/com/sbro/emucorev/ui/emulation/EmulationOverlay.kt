@@ -279,6 +279,9 @@ fun EmulationOverlayHost(
     }
     val initialProfile = remember(activity, gameId) { repository.loadProfile(gameId) }
     var config by remember(activity, gameId) { mutableStateOf(initialProfile.config) }
+    var frameGenerationOverride by remember(activity, gameId) {
+        mutableStateOf(initialProfile.config.frameGeneration.takeIf { VitaCoreConfig::frameGeneration.name in initialProfile.overrides.orEmpty() })
+    }
     var keyboardMouseOverride by remember(activity, gameId) {
         mutableStateOf<KeyboardMouseSettings?>(initialProfile.keyboardMouse)
     }
@@ -1123,6 +1126,18 @@ fun EmulationOverlayHost(
                 persistConfig { it.copy(screenFilter = filter) }
                 overlayScope.launch(coreSettingsDispatcher) { activity.setLiveScreenFilter(filter) }
             },
+            frameGenerationOverride = frameGenerationOverride,
+            onFrameGeneration = { mode ->
+                frameGenerationOverride = mode
+                overlayScope.launch {
+                    val value = mode ?: withContext(Dispatchers.IO) { coreConfigRepository.load() }.frameGeneration
+                    config = config.copy(frameGeneration = value)
+                    val field = setOf(VitaCoreConfig::frameGeneration.name)
+                    profileWriter.submit(config, if (mode == null) emptySet() else field, released = if (mode == null) field else emptySet())
+                    activity.showFramesMadeBetween(value)
+                    withContext(coreSettingsDispatcher) { activity.setLiveFrameGeneration(value) }
+                }
+            },
             onStretchDisplay = { enabled -> persistConfig { it.copy(stretchDisplayArea = enabled) } },
             onFrameLimit = { limit -> persistConfig { it.copy(frameLimit = limit) } },
             frameRate = frameRate.state,
@@ -1312,7 +1327,7 @@ fun EmulationOverlayHost(
                     )
                 }
             },
-            sampleFps = { PerformanceStatsBridge.snapshot().fps?.toString() }
+            sampleStats = { PerformanceStatsBridge.snapshot() }
         )
 
         AnimatedVisibility(
