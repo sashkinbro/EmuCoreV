@@ -63,5 +63,5 @@ with tempfile.TemporaryDirectory(prefix="emucorev-shutdown-") as temporary:
     generated.write_text(fixture + body + '\n#include "' + (here.parent / "core-api/kernel_shutdown_tests.inc").as_posix() + '"\n#include "' + (here.parent / "core-api/kernel_host_lifetime_tests.inc").as_posix() + '"\n')
     exe = Path(temporary) / "shutdown.exe"
     includes = [vendor / "ECV" / name / "include" for name in ("kernel", "mem", "util")]
-    subprocess.run([cxx, "-std=c++23", "-pthread", *["-I" + str(p) for p in includes], "-I" + str(gtest / "include"), "-I" + str(gtest), str(generated), str(gtest / "src/gtest-all.cc"), str(gtest / "src/gtest_main.cc"), "-o", str(exe)], check=True, env=env, timeout=60)
+    subprocess.run([cxx, "-std=c++23", "-pthread", *["-I" + str(p) for p in includes], "-I" + str(gtest / "include"), "-I" + str(gtest), str(generated), str(gtest / "src/gtest-all.cc"), str(gtest / "src/gtest_main.cc"), "-o", str(exe)], check=True, env=env, timeout=300)
     subprocess.run([str(exe)], check=True, env=env, timeout=10)
