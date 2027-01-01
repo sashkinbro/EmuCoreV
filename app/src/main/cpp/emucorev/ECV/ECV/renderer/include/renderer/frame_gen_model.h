@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <numeric>
 #include <string_view>
 
@@ -112,6 +113,80 @@ struct Plan {
     bool analyse = false; // keep this frame, so that the next one has one before it
     bool generate = false; // and make the frame between this one and the one before
     int64_t delay_ns = 0; // how long after the generated frame the real one is shown
+    // when the two are to be seen, where the system takes such an order (steady clock); 0: as soon as they are drawn and after delay_ns
+    int64_t middle_at_ns = 0;
+    int64_t real_at_ns = 0;
+};
+
+// How long before it is to be seen a frame of the game has to be here: the GPU still draws it then, and the generated one after it. Learned
+// from what the system says about pictures shown: one that came too late asks for more at once, time to spare is given back slowly.
+class Lead {
+public:
+    static constexpr int64_t least_ns = 6'000'000, most_ns = 25'000'000;
+
+    int64_t get() const { return lead_ns_; }
+
+    // wanted_ns, seen_ns: when a generated picture was to be seen and was; spare_ns: how much earlier it was drawn than needed
+    void shown(int64_t wanted_ns, int64_t seen_ns, int64_t spare_ns, int64_t refresh_ns) {
+        // the system reports a picture a little after the refresh it was for
+        if (seen_ns - wanted_ns > refresh_ns * 5 / 4 || spare_ns < 500'000) {
+            lead_ns_ += 1'000'000;
+            count_ = 0;
+        } else {
+            least_spare_ns_ = count_ ? std::min(least_spare_ns_, spare_ns) : spare_ns;
+            // only what none of many pictures needed is given back
+            if (++count_ == 128) {
+                if (least_spare_ns_ > 3'000'000)
+                    lead_ns_ -= 500'000;
+                count_ = 0;
+            }
+        }
+        lead_ns_ = std::clamp(lead_ns_, least_ns, most_ns);
+    }
+
+private:
+    int64_t lead_ns_ = 10'000'000;
+    int64_t least_spare_ns_ = 0;
+    int count_ = 0;
+};
+
+// A screen with refreshes to spare (120 Hz, game at 30) shows a picture on the first refresh after it is drawn, and that is now earlier, now
+// later: every third step was one refresh too short or too long. So the pictures get times on an even line that follows the game slowly.
+class Timeline {
+public:
+    struct Times {
+        int64_t middle = 0;
+        int64_t real = 0;
+    };
+
+    void reset() { at_ns_ = 0; }
+
+    // a frame of the game that came at now_ns, interval_ns after the one before, with a generated one between them; lead_ns: see Lead
+    Times on_frame(int64_t now_ns, int64_t interval_ns, int64_t refresh_ns, int64_t lead_ns) {
+        if (interval_ns * 10 < refresh_ns * 36) { // one refresh for each picture: nothing to choose
+            reset();
+            return {};
+        }
+        const int64_t wanted = now_ns + lead_ns;
+        if (at_ns_) {
+            period_ns_ += (interval_ns - period_ns_) / 16;
+            at_ns_ += period_ns_;
+            const int64_t off = wanted - at_ns_;
+            if (std::abs(off) > refresh_ns * 3 / 2)
+                reset();
+            else
+                at_ns_ += off / 16;
+        }
+        if (!at_ns_) {
+            at_ns_ = wanted;
+            period_ns_ = interval_ns;
+        }
+        return { at_ns_, at_ns_ + period_ns_ / 2 };
+    }
+
+private:
+    int64_t at_ns_ = 0;
+    int64_t period_ns_ = 0;
 };
 
 // Times of the new frames of the game in, what to do out. A game at the rate of the screen costs nothing.
@@ -123,11 +198,12 @@ public:
         last_ns_ = 0;
         interval_ns_ = 0;
         kept_ = false;
+        timeline_.reset();
     }
 
     // now_ns: when this new frame is shown; panel_milli_hz: rate of the screen, 0 when unknown; waited_ns: how long the frame before
     // had to wait for a free picture of the screen
-    Plan on_frame(int64_t now_ns, int64_t panel_milli_hz, int64_t waited_ns = 0) {
+    Plan on_frame(int64_t now_ns, int64_t panel_milli_hz, int64_t waited_ns = 0, int64_t lead_ns = Lead{}.get()) {
         if (panel_milli_hz <= 0) {
             reset();
             return {};
@@ -153,6 +229,11 @@ public:
             // a little early: v-sync holds the picture until its refresh, too late would miss it
             constexpr int64_t early_ns = 2'000'000;
             plan.delay_ns = std::max<int64_t>(0, std::min(interval, before) / 2 - early_ns);
+            const Timeline::Times times = timeline_.on_frame(now_ns, interval, refresh, lead_ns);
+            plan.middle_at_ns = times.middle;
+            plan.real_at_ns = times.real;
+        } else {
+            timeline_.reset();
         }
         return plan;
     }
@@ -161,6 +242,7 @@ private:
     int64_t last_ns_ = 0;
     int64_t interval_ns_ = 0;
     bool kept_ = false;
+    Timeline timeline_;
 };
 
 // Frame generation must not take frames from the game. Its rate is measured without it first; when the game is slower with it the GPU has

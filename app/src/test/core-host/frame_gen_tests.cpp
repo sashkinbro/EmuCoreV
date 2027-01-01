@@ -58,6 +58,74 @@ TEST(FrameGenPacer, ThirtyFramesOnAnyUsualScreen) {
     }
 }
 
+namespace {
+// The steps between pictures on the screen that are not as long as the others, in a thousand frames that come and are drawn unevenly.
+// `timed`: the screen was told when to show them; else the generated one is seen when it is drawn and the real one delay_ns after it was sent.
+int uneven_steps(int hz, int64_t interval, bool timed, int64_t drawing = 3 * ms) {
+    const int64_t refresh = 1'000'000'000LL / hz;
+    Pacer pacer;
+    Lead lead;
+    uint32_t seed = 1;
+    const auto any = [&](int64_t below) { return static_cast<int64_t>((seed = seed * 1664525u + 1013904223u) >> 8) % below; };
+    int64_t last = 0;
+    int uneven = 0;
+    const int64_t step = (interval + refresh / 2) / refresh / 2; // refreshes for a picture
+    for (int i = 0; i < 1000; i++) {
+        const int64_t now = 1000 * ms + i * interval + any(3 * ms);
+        const Plan plan = pacer.on_frame(now, hz * 1000, 0, lead.get());
+        if (!plan.generate)
+            continue;
+        const int64_t drawn = now + drawing + any(6 * ms), sent = now + 1 * ms;
+        int64_t middle = drawn, real = std::max(drawn, sent + plan.delay_ns);
+        if (timed) {
+            middle = std::max(middle, plan.middle_at_ns);
+            real = std::max(real, plan.real_at_ns);
+            lead.shown(plan.middle_at_ns, (middle + refresh - 1) / refresh * refresh, std::max<int64_t>(0, plan.middle_at_ns - drawn), refresh);
+        }
+        for (const int64_t at : { middle, real }) {
+            const int64_t shown = (at + refresh - 1) / refresh;
+            uneven += last && shown - last != step;
+            last = shown;
+        }
+    }
+    return uneven;
+}
+} // namespace
+
+// Measured on the tablet, 1 Jan 2027: of 420 pictures of Uncharted 78 stood one refresh of 120 Hz and 76 stood three
+TEST(FrameGenPacer, OnAFastScreenThePicturesStandEquallyLong) {
+    const int64_t at30_of_120 = 4 * (1'000'000'000LL / 120);
+    EXPECT_GT(uneven_steps(120, at30_of_120, false), 400);
+    EXPECT_LT(uneven_steps(120, at30_of_120, true), 60);
+    // the GPU needs 14..20 ms more after the frame is handed over: the time it gets grows until it is enough
+    EXPECT_LT(uneven_steps(120, at30_of_120, true, 14 * ms), 120);
+    EXPECT_LT(uneven_steps(240, 8 * (1'000'000'000LL / 240), true), 200);
+}
+
+TEST(FrameGenPacer, TimesAreGivenOnlyWhereThereIsAChoice) {
+    EXPECT_EQ(steady(at30, 60).real_at_ns, 0); // one refresh for each picture
+    EXPECT_EQ(steady(at60, 120).real_at_ns, 0);
+    const Plan plan = steady(at30, 120, 50);
+    const int64_t now = 1000 * ms + 49 * at30;
+    EXPECT_GT(plan.middle_at_ns, now + 5 * ms);
+    EXPECT_LT(plan.middle_at_ns, now + 15 * ms); // and not much later than it can be drawn
+    EXPECT_NEAR(static_cast<double>(plan.real_at_ns - plan.middle_at_ns), at30 / 2.0, 1e5);
+}
+
+TEST(FrameGenPacer, AGameThatStumblesStartsANewLine) {
+    Pacer pacer;
+    int64_t t = 1000 * ms;
+    for (int i = 0; i < 20; i++)
+        pacer.on_frame(t += at30, 120000);
+    pacer.on_frame(t += 3 * at30, 120000);
+    Plan plan;
+    for (int i = 0; i < 4; i++)
+        plan = pacer.on_frame(t += at30, 120000);
+    EXPECT_TRUE(plan.generate);
+    EXPECT_GT(plan.middle_at_ns, t);
+    EXPECT_LT(plan.middle_at_ns, t + 15 * ms);
+}
+
 TEST(FrameGenPacer, SixtyFramesNeedAScreenTwiceAsFast) {
     EXPECT_FALSE(steady(at60, 60).analyse); // costs nothing
     EXPECT_FALSE(steady(at60, 90).analyse);

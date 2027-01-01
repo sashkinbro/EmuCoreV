@@ -108,6 +108,11 @@ public:
     FrameGenerator generator;
     // how long after it is handed over the next picture is shown (the present thread waits, never the render thread)
     std::chrono::nanoseconds present_delay{ 0 };
+    // or when it is to be seen (steady clock, 0 = at once): the system holds it back, and no thread of ours waits
+    int64_t present_at = 0;
+    bool present_learns = false; // and what became of it goes into present_lead
+    std::atomic<int64_t> present_lead{ frame_gen::Lead{}.get() };
+    bool takes_times() const;
     std::chrono::nanoseconds image_wait{ 0 }; // render thread: waited for pictures of the screen, for frame generation
     bool has_present_thread() const {
         return present_thread.joinable();
@@ -140,6 +145,8 @@ private:
         uint32_t image_index = 0;
         vk::Semaphore wait_semaphore;
         std::chrono::steady_clock::time_point not_before{};
+        int64_t seen_at = 0;
+        bool learns = false;
     };
 
     // Present thread: one request waits in the slot while the previous one is inside vkQueuePresentKHR, so the
@@ -148,6 +155,11 @@ private:
     void stop_present_thread();
     void present_thread_main();
     vk::Result present_now(const PresentRequest &request);
+    // present thread: when the pictures with a time were really seen
+    void learn_lead(vk::SwapchainKHR from);
+    frame_gen::Lead lead;
+    vk::SwapchainKHR refresh_of;
+    int64_t refresh_ns = 0;
     // the next frame gets a new surface and a new swapchain
     void replace_surface(const char *reason);
 #if ECV_LAB_PROF

@@ -39,8 +39,8 @@ public:
 
     // Once for every picture about to be shown, before record. new_frame: it is one of the game, no repaint.
     // panel_milli_hz: rate of the screen, 0 unknown. can_delay: the real frame can be held back without blocking this thread.
-    // waited_ns: how long this thread waited for pictures of the screen since the last call
-    frame_gen::Plan next_frame(frame_gen::Mode mode, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay, int64_t waited_ns);
+    // waited_ns: how long this thread waited for pictures of the screen since the last call; lead_ns: frame_gen::Lead
+    frame_gen::Plan next_frame(frame_gen::Mode mode, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay, int64_t waited_ns, int64_t lead_ns);
 
     // Records the work on a new frame of the game into cmd, outside a render pass. slot: the swapchain image cmd belongs to,
     // its earlier work is done. source: the picture of the game. true: middle() is a frame to show before this one.

@@ -47,7 +47,7 @@ void memory_barrier(vk::CommandBuffer cmd, vk::PipelineStageFlags from, vk::Acce
 
 } // namespace
 
-Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay, int64_t waited_ns) {
+Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay, int64_t waited_ns, int64_t lead_ns) {
     if (wanted != mode) {
         if (mode != Mode::Off) {
             state.screen_renderer.drain_present();
@@ -75,7 +75,7 @@ Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_
     game_frames++;
 #endif
     const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    Plan plan = pacer.on_frame(now, panel_milli_hz, waited_ns);
+    Plan plan = pacer.on_frame(now, panel_milli_hz, waited_ns, lead_ns);
     const bool allowed = guard.allow(now, plan.analyse);
 #if ECV_LAB_PROF
     // what the last frames looked like whenever it begins or stops

@@ -268,6 +268,7 @@ struct VKState : public renderer::State {
 
 #ifdef __ANDROID__
     bool support_android_buffer_import = false;
+    bool support_display_timing = false; // a picture can be told when to be seen
     bool support_unix_fd_import = false;
 #endif
 

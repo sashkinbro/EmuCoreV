@@ -862,6 +862,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             // used for memory trapping in android
             { VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME, &support_android_buffer_import },
             { VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, &support_unix_fd_import },
+            { VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME, &support_display_timing },
 #endif
         };
 
@@ -2262,7 +2263,8 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
     const bool new_frame = was_waiting && frame.base;
     const frame_gen::Plan plan = screen_renderer.generator.next_frame(static_cast<frame_gen::Mode>(frame_generation.load(std::memory_order_relaxed)),
         new_frame, android_menu_paused.load(std::memory_order_relaxed), display.panel_milli_hz.load(std::memory_order_relaxed),
-        screen_renderer.has_present_thread(), std::exchange(screen_renderer.image_wait, {}).count());
+        screen_renderer.has_present_thread(), std::exchange(screen_renderer.image_wait, {}).count(),
+        screen_renderer.present_lead.load(std::memory_order_relaxed));
 
     if (!screen_renderer.acquire_swapchain_image())
         return;
@@ -2419,12 +2421,16 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
             screen_renderer.render(middle.view, vk::ImageLayout::eGeneral,
                 Viewport{ 0, 0, middle.width, middle.height, middle.width, middle.height }, &middle_source);
             draw_overlays();
+            const bool timed = plan.real_at_ns && screen_renderer.takes_times();
+            screen_renderer.present_at = timed ? plan.middle_at_ns : 0;
+            screen_renderer.present_learns = timed;
             if (screen_renderer.swap_window())
                 generated_frames.fetch_add(1, std::memory_order_relaxed);
             if (!screen_renderer.acquire_swapchain_image())
                 return;
             prepare_overlays();
             screen_renderer.present_delay = std::chrono::nanoseconds(plan.delay_ns);
+            screen_renderer.present_at = timed ? plan.real_at_ns : 0;
         }
 
         screen_renderer.render(surface_handle, layout, viewport,

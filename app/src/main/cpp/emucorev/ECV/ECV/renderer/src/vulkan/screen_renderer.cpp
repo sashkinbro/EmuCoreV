@@ -870,7 +870,9 @@ bool ScreenRenderer::swap_window() {
         release_slots.let_go(*slot);
 
     PresentRequest request{ swapchain, swapchain_image_idx, image_ready_semaphores[swapchain_image_idx] };
-    if (const auto delay = std::exchange(present_delay, std::chrono::nanoseconds{ 0 }); delay.count() > 0)
+    request.seen_at = std::exchange(present_at, 0);
+    request.learns = std::exchange(present_learns, false);
+    if (const auto delay = std::exchange(present_delay, std::chrono::nanoseconds{ 0 }); delay.count() > 0 && !request.seen_at)
         request.not_before = std::chrono::steady_clock::now() + delay;
     swapchain_image_idx = ~0;
     current_cmd_buffer = nullptr;
@@ -887,6 +889,15 @@ bool ScreenRenderer::swap_window() {
     return handle_present_result(present_now(request));
 }
 
+// The time is read on CLOCK_MONOTONIC, the steady clock of Android. Only a queue that shows every picture can keep one back.
+bool ScreenRenderer::takes_times() const {
+#ifdef __ANDROID__
+    return state.support_display_timing && present_thread.joinable() && present_mode == vk::PresentModeKHR::eFifo;
+#else
+    return false;
+#endif
+}
+
 vk::Result ScreenRenderer::present_now(const PresentRequest &request) {
     vk::PresentInfoKHR present_info{
         .waitSemaphoreCount = 1,
@@ -895,8 +906,39 @@ vk::Result ScreenRenderer::present_now(const PresentRequest &request) {
         .pSwapchains = &request.swapchain,
         .pImageIndices = &request.image_index,
     };
+    const vk::PresentTimeGOOGLE time{ .presentID = request.learns ? 1u : 0u, .desiredPresentTime = static_cast<uint64_t>(request.seen_at) };
+    const vk::PresentTimesInfoGOOGLE times{ .swapchainCount = 1, .pTimes = &time };
+    if (request.seen_at)
+        present_info.pNext = &times;
     const std::lock_guard<std::mutex> lock(state.present_queue_mutex);
     return state.present_queue.presentKHR(&present_info);
+}
+
+void ScreenRenderer::learn_lead(vk::SwapchainKHR from) {
+    if (refresh_of != from) {
+        vk::RefreshCycleDurationGOOGLE refresh{};
+        if (state.device.getRefreshCycleDurationGOOGLE(from, &refresh) != vk::Result::eSuccess)
+            return;
+        refresh_ns = static_cast<int64_t>(refresh.refreshDuration);
+        refresh_of = from;
+    }
+    std::array<vk::PastPresentationTimingGOOGLE, 16> past;
+    uint32_t count = static_cast<uint32_t>(past.size());
+    const vk::Result result = state.device.getPastPresentationTimingGOOGLE(from, &count, past.data());
+    if (result != vk::Result::eSuccess && result != vk::Result::eIncomplete)
+        return;
+    for (uint32_t i = 0; i < count; i++) {
+        if (past[i].presentID != 1)
+            continue;
+        lead.shown(static_cast<int64_t>(past[i].desiredPresentTime), static_cast<int64_t>(past[i].actualPresentTime), static_cast<int64_t>(past[i].presentMargin), refresh_ns);
+#if ECV_LAB_PROF
+        static int shown = 0;
+        if (++shown % 150 == 0)
+            LOG_LAB("ECVFRAMEGEN lead {} us, seen {} us after its time, {} us to spare, refresh {} us", lead.get() / 1000,
+                (static_cast<int64_t>(past[i].actualPresentTime) - static_cast<int64_t>(past[i].desiredPresentTime)) / 1000, past[i].presentMargin / 1000, refresh_ns / 1000);
+#endif
+    }
+    present_lead.store(lead.get(), std::memory_order_relaxed);
 }
 
 bool ScreenRenderer::handle_present_result(vk::Result result) {
@@ -974,6 +1016,8 @@ void ScreenRenderer::present_thread_main() {
         lock.unlock();
 
         const vk::Result result = present_now(request);
+        if (request.learns && result == vk::Result::eSuccess)
+            learn_lead(request.swapchain);
         if (result != vk::Result::eSuccess)
             present_async_result.store(static_cast<int>(result), std::memory_order_release);
 
