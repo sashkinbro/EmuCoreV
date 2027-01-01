@@ -18,6 +18,9 @@
 #include <renderer/vulkan/frame_gen.h>
 
 #include <renderer/vulkan/state.h>
+#if ECV_LAB_PROF
+#include <fmt/ranges.h>
+#endif
 #include <util/log.h>
 #include <vkutil/vkutil.h>
 
@@ -44,7 +47,7 @@ void memory_barrier(vk::CommandBuffer cmd, vk::PipelineStageFlags from, vk::Acce
 
 } // namespace
 
-Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay) {
+Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay, int64_t waited_ns) {
     if (wanted != mode) {
         if (mode != Mode::Off) {
             state.screen_renderer.drain_present();
@@ -72,8 +75,19 @@ Plan FrameGenerator::next_frame(Mode wanted, bool new_frame, bool paused, int64_
     game_frames++;
 #endif
     const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    Plan plan = pacer.on_frame(now, panel_milli_hz);
-    if (!guard.allow(now, plan.analyse)) {
+    Plan plan = pacer.on_frame(now, panel_milli_hz, waited_ns);
+    const bool allowed = guard.allow(now, plan.analyse);
+#if ECV_LAB_PROF
+    // what the last frames looked like whenever it begins or stops
+    lab_frames.push_back(fmt::format("{:.0f}{}{}", (now - lab_last) / 1e6, plan.generate ? "g" : plan.analyse ? "a" : "", waited_ns > 1'000'000 ? fmt::format("w{}", waited_ns / 1'000'000) : ""));
+    lab_last = now;
+    if (lab_frames.size() > 40)
+        lab_frames.erase(lab_frames.begin());
+    if (allowed != lab_allowed)
+        logging::lab_error(logging::lab_text("ECVFRAMEGEN {} at {} ms: {}", allowed ? "begins" : "stops", now / 1000000, fmt::join(lab_frames, " ")));
+    lab_allowed = allowed;
+#endif
+    if (!allowed) {
 #if ECV_LAB_PROF
         resting++;
 #endif
@@ -295,8 +309,8 @@ bool FrameGenerator::record(vk::CommandBuffer cmd, uint32_t slot_index, vk::Imag
             gpu_ms += shader_ms[n];
             each += fmt::format(" {:.2f}", gpu_samples ? shader_ms[n] / gpu_samples : 0.0);
         }
-        LOG_ERROR("ECVFRAMEGEN {}x{} mode {}: {} game frames, {} generated, {} shown, GPU {:.2f} ms per frame; unchanged {}, cuts {}, motion {}, resting {}; copy luma stats motion select smooth warp{}", size.width,
-            size.height, static_cast<int>(mode), game_frames, generated, game_frames + generated, gpu_samples ? gpu_ms / gpu_samples : 0.0, scenes[0], scenes[1], scenes[2], resting, each);
+        logging::lab_error(logging::lab_text("ECVFRAMEGEN {}x{} mode {}: {} game frames, {} generated, {} shown, GPU {:.2f} ms per frame; unchanged {}, cuts {}, motion {}, resting {}; copy luma stats motion select smooth warp{}", size.width,
+            size.height, static_cast<int>(mode), game_frames, generated, game_frames + generated, gpu_samples ? gpu_ms / gpu_samples : 0.0, scenes[0], scenes[1], scenes[2], resting, each));
         scenes = {};
         logged = now;
         game_frames = generated = gpu_samples = resting = 0;

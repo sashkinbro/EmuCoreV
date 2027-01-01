@@ -283,7 +283,6 @@ struct VKState : public renderer::State {
     }
 
     void render_frame(DisplayState &display, const GxmState &gxm, MemState &mem) override;
-    uint64_t shown_flip = 0; // render thread: the flip of the game shown last
     void swap_window() override;
     bool is_present_blocking() const override {
         return screen_renderer.present_mode == vk::PresentModeKHR::eFifo

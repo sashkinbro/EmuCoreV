@@ -22,6 +22,7 @@
 
 #include <array>
 #include <chrono>
+#include <string>
 #include <vector>
 
 namespace renderer::vulkan {
@@ -36,9 +37,10 @@ public:
     explicit FrameGenerator(VKState &state)
         : state(state) {}
 
-    // Once for every picture about to be shown, before record. new_frame: the game flipped since the last one.
+    // Once for every picture about to be shown, before record. new_frame: it is one of the game, no repaint.
     // panel_milli_hz: rate of the screen, 0 unknown. can_delay: the real frame can be held back without blocking this thread.
-    frame_gen::Plan next_frame(frame_gen::Mode mode, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay);
+    // waited_ns: how long this thread waited for pictures of the screen since the last call
+    frame_gen::Plan next_frame(frame_gen::Mode mode, bool new_frame, bool paused, int64_t panel_milli_hz, bool can_delay, int64_t waited_ns);
 
     // Records the work on a new frame of the game into cmd, outside a render pass. slot: the swapchain image cmd belongs to,
     // its earlier work is done. source: the picture of the game. true: middle() is a frame to show before this one.
@@ -86,6 +88,9 @@ private:
     std::array<double, frame_gen::shader_count> shader_ms{};
     uint32_t gpu_samples = 0;
     std::array<uint32_t, 3> scenes{}; // unchanged, cut, motion
+    std::vector<std::string> lab_frames;
+    int64_t lab_last = 0;
+    bool lab_allowed = false;
 #endif
 
     bool create_pipelines();

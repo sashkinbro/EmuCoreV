@@ -108,6 +108,7 @@ public:
     FrameGenerator generator;
     // how long after it is handed over the next picture is shown (the present thread waits, never the render thread)
     std::chrono::nanoseconds present_delay{ 0 };
+    std::chrono::nanoseconds image_wait{ 0 }; // render thread: waited for pictures of the screen, for frame generation
     bool has_present_thread() const {
         return present_thread.joinable();
     }

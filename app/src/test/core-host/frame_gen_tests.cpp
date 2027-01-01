@@ -162,6 +162,33 @@ TEST(FrameGenGuard, AMenuAtSixtyDoesNotCountAgainstTheGameAtThirty) {
     EXPECT_TRUE(guard.allow(t += at30, true));
 }
 
+// A scene of Urban Trial at 30 with room to spare, with the hitches of its loading (recorded on a device): it has to go on
+TEST(FrameGenGuard, AHitchIsNoRate) {
+    Guard guard;
+    int64_t t = 1000 * ms;
+    for (int i = 0; i <= Guard::window; i++)
+        guard.allow(t += at30, true);
+    for (int i = 0; i < 20 * Guard::window; i++)
+        ASSERT_TRUE(guard.allow(t += i % Guard::window == 5 ? 140 * ms : i % Guard::window == 6 ? 100 * ms : at30, true)) << i;
+    // every fourth frame a refresh late is one
+    for (int i = 0; i < 2 * Guard::window; i++)
+        guard.allow(t += i % 3 ? at30 : 50 * ms, true);
+    EXPECT_FALSE(guard.allow(t += at30, true));
+}
+
+// The screen takes as many pictures as it has refreshes. Behind, one made frame is left out and the next one comes again.
+TEST(FrameGenPacer, AScreenThatIsBehindCatchesUp) {
+    Pacer pacer;
+    int64_t t = 1000 * ms;
+    for (int i = 0; i < 4; i++)
+        pacer.on_frame(t += at30, 60'000);
+    EXPECT_TRUE(pacer.on_frame(t += at30, 60'000, 1 * ms).generate);
+    const Plan behind = pacer.on_frame(t += at30, 60'000, 12 * ms);
+    EXPECT_FALSE(behind.generate);
+    EXPECT_TRUE(behind.analyse);
+    EXPECT_TRUE(pacer.on_frame(t += at30, 60'000).generate);
+}
+
 TEST(FrameGenScene, UnchangedCutMotion) {
     Stats s = fresh_stats();
     EXPECT_EQ(s.total, 60u * 34u);

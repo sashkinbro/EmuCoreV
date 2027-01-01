@@ -564,11 +564,13 @@ bool ScreenRenderer::acquire_swapchain_image() {
         int waits = 0;
         take_release_slot();
         const vk::Fence released = release_slot ? release_fences[*release_slot] : vk::Fence();
+        const auto asked = std::chrono::steady_clock::now();
         do {
             acquire_result = state.device.acquireNextImageKHR(swapchain,
                 next_image_timeout, image_acquired_semaphores[current_frame], released, &swapchain_image_idx);
             // a timeout leaves the semaphore unsignaled, so retrying with it is valid
         } while (acquire_result == vk::Result::eTimeout && ++waits < acquire_waits_before_new_surface && !state.render_abort.load(std::memory_order_relaxed));
+        image_wait += std::chrono::steady_clock::now() - asked;
         if (acquire_result == vk::Result::eTimeout && waits >= acquire_waits_before_new_surface)
             replace_surface("acquire: no image comes back");
     }

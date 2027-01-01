@@ -2258,12 +2258,11 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
     if (!frame.base && !has_overlays)
         return;
 
-    // a repaint for what lies on top of the game is not a new frame of it
-    const uint64_t flip = display.last_setframe_vblank_count.load();
-    const bool new_frame = was_waiting && frame.base && flip != std::exchange(shown_flip, flip);
+    // A repaint for what lies on top of the game is not a new frame of it. (The count of flips does not tell: a picture foreseen comes before its flip.)
+    const bool new_frame = was_waiting && frame.base;
     const frame_gen::Plan plan = screen_renderer.generator.next_frame(static_cast<frame_gen::Mode>(frame_generation.load(std::memory_order_relaxed)),
         new_frame, android_menu_paused.load(std::memory_order_relaxed), display.panel_milli_hz.load(std::memory_order_relaxed),
-        screen_renderer.has_present_thread());
+        screen_renderer.has_present_thread(), std::exchange(screen_renderer.image_wait, {}).count());
 
     if (!screen_renderer.acquire_swapchain_image())
         return;

@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <numeric>
 #include <string_view>
 
 namespace renderer::frame_gen {
@@ -124,8 +125,9 @@ public:
         kept_ = false;
     }
 
-    // now_ns: when this new frame is shown; panel_milli_hz: rate of the screen, 0 when unknown
-    Plan on_frame(int64_t now_ns, int64_t panel_milli_hz) {
+    // now_ns: when this new frame is shown; panel_milli_hz: rate of the screen, 0 when unknown; waited_ns: how long the frame before
+    // had to wait for a free picture of the screen
+    Plan on_frame(int64_t now_ns, int64_t panel_milli_hz, int64_t waited_ns = 0) {
         if (panel_milli_hz <= 0) {
             reset();
             return {};
@@ -142,6 +144,10 @@ public:
         plan.analyse = fits(interval) && fits(before);
         // a frame that is late is not filled in: the one before it is too old
         plan.generate = plan.analyse && kept_ && interval * 10 <= before * 16;
+        // As many pictures as the screen has refreshes: once it is behind it stays behind and the game waits for it. One left out and it has caught up.
+        constexpr int64_t full_ns = 4'000'000;
+        if (waited_ns > full_ns)
+            plan.generate = false;
         kept_ = plan.analyse;
         if (plan.generate) {
             // a little early: v-sync holds the picture until its refresh, too late would miss it
@@ -163,6 +169,7 @@ private:
 class Guard {
 public:
     static constexpr int window = 24; // frames looked at together
+    static constexpr int hitches = 2; // of them: the longest ones, a hitch is no rate
     static constexpr int64_t first_rest_ns = 2'000'000'000, longest_rest_ns = 32'000'000'000;
 
     void reset() { *this = {}; }
@@ -175,18 +182,19 @@ public:
         useless_ = useful ? 0 : useless_ + 1;
         if (useless_ >= window / 2) {
             running_ = false; // measured anew first
-            sum_ns_ = count_ = 0;
+            count_ = 0;
             return false;
         }
         if (interval <= 0 || interval > 150'000'000) { // loading: says nothing
-            sum_ns_ = count_ = 0;
+            count_ = 0;
             return running_;
         }
-        sum_ns_ += interval;
-        if (++count_ < window)
+        intervals_[count_++] = interval;
+        if (count_ < window)
             return running_;
-        const int64_t mean = sum_ns_ / count_;
-        sum_ns_ = count_ = 0;
+        count_ = 0;
+        std::nth_element(intervals_.begin(), intervals_.end() - hitches, intervals_.end());
+        const int64_t mean = std::accumulate(intervals_.begin(), intervals_.end() - hitches, int64_t{ 0 }) / (window - hitches);
         if (!running_) {
             alone_ns_ = mean;
             running_ = now_ns >= rest_until_ns_;
@@ -206,8 +214,8 @@ private:
     int good_ = 0; // windows in a row
     int useless_ = 0; // frames in a row
     int64_t last_ns_ = 0;
-    int64_t sum_ns_ = 0;
-    int64_t count_ = 0;
+    std::array<int64_t, window> intervals_{};
+    int count_ = 0;
     int64_t alone_ns_ = 0; // one frame of the game without frame generation
     int64_t rest_ns_ = first_rest_ns;
     int64_t rest_until_ns_ = 0;
