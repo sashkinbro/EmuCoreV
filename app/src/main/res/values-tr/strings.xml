@@ -2281,6 +2281,9 @@
     <string name="controls_touch_stick_response_help">“Hassas”, merkeze yakın yerde daha çok kontrol sağlar ve nişan almaya yardımcı olur. “Hızlı”, tam eğime daha erken ulaşır; koşmak ve araç sürmek için iyidir.</string>
     <string name="controls_touch_stick_snap8">Çubuğu 8 yöne sabitle</string>
     <string name="controls_touch_stick_snap8_desc">Ekran çubukları eğim gücünü korur ama D-pad gibi yalnızca düz veya çapraz yönü gösterir.</string>
+    <string name="controls_touch_through">Ekran düğmelerinin altına dokunma</string>
+    <string name="controls_touch_through_on">Açık</string>
+    <string name="controls_touch_through_desc">Bir ekran düğmesine basmak, altındaki oyun ekranına da dokunur; oyunun dokunmatik öğeleri düğmeler taşınmadan kullanılabilir. Ekran çubukları bunun dışındadır. Bu dokunuşlara yanlışlıkla tepki veren oyunlarda kapatın.</string>
     <string name="controls_overlay_auto_dim">Kullanılmayan tuşları soldur</string>
     <string name="controls_overlay_auto_dim_off">Kapalı</string>
     <string name="controls_seconds_value">%1$d sn</string>

@@ -2281,6 +2281,9 @@
     <string name="controls_touch_stick_response_help">“सटीक” में केंद्र के पास ज़्यादा नियंत्रण मिलता है, जो निशाने के लिए अच्छा है। “तेज़” में स्टिक जल्दी पूरी झुकती है, जो दौड़ने और गाड़ी चलाने के लिए अच्छा है।</string>
     <string name="controls_touch_stick_snap8">स्टिक को 8 दिशाओं में बाँधना</string>
     <string name="controls_touch_stick_snap8_desc">स्क्रीन की स्टिक कितनी झुकी है यह वैसा ही रहता है, लेकिन वह D-pad की तरह सिर्फ़ सीधी या तिरछी दिशा में जाती है।</string>
+    <string name="controls_touch_through">स्क्रीन बटनों के पार स्पर्श</string>
+    <string name="controls_touch_through_on">चालू</string>
+    <string name="controls_touch_through_desc">स्क्रीन बटन दबाने पर उसके नीचे की गेम स्क्रीन भी छू जाती है, इसलिए बटन हटाए बिना गेम के टच तत्व इस्तेमाल किए जा सकते हैं। स्क्रीन स्टिक इसमें शामिल नहीं हैं। जो गेम ऐसे स्पर्श पर गलती से प्रतिक्रिया दे, उसके लिए इसे बंद करें।</string>
     <string name="controls_overlay_auto_dim">इस्तेमाल न होने पर बटन धुंधले करें</string>
     <string name="controls_overlay_auto_dim_off">बंद</string>
     <string name="controls_seconds_value">%1$d से</string>

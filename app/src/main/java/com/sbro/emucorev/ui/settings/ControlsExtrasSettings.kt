@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.data.ControlFeelOverride
+import com.sbro.emucorev.ui.common.touchThroughLabel
 import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.InputRemapProfile
 import com.sbro.emucorev.data.InputRemapRepository
@@ -133,7 +134,18 @@ internal fun ControlsRemapSettingsContent() {
         subtitle = stringResource(R.string.controls_remap_desc),
         onClick = { showRemap = true }
     )
-    if (touchSettingsShown()) ControlFeelEditor(feel = feel, onChange = preferences::setControlFeel)
+    if (touchSettingsShown()) {
+        val touchThrough by preferences.touchThrough.collectAsState(initial = preferences.touchThroughValue)
+        SettingToggleRow(
+            title = stringResource(R.string.controls_touch_through),
+            description = stringResource(R.string.controls_touch_through_desc),
+            checked = touchThrough,
+            onCheckedChange = preferences::setTouchThrough,
+            onResetDefault = { preferences.setTouchThrough(ControlPreferences.DEFAULT_TOUCH_THROUGH) },
+            icon = Icons.Rounded.TouchApp
+        )
+        ControlFeelEditor(feel = feel, onChange = preferences::setControlFeel)
+    }
     SettingToggleRow(
         title = stringResource(R.string.controls_hotkeys),
         description = withHelp(stringResource(R.string.controls_hotkeys_desc_v), stringResource(R.string.controls_hotkeys_help)),
@@ -312,6 +324,31 @@ internal fun PerGameControlFeelItem(gameKey: String) {
         onClick = { show = true }
     )
     if (show) PerGameControlFeelDialog(gameKey = gameKey, repository = repository, onDismiss = { show = false })
+}
+
+/** Game manager entry: do touches on the on-screen buttons reach this game's touch screen. */
+@Composable
+internal fun PerGameTouchThroughItem(gameKey: String) {
+    if (!touchSettingsShown()) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember(context) { InputRemapRepository(context) }
+    var choice by remember(gameKey) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(gameKey) { choice = withContext(Dispatchers.IO) { repository.read().touchThrough[gameKey] } }
+    val set = { next: Boolean? ->
+        choice = next
+        scope.launch { repository.setGameTouchThrough(gameKey, next) }
+        Unit
+    }
+    SettingChoiceRow(
+        title = stringResource(R.string.controls_touch_through),
+        description = stringResource(R.string.controls_touch_through_desc),
+        onResetDefault = { set(null) }
+    ) {
+        for (value in listOf(null, true, false)) {
+            ChoiceChip(selected = choice == value, label = stringResource(touchThroughLabel(value))) { set(value) }
+        }
+    }
 }
 
 @Composable

@@ -2281,6 +2281,9 @@
     <string name="controls_touch_stick_response_help">„Präzise“ gibt nahe der Mitte mehr Kontrolle und hilft beim Zielen. „Schnell“ erreicht den vollen Ausschlag früher – gut zum Rennen und Fahren.</string>
     <string name="controls_touch_stick_snap8">Stick auf 8 Richtungen einrasten</string>
     <string name="controls_touch_stick_snap8_desc">Die Sticks auf dem Bildschirm behalten die Stärke des Ausschlags, zeigen aber nur gerade oder diagonal, wie ein D-pad.</string>
+    <string name="controls_touch_through">Berührungen durch Bildschirmtasten</string>
+    <string name="controls_touch_through_on">An</string>
+    <string name="controls_touch_through_desc">Ein Druck auf eine Bildschirmtaste berührt auch den Bildschirm des Spiels darunter. So lassen sich Touch-Elemente nutzen, ohne die Tasten zu verschieben. Die Bildschirm-Sticks sind ausgenommen. Für Spiele ausschalten, die darauf falsch reagieren.</string>
     <string name="controls_overlay_auto_dim">Tasten bei Nichtbenutzung abblenden</string>
     <string name="controls_overlay_auto_dim_off">Aus</string>
     <string name="controls_seconds_value">%1$d s</string>

@@ -2291,6 +2291,9 @@
     <string name="controls_touch_stick_response_help">„Precyzyjna” daje większą kontrolę przy środku, co pomaga w celowaniu. „Szybka” wcześniej dochodzi do pełnego wychylenia – dobra do biegania i jazdy.</string>
     <string name="controls_touch_stick_snap8">Przyciąganie gałki do 8 kierunków</string>
     <string name="controls_touch_stick_snap8_desc">Gałki na ekranie zachowują siłę wychylenia, ale wskazują tylko prosto lub po skosie, jak D-pad.</string>
+    <string name="controls_touch_through">Dotyk przez przyciski ekranowe</string>
+    <string name="controls_touch_through_on">Wł.</string>
+    <string name="controls_touch_through_desc">Naciśnięcie przycisku ekranowego dotyka też ekranu gry pod nim, więc elementów dotykowych gry można używać bez przesuwania przycisków. Nie dotyczy gałek ekranowych. Wyłącz w grze, która błędnie reaguje na takie dotknięcia.</string>
     <string name="controls_overlay_auto_dim">Przygaszaj nieużywane przyciski</string>
     <string name="controls_overlay_auto_dim_off">Wył.</string>
     <string name="controls_seconds_value">%1$d s</string>

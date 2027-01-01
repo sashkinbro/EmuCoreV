@@ -219,6 +219,8 @@ fun EmulationOverlayHost(
     val globalControlFeel by controlPreferences.controlFeelFlow.collectAsState(initial = controlPreferences.controlFeel)
     val controlFeel = gameControlFeel ?: globalControlFeel
     val touchStickFeel = remember(controlFeel) { TouchStickFeel.from(controlFeel) }
+    val gameTouchThrough by InputRemapRepository.activeTouchThrough.collectAsState()
+    val globalTouchThrough by controlPreferences.touchThrough.collectAsState(initial = controlPreferences.touchThroughValue)
     val preferExternalPad by controlPreferences.preferExternalGamepadPlayerOne.collectAsState(
         initial = controlPreferences.preferExternalGamepadPlayerOneValue
     )
@@ -948,9 +950,18 @@ fun EmulationOverlayHost(
             LabSession.statsOverlayAllowed,
             titleId = gameId)
         if (showTouchControls && inputResumed && controlSkin.loaded) {
+            // while the touch switch sends fingers to the back panel, the buttons stay buttons only
+            val touchThroughActive = (gameTouchThrough ?: globalTouchThrough) && touchMode == 0 && !controlsEditMode && !menuOpen
+            val touchThrough = remember(touchThroughActive) {
+                if (touchThroughActive) TouchThrough { type, finger, x, y ->
+                    com.sbro.emucorev.core.vita.HostBridge.finger(type, TOUCH_THROUGH_DEVICE, finger, x, y, 1f)
+                } else null
+            }
+            DisposableEffect(touchThrough) { onDispose { touchThrough?.releaseAll() } }
             androidx.compose.runtime.CompositionLocalProvider(
                 com.sbro.emucorev.ui.common.LocalControlSkin provides controlSkin.bitmaps,
-                LocalTouchStickFeel provides touchStickFeel
+                LocalTouchStickFeel provides touchStickFeel,
+                LocalTouchThrough provides touchThrough
             ) {
             OnScreenControls(
                 modifier = Modifier
@@ -1138,6 +1149,8 @@ fun EmulationOverlayHost(
                     withContext(coreSettingsDispatcher) { activity.setLiveFrameGeneration(value) }
                 }
             },
+            touchThroughOverride = gameTouchThrough,
+            onTouchThrough = { enabled -> overlayScope.launch { inputRemapRepository.setGameTouchThrough(gameId, enabled) } },
             onStretchDisplay = { enabled -> persistConfig { it.copy(stretchDisplayArea = enabled) } },
             onFrameLimit = { limit -> persistConfig { it.copy(frameLimit = limit) } },
             frameRate = frameRate.state,
@@ -2365,6 +2378,9 @@ private fun TouchControlGroupFrame(
     )
 }
 
+/** No device of Android: its fingers are never mixed up with those of the screen itself. */
+private const val TOUCH_THROUGH_DEVICE = -1000L
+
 @Composable
 private fun TouchControlGroupInputCapture(
     groupElements: List<TouchControlElement>,
@@ -2375,6 +2391,7 @@ private fun TouchControlGroupInputCapture(
     val density = LocalDensity.current
     val currentOnButtonChange by rememberUpdatedState(onButtonChange)
     val buttonTracker = remember(groupElements, canvasWidth, canvasHeight) { TouchButtonTracker() }
+    val touchThrough by rememberUpdatedState(LocalTouchThrough.current)
     val bounds = groupElements.groupBounds()
     val paddingPx = with(density) { TouchGroupDragCapturePadding.toPx() }
     val paddedX = (bounds.x * canvasWidth - paddingPx).coerceAtLeast(0f)
@@ -2423,6 +2440,7 @@ private fun TouchControlGroupInputCapture(
                 height = with(density) { heightPx.toDp() }
             )
             .pointerInteropFilter { event ->
+                touchThrough?.onEvent(event, paddedX, paddedY, canvasWidth, canvasHeight, widthPx, heightPx)
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                         updatePointer(event, event.actionIndex)
@@ -2482,6 +2500,7 @@ private fun TouchControlCanvasItem(
     val heightPx = element.height * canvasHeight
     var pressed by remember(element.id, editMode) { mutableStateOf(false) }
     val pointerOwner = remember(element.id, editMode) { TouchPointerOwner() }
+    val touchThrough by rememberUpdatedState(LocalTouchThrough.current)
     val itemShape = if (descriptor.type == TouchControlType.Analog && element.analogMode == TouchAnalogMode.TouchArea) {
         RoundedCornerShape(18.dp)
     } else {
@@ -2534,6 +2553,7 @@ private fun TouchControlCanvasItem(
         when (descriptor.type) {
             TouchControlType.Button -> Modifier.pointerInteropFilter { event ->
                 val controlId = descriptor.controlId ?: return@pointerInteropFilter false
+                touchThrough?.onEvent(event, xPx, yPx, canvasWidth, canvasHeight, widthPx, heightPx)
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                         val pointerId = event.getPointerId(event.actionIndex)

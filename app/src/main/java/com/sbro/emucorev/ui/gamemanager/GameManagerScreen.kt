@@ -133,6 +133,7 @@ import com.sbro.emucorev.ui.settings.PerGameKeyboardMouseSettingsSection
 import com.sbro.emucorev.ui.settings.PerGameGamepadMappingSection
 import com.sbro.emucorev.ui.settings.GamepadStickTuningRows
 import com.sbro.emucorev.ui.settings.PerGameControlFeelItem
+import com.sbro.emucorev.ui.settings.PerGameTouchThroughItem
 import com.sbro.emucorev.ui.settings.PerGameInputRemapItem
 import com.sbro.emucorev.ui.settings.msaaOptions
 import com.sbro.emucorev.ui.theme.CardContentPadding
@@ -248,6 +249,7 @@ fun GameManagerScreen(
                             key(titleId) {
                                 PerGameInputRemapItem(titleId)
                                 PerGameControlFeelItem(titleId)
+                                PerGameTouchThroughItem(titleId)
                             }
                         }
                     }

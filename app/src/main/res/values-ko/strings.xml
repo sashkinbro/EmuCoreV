@@ -2276,6 +2276,9 @@
     <string name="controls_touch_stick_response_help">“정밀하게”는 중심 근처를 더 세밀하게 조작할 수 있어 조준에 좋습니다. “빠름”은 더 일찍 끝까지 기울어 달리기와 운전에 좋습니다.</string>
     <string name="controls_touch_stick_snap8">스틱을 8방향으로 고정</string>
     <string name="controls_touch_stick_snap8_desc">화면 스틱의 기울기는 그대로 두고, 방향은 방향 키처럼 상하좌우와 대각선으로만 향합니다.</string>
+    <string name="controls_touch_through">화면 버튼을 통한 터치</string>
+    <string name="controls_touch_through_on">켬</string>
+    <string name="controls_touch_through_desc">화면 버튼을 누르면 그 아래의 게임 화면도 함께 터치되어, 버튼을 옮기지 않고도 게임의 터치 요소를 쓸 수 있습니다. 화면 스틱은 제외됩니다. 이런 터치에 잘못 반응하는 게임에서는 끄세요.</string>
     <string name="controls_overlay_auto_dim">조작하지 않을 때 버튼 흐리게</string>
     <string name="controls_overlay_auto_dim_off">끄기</string>
     <string name="controls_seconds_value">%1$d초</string>

@@ -2282,6 +2282,9 @@
     <string name="controls_touch_stick_response_help">«دقیق» نزدیک مرکز کنترل بیشتری می‌دهد و برای نشانه‌گیری خوب است. «سریع» زودتر به انتهای حرکت می‌رسد و برای دویدن و رانندگی خوب است.</string>
     <string name="controls_touch_stick_snap8">قفل استیک روی 8 جهت</string>
     <string name="controls_touch_stick_snap8_desc">استیک‌های لمسی میزان خم شدن را حفظ می‌کنند اما مثل D-pad فقط مستقیم یا مورب جهت می‌گیرند.</string>
+    <string name="controls_touch_through">لمس از میان دکمه‌های صفحه</string>
+    <string name="controls_touch_through_on">روشن</string>
+    <string name="controls_touch_through_desc">فشردن یک دکمهٔ روی صفحه، صفحهٔ بازی زیر آن را هم لمس می‌کند؛ پس عناصر لمسی بازی بدون جابه‌جایی دکمه‌ها در دسترس‌اند. استیک‌های روی صفحه شامل نمی‌شوند. برای بازی‌ای که به‌اشتباه واکنش نشان می‌دهد خاموش کنید.</string>
     <string name="controls_overlay_auto_dim">کم‌رنگ کردن دکمه‌های بی‌استفاده</string>
     <string name="controls_overlay_auto_dim_off">خاموش</string>
     <string name="controls_seconds_value">%1$d ث</string>

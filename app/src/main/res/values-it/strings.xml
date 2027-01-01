@@ -2286,6 +2286,9 @@
     <string name="controls_touch_stick_response_help">«Precisa» dà più controllo vicino al centro, per mirare. «Rapida» raggiunge prima l\'inclinazione massima, per correre e guidare.</string>
     <string name="controls_touch_stick_snap8">Stick in 8 direzioni</string>
     <string name="controls_touch_stick_snap8_desc">Gli stick su schermo mantengono l\'inclinazione, ma puntano solo in linea retta o in diagonale, come un D-pad.</string>
+    <string name="controls_touch_through">Tocchi attraverso i pulsanti</string>
+    <string name="controls_touch_through_on">Sì</string>
+    <string name="controls_touch_through_desc">Premendo un pulsante su schermo si tocca anche lo schermo del gioco sottostante: gli elementi touch si usano senza spostare i pulsanti. Gli stick su schermo sono esclusi. Disattivalo per un gioco che reagisce per errore a questi tocchi.</string>
     <string name="controls_overlay_auto_dim">Attenua i controlli quando non li usi</string>
     <string name="controls_overlay_auto_dim_off">No</string>
     <string name="controls_seconds_value">%1$d s</string>

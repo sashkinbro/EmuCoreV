@@ -2292,6 +2292,9 @@
     <string name="controls_touch_stick_response_help">„Přesná“ dává větší kontrolu u středu, což pomáhá při míření. „Rychlá“ dosáhne plného vychýlení dřív – dobrá na běh a řízení.</string>
     <string name="controls_touch_stick_snap8">Přichytávat páčku do 8 směrů</string>
     <string name="controls_touch_stick_snap8_desc">Páčky na obrazovce si zachovají sílu vychýlení, ale míří jen rovně nebo šikmo, jako D-pad.</string>
+    <string name="controls_touch_through">Dotyky skrz tlačítka na obrazovce</string>
+    <string name="controls_touch_through_on">Zap.</string>
+    <string name="controls_touch_through_desc">Stisk tlačítka na obrazovce se zároveň dotkne obrazovky hry pod ním, takže dotykové prvky hry lze používat bez přesouvání tlačítek. Páček na obrazovce se to netýká. Vypněte u hry, která na takové dotyky omylem reaguje.</string>
     <string name="controls_overlay_auto_dim">Ztlumit nepoužívaná tlačítka</string>
     <string name="controls_overlay_auto_dim_off">Vyp.</string>
     <string name="controls_seconds_value">%1$d s</string>

@@ -171,7 +171,9 @@ data class InputRemapStore(
     /** Per-game profiles keyed by title id; absent = the game follows [global]. */
     val games: Map<String, InputRemapProfile> = emptyMap(),
     /** Per-game on-screen stick feel / idle dimming; absent = the game follows the app settings. */
-    val feel: Map<String, ControlFeelOverride> = emptyMap()
+    val feel: Map<String, ControlFeelOverride> = emptyMap(),
+    /** Per game: do touches on the on-screen buttons reach its touch screen; absent = as in the app settings. */
+    val touchThrough: Map<String, Boolean> = emptyMap()
 ) {
     fun forGame(gameKey: String?): InputRemapProfile = gameKey?.let(games::get) ?: global
 }
@@ -214,6 +216,7 @@ class InputRemapRepository(context: Context) {
         AtomicTextFile.write(file, JSON.encodeToString(InputRemapStore.serializer(), next))
         com.sbro.emucorev.core.InputRemapper.setProfile(next.forGame(activeGameKey))
         mutableActiveFeel.value = activeGameKey?.let(next.feel::get)
+        mutableActiveTouchThrough.value = activeGameKey?.let(next.touchThrough::get)
     }
 
     /** Call when a game starts (its title id) or stops (null); applies the matching profile. */
@@ -222,6 +225,12 @@ class InputRemapRepository(context: Context) {
         val store = read()
         com.sbro.emucorev.core.InputRemapper.setProfile(store.forGame(activeGameKey))
         mutableActiveFeel.value = activeGameKey?.let(store.feel::get)
+        mutableActiveTouchThrough.value = activeGameKey?.let(store.touchThrough::get)
+    }
+
+    /** null: the game follows the app settings. */
+    suspend fun setGameTouchThrough(gameKey: String, enabled: Boolean?) = update { store ->
+        store.copy(touchThrough = if (enabled == null) store.touchThrough - gameKey else store.touchThrough + (gameKey to enabled))
     }
 
     /** null removes the game's own stick feel so it follows the app settings again. */
@@ -248,11 +257,16 @@ class InputRemapRepository(context: Context) {
 
         /** The running game's own stick feel, or null when it follows the app settings. */
         val activeFeel: StateFlow<ControlFeelOverride?> = mutableActiveFeel
+        private val mutableActiveTouchThrough = MutableStateFlow<Boolean?>(null)
+
+        /** The running game's own choice, or null when it follows the app settings. */
+        val activeTouchThrough: StateFlow<Boolean?> = mutableActiveTouchThrough
 
         /** The game screen closed: no game profile applies any more. */
         fun deactivate() {
             activeGameKey = null
             mutableActiveFeel.value = null
+            mutableActiveTouchThrough.value = null
             com.sbro.emucorev.core.InputRemapper.setProfile(InputRemapProfile())
         }
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -267,7 +281,8 @@ class InputRemapRepository(context: Context) {
             games = games.mapValues { it.value.sanitized() }.filterKeys { it.isNotBlank() }.entries
                 .take(MAX_GAME_PROFILES).associate { it.key to it.value },
             feel = feel.mapValues { it.value.sanitized() }.filterKeys { it.isNotBlank() }.entries
-                .take(MAX_GAME_PROFILES).associate { it.key to it.value }
+                .take(MAX_GAME_PROFILES).associate { it.key to it.value },
+            touchThrough = touchThrough.filterKeys { it.isNotBlank() }.entries.take(MAX_GAME_PROFILES).associate { it.key to it.value }
         )
     }
 }

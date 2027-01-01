@@ -2284,6 +2284,9 @@
     <string name="controls_touch_stick_response_help">Precise gives more control near the centre for aiming. Fast reaches full tilt sooner, good for running and driving.</string>
     <string name="controls_touch_stick_snap8">8-way stick snapping</string>
     <string name="controls_touch_stick_snap8_desc">On-screen sticks keep their tilt but point straight or diagonally, like a D-pad.</string>
+    <string name="controls_touch_through">Touches through on-screen buttons</string>
+    <string name="controls_touch_through_on">On</string>
+    <string name="controls_touch_through_desc">A press on an on-screen button also touches the game\'s own screen under it, so touch items of a game can be used without moving the buttons. The on-screen sticks are left out. Switch it off for a game that reacts to such touches by mistake.</string>
     <string name="controls_overlay_auto_dim">Dim idle controls</string>
     <string name="controls_overlay_auto_dim_off">Off</string>
     <string name="controls_seconds_value">%1$d s</string>
@@ -2506,6 +2509,7 @@
     <string name="help_input_swap_shoulders" translatable="false">@string/controls_swap_shoulders_desc</string>
     <string name="help_input_swap_sticks" translatable="false">@string/controls_swap_sticks_desc</string>
     <string name="help_input_toggle_buttons" translatable="false">@string/controls_toggle_buttons_desc</string>
+    <string name="help_input_touch_through" translatable="false">@string/controls_touch_through_desc</string>
     <string name="help_input_touch_stick_snap8" translatable="false">@string/controls_touch_stick_snap8_desc</string>
     <string name="help_input_turbo" translatable="false">@string/controls_turbo_desc</string>
     <string name="help_input_mouse_sensitivity" translatable="false">@string/settings_mouse_sensitivity_desc</string>

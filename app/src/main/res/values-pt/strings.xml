@@ -2286,6 +2286,9 @@
     <string name="controls_touch_stick_response_help">“Precisa” dá mais controle perto do centro, para mirar. “Rápida” chega antes à inclinação máxima, para correr e dirigir.</string>
     <string name="controls_touch_stick_snap8">Analógicos em 8 direções</string>
     <string name="controls_touch_stick_snap8_desc">Os analógicos na tela mantêm a inclinação, mas só apontam reto ou na diagonal, como um D-pad.</string>
+    <string name="controls_touch_through">Toques através dos botões</string>
+    <string name="controls_touch_through_on">Sim</string>
+    <string name="controls_touch_through_desc">Ao pressionar um botão na tela, a tela do jogo embaixo dele também é tocada, e os elementos de toque podem ser usados sem mover os botões. Os analógicos na tela ficam de fora. Desative em um jogo que reaja por engano a esses toques.</string>
     <string name="controls_overlay_auto_dim">Esmaecer os controles quando não são usados</string>
     <string name="controls_overlay_auto_dim_off">Não</string>
     <string name="controls_seconds_value">%1$d s</string>

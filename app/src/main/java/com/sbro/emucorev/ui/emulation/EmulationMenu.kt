@@ -6,6 +6,7 @@
 package com.sbro.emucorev.ui.emulation
 
 import com.sbro.emucorev.ui.common.frameGenerationLabel
+import com.sbro.emucorev.ui.common.touchThroughLabel
 import com.sbro.emucorev.ui.common.WholeWords
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.sbro.emucorev.ui.common.focusFrame
@@ -748,6 +749,14 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
             help = stringResource(R.string.settings_help_show_touch_switch),
             checked = config.overlayShowTouchSwitch,
             onCheckedChange = callbacks.onTouchSwitch
+        )
+        val throughChoices = listOf(null, true, false)
+        MenuChipRow(
+            label = stringResource(R.string.controls_touch_through),
+            help = stringResource(R.string.controls_touch_through_desc),
+            selected = throughChoices.indexOf(callbacks.touchThroughOverride),
+            options = throughChoices.mapIndexed { index, choice -> index to stringResource(touchThroughLabel(choice)) },
+            onSelected = { callbacks.onTouchThrough(throughChoices[it]) }
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_core_overlay_scale_label),
@@ -1845,6 +1854,8 @@ data class EmulationMenuCallbacks(
     val onResolutionMultiplier: (Float) -> Unit = {},
     val onScreenFilter: (String) -> Unit = {},
     /** The game's own frame generation mode (null: as in the general settings), switched live. */
+    val touchThroughOverride: Boolean? = null,
+    val onTouchThrough: (Boolean?) -> Unit = {},
     val frameGenerationOverride: String? = null,
     val onFrameGeneration: (String?) -> Unit = {},
     /** Largest resolution multiplier the running session can switch to; 0 hides the resolution row. */

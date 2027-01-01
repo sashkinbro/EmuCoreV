@@ -2277,6 +2277,9 @@
     <string name="controls_touch_stick_response_help">「精密」は中心付近を細かく操作でき、照準に向いています。「高速」は早く最大まで倒れるので、走る場面や運転に向いています。</string>
     <string name="controls_touch_stick_snap8">スティックを8方向に固定</string>
     <string name="controls_touch_stick_snap8_desc">画面スティックの倒し具合はそのままで、向きは方向キーのように上下左右と斜めだけになります。</string>
+    <string name="controls_touch_through">画面ボタン越しのタッチ</string>
+    <string name="controls_touch_through_on">オン</string>
+    <string name="controls_touch_through_desc">画面ボタンを押すと、その下のゲーム画面にもタッチします。ボタンを動かさずにゲームのタッチ操作が使えます。画面スティックは対象外です。誤って反応するゲームではオフにしてください。</string>
     <string name="controls_overlay_auto_dim">操作しないときボタンを薄く</string>
     <string name="controls_overlay_auto_dim_off">オフ</string>
     <string name="controls_seconds_value">%1$d秒</string>

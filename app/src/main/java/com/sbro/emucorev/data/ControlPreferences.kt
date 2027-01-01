@@ -73,6 +73,11 @@ class ControlPreferences(context: Context) {
         }
     }
 
+    /** Touches on the on-screen buttons reach the touch screen of the game too. */
+    val touchThroughValue: Boolean get() = prefs.getBoolean(KEY_TOUCH_THROUGH, DEFAULT_TOUCH_THROUGH)
+    val touchThrough: Flow<Boolean> get() = observe(setOf(KEY_TOUCH_THROUGH)) { touchThroughValue }
+    fun setTouchThrough(enabled: Boolean) = prefs.edit { putBoolean(KEY_TOUCH_THROUGH, enabled) }
+
     // Gamepad hotkeys (Select + button, or one button).
     val gamepadHotkeysEnabledValue: Boolean get() = prefs.getBoolean(KEY_GAMEPAD_HOTKEYS_ENABLED, false)
     val gamepadHotkeysEnabled: Flow<Boolean> get() = observe(setOf(KEY_GAMEPAD_HOTKEYS_ENABLED)) { gamepadHotkeysEnabledValue }
@@ -316,6 +321,8 @@ class ControlPreferences(context: Context) {
         private const val KEY_TOUCH_STICK_DEADZONE = "touch_stick_deadzone"
         private const val KEY_TOUCH_STICK_RESPONSE = "touch_stick_response"
         private const val KEY_TOUCH_STICK_SNAP8 = "touch_stick_snap8"
+        const val DEFAULT_TOUCH_THROUGH = true
+        private const val KEY_TOUCH_THROUGH = "touch_through_buttons"
         private const val KEY_OVERLAY_AUTO_DIM_SECONDS = "overlay_auto_dim_seconds"
         private const val KEY_OVERLAY_DIM_OPACITY = "overlay_dim_opacity"
         private const val KEY_GAMEPAD_HOTKEYS_ENABLED = "gamepad_hotkeys_enabled"
@@ -345,7 +352,7 @@ class ControlPreferences(context: Context) {
         private val BOOLEAN_KEYS = setOf(
             KEY_TOUCH_STICK_FLOATING_LEFT, KEY_TOUCH_STICK_FLOATING_RIGHT, KEY_TOUCH_STICK_SNAP8,
             KEY_GAMEPAD_HOTKEYS_ENABLED, KEY_GAME_MENU_EDGE_HANDLE, KEY_GAME_MENU_HANDLE_LEFT,
-            KEY_PREFER_EXTERNAL_GAMEPAD_PLAYER_ONE
+            KEY_PREFER_EXTERNAL_GAMEPAD_PLAYER_ONE, KEY_TOUCH_THROUGH
         )
         private val INT_KEYS = setOf(
             KEY_TOUCH_STICK_DEADZONE, KEY_TOUCH_STICK_RESPONSE, KEY_OVERLAY_AUTO_DIM_SECONDS, KEY_OVERLAY_DIM_OPACITY,

@@ -115,6 +115,34 @@ internal class FloatingStickDrawer(private val right: Boolean) : PreviewDrawer {
     }
 }
 
+/** Touches through the buttons: the finger presses a button; what the game shows under it reacts only when touches go through. */
+internal val touchThroughDrawer = PreviewDrawer { c, w, h, t, after, _, density ->
+    Ck.begin(c, w, h, density, panel = true)
+    val p = Ck.frac(t / 2.4f) * 2.4f
+    val contact = if (p in 0.6f..1.5f) 1f else 0f
+    val x = w * 0.5f
+    val y = h * 0.5f
+    val half = h * 0.3f
+    val lit = after && contact > 0f
+    val color = if (lit) Ck.AMBER else Ck.MUTED
+    // the touch spot of the game
+    Ck.rect.set(x - half * 1.5f, y - half, x + half * 1.5f, y + half)
+    Ck.stroke.color = Ck.alpha(color, if (lit) 1f else 0.6f)
+    Ck.stroke.strokeWidth = (if (lit) 3f else 1.6f) * Ck.d
+    c.drawRoundRect(Ck.rect, half * 0.2f, half * 0.2f, Ck.stroke)
+    if (lit) {
+        Ck.stroke.color = Ck.alpha(Ck.AMBER, 0.5f)
+        val grow = half * 0.18f * (1f + sin(p * 9f) * 0.3f)
+        Ck.rect.inset(-grow, -grow)
+        c.drawRoundRect(Ck.rect, half * 0.3f, half * 0.3f, Ck.stroke)
+    }
+    // the button over it
+    Ck.stroke.color = if (contact > 0f) Ck.TEAL else Ck.alpha(Ck.WHITE, 0.7f)
+    Ck.stroke.strokeWidth = 2.4f * Ck.d
+    c.drawCircle(x, y, half * 0.55f, Ck.stroke)
+    Ck.finger(c, x + half * 0.1f, y + half * 0.15f, h * 0.07f, contact)
+}
+
 /** 8-way snapping: the same circling thumb gives any angle, or one of eight directions at the same tilt. */
 internal val snap8Drawer = PreviewDrawer { c, w, h, t, after, _, density ->
     Ck.begin(c, w, h, density, panel = true)

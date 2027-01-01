@@ -2275,6 +2275,9 @@
     <string name="controls_touch_stick_response_help">“精细”在中心附近更好控制，适合瞄准。“快速”更早推到底，适合奔跑和驾驶。</string>
     <string name="controls_touch_stick_snap8">摇杆固定为 8 个方向</string>
     <string name="controls_touch_stick_snap8_desc">屏幕摇杆保留推动幅度，但只指向上下左右和斜向，就像十字键。</string>
+    <string name="controls_touch_through">透过屏幕按键触摸</string>
+    <string name="controls_touch_through_on">开</string>
+    <string name="controls_touch_through_desc">按下屏幕按键时，也会触摸其下方的游戏画面，无需移动按键即可使用游戏的触摸元素。屏幕摇杆除外。如果某个游戏误响应这些触摸，请为它关闭此选项。</string>
     <string name="controls_overlay_auto_dim">不操作时淡化屏幕按键</string>
     <string name="controls_overlay_auto_dim_off">关闭</string>
     <string name="controls_seconds_value">%1$d 秒</string>

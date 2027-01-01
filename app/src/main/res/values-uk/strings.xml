@@ -2291,6 +2291,9 @@
     <string name="controls_touch_stick_response_help">«Точний» дає більше контролю біля центра, що зручно для прицілювання. «Швидкий» раніше доходить до повного нахилу — добре для бігу й водіння.</string>
     <string name="controls_touch_stick_snap8">Прив’язка стіка до 8 напрямків</string>
     <string name="controls_touch_stick_snap8_desc">Екранні стіки зберігають силу нахилу, але вказують лише прямо або по діагоналі, як хрестовина.</string>
+    <string name="controls_touch_through">Дотики крізь екранні кнопки</string>
+    <string name="controls_touch_through_on">Увімк.</string>
+    <string name="controls_touch_through_desc">Натискання на екранну кнопку водночас торкається екрана гри під нею, тож сенсорні елементи гри доступні без перенесення кнопок. Екранних стіків це не стосується. Вимкніть для гри, яка помилково реагує на такі дотики.</string>
     <string name="controls_overlay_auto_dim">Приглушувати кнопки в спокої</string>
     <string name="controls_overlay_auto_dim_off">Вимк.</string>
     <string name="controls_seconds_value">%1$d с</string>

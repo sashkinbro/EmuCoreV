@@ -2291,6 +2291,9 @@
     <string name="controls_touch_stick_response_help">«Точный» даёт больше контроля у центра, что удобно для прицеливания. «Быстрый» раньше доходит до полного наклона — хорошо для бега и вождения.</string>
     <string name="controls_touch_stick_snap8">Привязка стика к 8 направлениям</string>
     <string name="controls_touch_stick_snap8_desc">Экранные стики сохраняют силу наклона, но указывают только прямо или по диагонали, как крестовина.</string>
+    <string name="controls_touch_through">Касания сквозь экранные кнопки</string>
+    <string name="controls_touch_through_on">Вкл.</string>
+    <string name="controls_touch_through_desc">Нажатие на экранную кнопку одновременно касается экрана игры под ней, поэтому сенсорные элементы игры доступны без переноса кнопок. Экранных стиков это не касается. Отключите для игры, которая ошибочно реагирует на такие касания.</string>
     <string name="controls_overlay_auto_dim">Приглушать кнопки в покое</string>
     <string name="controls_overlay_auto_dim_off">Выкл.</string>
     <string name="controls_seconds_value">%1$d с</string>

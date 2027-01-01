@@ -2286,6 +2286,9 @@
     <string name="controls_touch_stick_response_help">«Precisa» da más control cerca del centro, para apuntar. «Rápida» llega antes a la inclinación máxima, para correr y conducir.</string>
     <string name="controls_touch_stick_snap8">Sticks en 8 direcciones</string>
     <string name="controls_touch_stick_snap8_desc">Los sticks en pantalla conservan la inclinación, pero solo apuntan recto o en diagonal, como un D-pad.</string>
+    <string name="controls_touch_through">Toques a través de los botones</string>
+    <string name="controls_touch_through_on">Sí</string>
+    <string name="controls_touch_through_desc">Al pulsar un botón en pantalla también se toca la pantalla del juego que hay debajo, así que puedes usar los elementos táctiles sin mover los botones. Los sticks en pantalla quedan fuera. Desactívalo en un juego que reaccione por error.</string>
     <string name="controls_overlay_auto_dim">Atenuar los controles cuando no se usan</string>
     <string name="controls_overlay_auto_dim_off">No</string>
     <string name="controls_seconds_value">%1$d s</string>

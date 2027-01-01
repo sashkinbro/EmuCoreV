@@ -2301,6 +2301,9 @@
     <string name="controls_touch_stick_response_help">«دقيق» يمنح تحكمًا أكبر قرب المركز، وهو مناسب للتصويب. «سريع» يصل إلى الميل الكامل أبكر، وهو مناسب للجري والقيادة.</string>
     <string name="controls_touch_stick_snap8">حصر العصا في 8 اتجاهات</string>
     <string name="controls_touch_stick_snap8_desc">تحتفظ عصي الشاشة بمقدار الميل لكنها تتجه أفقيًا أو عموديًا أو قطريًا فقط، مثل D-pad.</string>
+    <string name="controls_touch_through">اللمس عبر أزرار الشاشة</string>
+    <string name="controls_touch_through_on">تشغيل</string>
+    <string name="controls_touch_through_desc">الضغط على زر على الشاشة يلمس أيضًا شاشة اللعبة تحته، فيمكن استخدام عناصر اللمس في اللعبة دون تحريك الأزرار. لا يشمل ذلك عصي الشاشة. أوقفه للعبة تستجيب لهذه اللمسات بالخطأ.</string>
     <string name="controls_overlay_auto_dim">تعتيم الأزرار عند عدم الاستخدام</string>
     <string name="controls_overlay_auto_dim_off">إيقاف</string>
     <string name="controls_seconds_value">%1$d ث</string>

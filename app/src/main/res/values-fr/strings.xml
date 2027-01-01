@@ -2286,6 +2286,9 @@
     <string name="controls_touch_stick_response_help">« Précise » donne plus de contrôle près du centre, pour viser. « Rapide » atteint plus tôt l\'inclinaison maximale, pour courir et conduire.</string>
     <string name="controls_touch_stick_snap8">Sticks sur 8 directions</string>
     <string name="controls_touch_stick_snap8_desc">Les sticks à l\'écran gardent leur inclinaison, mais ne pointent que tout droit ou en diagonale, comme un D-pad.</string>
+    <string name="controls_touch_through">Toucher à travers les boutons</string>
+    <string name="controls_touch_through_on">Oui</string>
+    <string name="controls_touch_through_desc">Un appui sur un bouton à l\'écran touche aussi l\'écran du jeu en dessous : les éléments tactiles du jeu sont utilisables sans déplacer les boutons. Les sticks à l\'écran ne sont pas concernés. À désactiver pour un jeu qui y réagit par erreur.</string>
     <string name="controls_overlay_auto_dim">Estomper les commandes inutilisées</string>
     <string name="controls_overlay_auto_dim_off">Non</string>
     <string name="controls_seconds_value">%1$d s</string>

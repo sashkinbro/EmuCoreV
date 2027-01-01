@@ -729,6 +729,7 @@ private fun controlsBlocks(
     val gamepad = stringResource(R.string.settings_gamepad_section)
     val remapTerms = listOfNotNull(
         searchAs(R.string.controls_remap_title, R.string.controls_remap_desc),
+        searchAs(R.string.controls_touch_through, R.string.controls_touch_through_desc).takeIf { touch },
         searchAs(R.string.controls_floating_left_stick, R.string.controls_floating_stick_desc).takeIf { touch },
         searchAs(R.string.controls_floating_right_stick, R.string.controls_floating_stick_desc).takeIf { touch },
         searchAs(R.string.controls_touch_stick_deadzone, R.string.controls_touch_stick_deadzone_help).takeIf { touch },

@@ -12,6 +12,7 @@ private val SIDE = PreviewLayout.SideBySide
 /** Help previews for options that got their help text later (Input side). */
 internal val extraInputPreviews: List<Pair<Int, CustomPreview>> = listOf(
     // Touch stick feel and idle dimming.
+    R.string.help_input_touch_through to CustomPreview(touchThroughDrawer, layout = SIDE, labels = OFF_ON),
     R.string.help_input_floating_left_stick to
         CustomPreview(FloatingStickDrawer(right = false), usesScene = true, layout = SIDE, labels = OFF_ON),
     R.string.help_input_touch_stick_snap8 to CustomPreview(snap8Drawer, layout = SIDE, labels = OFF_ON),

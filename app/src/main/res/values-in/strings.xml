@@ -2277,6 +2277,9 @@
     <string name="controls_touch_stick_response_help">“Presisi” memberi kendali lebih di dekat titik tengah, bagus untuk membidik. “Cepat” lebih dulu mencapai kemiringan penuh, cocok untuk berlari dan menyetir.</string>
     <string name="controls_touch_stick_snap8">Kunci stik ke 8 arah</string>
     <string name="controls_touch_stick_snap8_desc">Stik layar tetap mengikuti besar kemiringan, tetapi hanya mengarah lurus atau diagonal, seperti D-pad.</string>
+    <string name="controls_touch_through">Sentuhan menembus tombol layar</string>
+    <string name="controls_touch_through_on">Aktif</string>
+    <string name="controls_touch_through_desc">Menekan tombol layar juga menyentuh layar game di bawahnya, jadi elemen sentuh game bisa dipakai tanpa memindahkan tombol. Stik layar tidak termasuk. Matikan untuk game yang keliru bereaksi terhadap sentuhan ini.</string>
     <string name="controls_overlay_auto_dim">Redupkan tombol saat tidak dipakai</string>
     <string name="controls_overlay_auto_dim_off">Nonaktif</string>
     <string name="controls_seconds_value">%1$d dtk</string>
