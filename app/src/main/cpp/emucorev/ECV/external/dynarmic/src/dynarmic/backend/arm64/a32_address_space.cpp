@@ -287,7 +287,9 @@ CodePtr A32AddressSpace::CodeFor(IR::LocationDescriptor location, A32JitState& s
             serving = state.conf;
             result = Get(location);
             if (!result) {
+                serving->callbacks->WaitsForCode(true);
                 result = GetOrEmit(location);
+                serving->callbacks->WaitsForCode(false);
                 translated_for_threads.fetch_add(1, std::memory_order_relaxed);
                 if (result && !A32::LocationDescriptor{location}.SingleStepping()) {
                     entries.push_back({location.Value(), CodeWordAt(location)});

@@ -147,7 +147,7 @@ public:
     void wake(Waiter &waiter, SceInt32 result = SCE_KERNEL_OK) {
         waiter.set_result(result);
         remove(waiter);
-        waiter.thread->wake();
+        waiter.thread->wake(false, true);
     }
 
     // Ends the wait of every waiter accepted by pick, in queue order. Returns how many were woken.
@@ -163,7 +163,7 @@ public:
             it = waiters.erase(it);
             mark_queued(waiter, false);
             waiter.set_result(result);
-            waiter.thread->wake();
+            waiter.thread->wake(false, true);
             ++woken;
         }
         return woken;

@@ -17,6 +17,8 @@ thread_local ThreadState *g_tls_guest_thread = nullptr;
 void stop(CPUState &) {}
 void guest_sched_release_for_block() {}
 void ThreadState::become_ready() {}
+void ThreadState::note_waker() {}
+void ThreadState::note_helper() {}
 struct KernelLifecycleEnv {
     KernelState kernel;
     MemState mem;

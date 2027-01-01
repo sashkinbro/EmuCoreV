@@ -45,6 +45,7 @@ struct SyncPrimitive {
     std::mutex mutex;
     char name[KERNELOBJECT_MAX_NAME_LENGTH + 1]{};
     virtual ~SyncPrimitive() = default;
+    wake_order::Giver giver; // who made it ready last
 
     // The cache may inspect this flag without the lock; operations must recheck
     // through lock() before using any fields, including a guest work area.

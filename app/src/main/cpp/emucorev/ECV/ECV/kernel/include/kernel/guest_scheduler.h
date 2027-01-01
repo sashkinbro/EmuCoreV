@@ -143,13 +143,15 @@ public:
     }
 
     // Blocks until the thread owns one of `cores`; returns that core. Called by the thread itself.
-    int acquire(Ticket &t, int priority, uint32_t cores) {
+    int acquire(Ticket &t, int priority, uint32_t cores, bool *waited = nullptr) {
         std::unique_lock<std::mutex> lock(mutex_);
         if (t.state_ == Ticket::State::Idle) {
             enqueue_locked(t, priority, cores, Requeue::Back);
             dispatch_locked();
         }
         t.arrived_ = true;
+        if (waited)
+            *waited = t.state_ == Ticket::State::Ready;
         while (t.state_ == Ticket::State::Ready) {
             const auto now = Clock::now();
             if (reclaim_host_work_locked(t.cores_, now)) {

@@ -194,6 +194,15 @@ static bool remove_sync_object(std::map<SceUID, std::shared_ptr<T>> &objects, st
     return true;
 }
 
+// The calling thread has made the object ready, perhaps for somebody who comes later. Under its lock.
+static void made_ready(SyncPrimitive &object) {
+    static const std::shared_ptr<wake_order::Progress> nobody;
+    object.giver.is(g_tls_guest_thread ? g_tls_guest_thread->progress : nobody);
+}
+
+// `thread` takes what is there and does not have to wait. Under the lock of the object.
+static void takes_at_once(const SyncPrimitive &object, ThreadState &thread) { thread.takes_from(object.giver); }
+
 void SimpleEvent::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
 void Timer::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
 void Semaphore::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
@@ -307,6 +316,7 @@ SceInt32 simple_event_waitorpoll(KernelState &kernel, const char *export_name, S
         *result_pattern = event->pattern & wait_pattern;
 
     if (!continuation.resuming && (event->pattern & wait_pattern)) {
+        takes_at_once(*event, *thread);
         if (user_data)
             *user_data = event->last_user_data;
 
@@ -364,6 +374,7 @@ SceInt32 simple_event_setorpulse(KernelState &kernel, const char *export_name, S
 
     event->pattern = new_pattern;
     event->last_user_data = user_data;
+    made_ready(*event);
 
     event->waiters.wake_if([&](auto &waiter) {
         const SimpleEvent::WaitEntry &wait = waiter.entry;
@@ -1289,6 +1300,7 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
             return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
         if (semaphore->can_take(needCount, thread->priority)) {
             semaphore->val -= needCount;
+            takes_at_once(*semaphore, *thread);
             return SCE_KERNEL_OK;
         }
     }
@@ -1311,6 +1323,7 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
         return guest_result(r);
     } else {
         semaphore->val -= needCount;
+        takes_at_once(*semaphore, *thread);
     }
 
     return SCE_KERNEL_OK;
@@ -1340,6 +1353,7 @@ int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread
         return RET_ERROR(SCE_KERNEL_ERROR_SEMA_OVF);
     }
     semaphore->val += signal;
+    made_ready(*semaphore);
 
     semaphore_serve(*semaphore);
 
@@ -1356,6 +1370,7 @@ bool semaphore_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID sem
     if (!guard || need_count <= 0 || !semaphore->can_take(need_count, thread.priority))
         return false;
     semaphore->val -= need_count;
+    takes_at_once(*semaphore, thread);
     return true;
 }
 
@@ -1369,6 +1384,7 @@ bool semaphore_signal_at_once(KernelState &kernel, ThreadState &thread, SceUID s
     if (!guard || semaphore->waiters.front() || static_cast<int64_t>(semaphore->val) + signal > semaphore->max)
         return false;
     semaphore->val += signal;
+    made_ready(*semaphore);
     return true;
 }
 
@@ -1658,6 +1674,7 @@ static int eventflag_waitorpoll(KernelState &kernel, const char *export_name, Sc
         }
         if (!condition)
             return dowait ? std::nullopt : std::optional<int>(SCE_KERNEL_ERROR_EVF_COND);
+        takes_at_once(*event, *thread);
 
         if (wait & SCE_EVENT_WAITCLEAR) {
             event->flags = 0;
@@ -1826,6 +1843,7 @@ SceInt32 eventflag_set(KernelState &kernel, const char *export_name, SceUID thre
     if (!event_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_EVF_ID;
     event->flags |= bitPattern;
+    made_ready(*event);
     event->waiters.wake_if([&](auto &waiter) {
         const EventFlag::WaitEntry &wait = waiter.entry;
         const SceUInt32 waiting_flags = wait.pattern;
@@ -1870,6 +1888,7 @@ bool eventflag_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID eve
         return false;
     if (!((mode & SCE_EVENT_WAITOR) ? (event->flags & pattern) != 0 : (event->flags & pattern) == pattern))
         return false;
+    takes_at_once(*event, thread);
     if (result)
         *result = event->flags;
     if (mode & SCE_EVENT_WAITCLEAR)
@@ -1889,6 +1908,7 @@ bool eventflag_set_at_once(KernelState &kernel, ThreadState &thread, SceUID even
     if (!guard || event->waiters.front())
         return false;
     event->flags |= pattern;
+    made_ready(*event);
     record_eventflag_setter(event_id, thread.id);
     return true;
 }
@@ -2090,6 +2110,10 @@ static SceSize msgpipe_transfer(KernelState &kernel, const char *export_name, Sc
             for (;;) {
                 const SceSize before = entry.done;
                 const bool complete = move(msgpipe->data_buffer, entry);
+                if (is_send)
+                    made_ready(*msgpipe);
+                else if (entry.done != before)
+                    takes_at_once(*msgpipe, *thread);
                 // the other side may have something for the room or the bytes that this made
                 msgpipe_serve(*msgpipe);
                 if (complete)

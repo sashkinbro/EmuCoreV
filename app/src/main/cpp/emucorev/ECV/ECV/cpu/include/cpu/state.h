@@ -37,6 +37,8 @@ struct CPUState {
     // Runs a leaf import (cpu/import_code.h) without leaving the JIT; false: it needs the ordinary way out. Set by the thread that owns this CPU.
     bool (*svc_in_place)(void *owner, uint32_t leaf) = nullptr;
     void *svc_owner = nullptr;
+    // One more as the CPU comes to code that has to be translated first and one more as it goes on. Set by the same thread.
+    std::atomic<uint32_t> *new_code = nullptr;
 
     // Exception handler support (kubridge abort handlers)
     // These are set by the page fault callback (signal-safe atomics)

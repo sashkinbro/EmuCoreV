@@ -66,6 +66,9 @@ struct UserCallbacks : public TranslateCallbacks {
     // Memory must be interpreted as little endian.
     std::optional<std::uint32_t> MemoryReadCode(VAddr vaddr) override { return MemoryRead32(vaddr); }
 
+    // The thread has come to code nobody has translated yet (true), and goes on with it (false).
+    virtual void WaitsForCode(bool /*waits*/) {}
+
     // Whether code may be translated there ahead of its execution. Must not have side effects.
     virtual bool IsCodeReadable(VAddr vaddr) { return MemoryReadCode(vaddr & ~VAddr(3)).has_value(); }
 

@@ -60,6 +60,9 @@ void stop(CPUState &) {}
 std::atomic<unsigned> made_ready=0;
 void guest_sched_release_for_block() {++releases;}
 void ThreadState::become_ready() {++made_ready;}
+unsigned noted_wakers=0;
+void ThreadState::note_waker() {++noted_wakers;}
+void ThreadState::note_helper() {}
 
 int main() {
     KernelState kernel; MemState mem;
@@ -103,6 +106,16 @@ int main() {
     guest=[](ThreadState &thread,Address,const std::vector<uint32_t>&) {thread.exit(77);return 0;};
     auto ended=std::async(std::launch::async,[&] {return exiting->wait_for_signal(true);});
     await_waiting(exiting); exit_cb->direct_notify(0); assert(!ready(ended));
+
+    // Somebody in a wait queue who is not asleep yet: the waker is remembered all the same, and no core is given twice.
+    {
+        auto early=std::make_shared<ThreadState>(20,kernel,mem); early->priority=100;
+        WaitQueue<std::monostate> queue(0); WaitQueue<std::monostate>::Waiter waiter{.thread=early,.entry={}};
+        queue.push(waiter); const auto before=noted_wakers, cores=made_ready.load();
+        queue.wake(waiter); assert(noted_wakers==before+1 && made_ready==cores);
+        queue.push(waiter); queue.wake_all(); assert(noted_wakers==before+2 && made_ready==cores);
+        early->wake(true); assert(noted_wakers==before+2); // it may be anywhere
+    }
 
     // Thread end wakes a blocked waiter with the recorded exit status.
     auto target=std::make_shared<ThreadState>(3,kernel,mem);target->priority=100;

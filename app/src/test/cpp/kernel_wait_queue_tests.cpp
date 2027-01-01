@@ -26,7 +26,7 @@ struct ThreadState {
         pending = false;
         return SCE_KERNEL_OK;
     }
-    void wake() { std::lock_guard lock(mutex); pending = true; cv.notify_all(); }
+    void wake(bool = false, bool = false) { std::lock_guard lock(mutex); pending = true; cv.notify_all(); }
 };
 #include <kernel/thread/wait_queue.h>
 std::shared_ptr<void> take_restored_wait_node(const ThreadStatePtr &, WaitTarget) { return {}; }

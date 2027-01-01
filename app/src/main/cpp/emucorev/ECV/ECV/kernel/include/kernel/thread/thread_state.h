@@ -21,6 +21,7 @@
 #include <kernel/callback.h>
 #include <kernel/guest_scheduler.h>
 #include <kernel/thread/wait_queue.h>
+#include <kernel/thread/wake_order.h>
 #include <kernel/types.h>
 #include <mem/block.h>
 #include <mem/ptr.h>
@@ -102,6 +103,13 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
 
     CPUStatePtr cpu;
     guest_sched::Ticket sched_ticket; // its place among the threads that run or want to
+    const std::shared_ptr<wake_order::Progress> progress = std::make_shared<wake_order::Progress>(); // outlives it for those it woke
+    // By the thread itself: it did not have to wait, `giver` had made ready before what it takes.
+    void takes_from(const wake_order::Giver &giver) {
+        waker.takes_from(giver, progress);
+        if (giver.by)
+            helpers.waited_for(giver.by, *progress);
+    }
     ThreadStatus status = ThreadStatus::dormant;
     // What the thread waits on while waiting, empty otherwise
     WaitTarget wait_target;
@@ -181,7 +189,8 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
     [[nodiscard]] WaitResult wait(WaitTarget target, Deadline deadline, bool callbacks);
     // Wakes this thread from wait(). It has its place in the scheduler from now on, unless it is only woken to look at its
     // condition again (recheck) and may well go on waiting.
-    void wake(bool recheck = false);
+    // queued: it stands in a wait queue, perhaps not asleep yet.
+    void wake(bool recheck = false, bool queued = false);
     // wake() that gives up instead of waiting for the thread's state lock (callers that must not block, e.g. the audio device thread).
     bool try_wake();
 
@@ -281,6 +290,10 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
 private:
     // Takes its place in the scheduler on behalf of the thread that wakes or starts it. Called with mutex held.
     void become_ready();
+    // The thread of the game that wakes or starts this one goes on first (kernel/thread/wake_order.h). Called with mutex held.
+    void note_waker();
+    // ... and, when this one has a core of the console now, does not get ahead of it by more than it would there.
+    void note_helper();
     int start_locked(SceSize arglen, const Ptr<void> argp, bool run_entry_callback);
     // Whether the thread is exiting or being deleted. Called with mutex held.
     bool exiting() const { return exit_requested || delete_requested; }
@@ -299,6 +312,11 @@ private:
     uint32_t called_import() const;
     // the user core of the host thread that runs this one
     const struct GuestCoreSlot *core_slot = nullptr;
+    wake_order::Waker<> waker;
+    wake_order::Helpers<> helpers;
+    // Before each call of the game.
+    template <typename Nid>
+    void keep_order(Nid &&nid);
 
     KernelState &kernel;
 
@@ -352,6 +370,7 @@ private:
 
     // A sceKernelSendSignal is pending for this thread.
     bool signal_pending = false;
+    wake_order::Giver signal_giver;
     // Set by wake() and consumed by the next wait().
     bool wake_pending = false;
     // Set by notify_callbacks() and cleared when the callbacks run.

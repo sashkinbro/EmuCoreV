@@ -97,8 +97,10 @@ WaitResult ThreadState::wait_for_signal(bool callbacks) {
     while (true) {
         {
             const std::lock_guard<std::mutex> lock(mutex);
-            if (std::exchange(signal_pending, false))
+            if (std::exchange(signal_pending, false)) {
+                takes_from(signal_giver);
                 return SCE_KERNEL_OK;
+            }
         }
         const WaitResult r = wait({ SCE_KERNEL_WAITTYPE_SIGNAL }, Deadline::max(), callbacks);
         if (!r)
@@ -112,6 +114,7 @@ SceInt32 ThreadState::send_signal() {
         if (signal_pending)
             return SCE_KERNEL_ERROR_ALREADY_SENT;
         signal_pending = true;
+        signal_giver.is(g_tls_guest_thread ? g_tls_guest_thread->progress : nullptr);
     }
     wake();
     return SCE_KERNEL_OK;
@@ -179,7 +182,7 @@ WaitResult ThreadState::wait(WaitTarget target, Deadline deadline, bool callback
     return satisfied ? SCE_KERNEL_OK : SCE_KERNEL_ERROR_WAIT_TIMEOUT;
 }
 
-void ThreadState::wake(bool recheck) {
+void ThreadState::wake(bool recheck, bool queued) {
 #if ECV_ORACLE
     ecv::oracle::hle::wake(g_tls_guest_thread ? g_tls_guest_thread->id : 0, id);
 #endif
@@ -188,8 +191,13 @@ void ThreadState::wake(bool recheck) {
     {
         const std::lock_guard<std::mutex> lock(mutex);
         wake_pending = true;
-        if (!recheck && status == ThreadStatus::waiting)
+        // One that is queued may be a moment before its sleep still. It will not notice that somebody has woken it, the order is the same.
+        if (queued || status == ThreadStatus::waiting)
+            note_waker();
+        if (!recheck && status == ThreadStatus::waiting) {
             become_ready();
+            note_helper();
+        }
     }
     wait_cv.notify_all();
 }
@@ -302,8 +310,10 @@ void ThreadState::notify_callbacks() {
     {
         const std::lock_guard<std::mutex> lock(mutex);
         callbacks_pending = true;
-        if (status == ThreadStatus::waiting && (wait_target.type & WAITTYPE_CB_BIT) && !is_processing_callbacks)
+        if (status == ThreadStatus::waiting && (wait_target.type & WAITTYPE_CB_BIT) && !is_processing_callbacks) {
+            note_waker();
             become_ready();
+        }
     }
     wait_cv.notify_all();
 }

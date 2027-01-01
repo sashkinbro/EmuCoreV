@@ -21,6 +21,7 @@
 #include <ecv_oracle.h>
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <sys/system_properties.h>
 #endif
 #endif
 #include <kernel/thread/thread_state.h>
@@ -200,7 +201,9 @@ int ThreadState::start_locked(SceSize arglen, const Ptr<void> argp, bool run_ent
         status = ThreadStatus::running;
     }
     loop_sync_needed.store(true, std::memory_order_release);
+    note_waker();
     become_ready();
+    note_helper();
     status_cond.notify_one();
 
     return SCE_KERNEL_OK;
@@ -222,20 +225,42 @@ guest_sched::Scheduler g_sched(stop_guest_cpu);
 
 thread_local GuestCoreSlot tls_slot;
 
+void leaves_core() {
+    if (g_tls_guest_thread)
+        g_tls_guest_thread->progress->leaves_core();
+}
+
 void sched_acquire(int priority, SceInt32 affinity_mask) {
     if (tls_slot.core >= 0)
         return; // already ours until it blocks or somebody more important wants it
     const uint32_t cores = guest_sched::user_cores_of(affinity_mask);
     if (cores == 0)
         return; // system core only: not one of the game's cores
-    tls_slot.core = g_sched.acquire(*tls_slot.ticket, priority, cores);
+    bool waited = false;
+    tls_slot.core = g_sched.acquire(*tls_slot.ticket, priority, cores, &waited);
+    if (waited && g_tls_guest_thread)
+        g_tls_guest_thread->progress->begins_anew();
 }
 
 void sched_maybe_yield() {
-    if (tls_slot.core >= 0 && g_sched.may_have_to_yield(tls_slot.core) && g_sched.yield_if_wanted(*tls_slot.ticket))
+    if (tls_slot.core >= 0 && g_sched.may_have_to_yield(tls_slot.core) && g_sched.yield_if_wanted(*tls_slot.ticket)) {
         tls_slot.core = -1;
+        leaves_core();
+    }
 }
 } // namespace
+
+void ThreadState::note_waker() {
+    if (g_tls_guest_thread && g_tls_guest_thread != this) {
+        waker.note(g_tls_guest_thread->progress);
+        helpers.waited_for(g_tls_guest_thread->progress, *progress);
+    }
+}
+
+void ThreadState::note_helper() {
+    if (g_tls_guest_thread && g_tls_guest_thread != this && guest_sched::user_cores_of(affinity_mask) != 0)
+        g_tls_guest_thread->helpers.note(*g_tls_guest_thread->progress, progress);
+}
 
 void ThreadState::become_ready() {
     if (!exiting() && !world_stop_requested && !vm_suspended && !debugger_suspended && !session_suspended)
@@ -277,11 +302,13 @@ std::string guest_sched_describe() {
 void guest_sched_release_for_block() {
     // Also the core or the place a waker has given it already: a wait that ended for nothing begins again.
     tls_slot.core = -1;
+    leaves_core();
     if (tls_slot.ticket)
         g_sched.release(*tls_slot.ticket);
 }
 
 GuestHostWork::GuestHostWork() {
+    leaves_core();
     if (tls_slot.core >= 0)
         g_sched.begin_host_work(*tls_slot.ticket);
 }
@@ -293,6 +320,50 @@ GuestHostWork::~GuestHostWork() {
 }
 
 thread_local ThreadState *g_tls_guest_thread = nullptr;
+
+#if ECV_ORACLE && defined(__ANDROID__)
+// lab: debug.ecv.order 1 leaves the thread that was woken alone, 2 the helpers, 3 both; 4 more: tell what they cost (that takes a thread of
+// the game longer than the order of two threads stands)
+static int lab_order_off() {
+    static std::atomic<int64_t> next = 0;
+    static std::atomic<int> off = 0;
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    int64_t due = next.load(std::memory_order_relaxed);
+    if (now >= due && next.compare_exchange_strong(due, now + 5000)) {
+        char value[92] = {};
+        __system_property_get("debug.ecv.order", value);
+        off = std::atoi(value);
+        if (off & 4)
+            __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "order: off %d, helpers: done %u, no time %u, enough %u; steps aside for wakers %u, at the last call %u, for helpers %u", off.load(),
+                wake_order::Helpers<>::ends[0].exchange(0), wake_order::Helpers<>::ends[1].exchange(0), wake_order::Helpers<>::ends[2].exchange(0),
+                wake_order::Waker<>::steps_aside.exchange(0), wake_order::Helpers<>::steps_last.exchange(0), wake_order::Helpers<>::steps_aside.exchange(0));
+    }
+    return off.load(std::memory_order_relaxed);
+}
+#endif
+
+#if ECV_ORACLE
+// For the device tests, which have a copy of their own of everything in a header: how often a woken thread went on although its waker had
+// not been seen to (0: it was gone, 1: it had been on a processor, 2: it runs, 3: it was waited for too long). Begins anew.
+uint32_t lab_waker_given_up(int why) {
+    return wake_order::Waker<>::ends[why].exchange(0);
+}
+#endif
+
+template <typename Nid>
+void ThreadState::keep_order(Nid &&nid) {
+#if ECV_ORACLE && defined(__ANDROID__)
+    const int off = lab_order_off();
+    if (!(off & 1))
+        waker.look();
+    if (off & 2)
+        return;
+#else
+    waker.look();
+#endif
+    if (helpers.any() && wake_order::says_done(nid()))
+        helpers.catch_up(*progress);
+}
 
 uint32_t ThreadState::called_import() const {
     if (cpu->svc & LEAF_SVC)
@@ -306,9 +377,11 @@ bool ThreadState::run_leaf_import(uint32_t leaf) {
     if (loop_sync_needed.load(std::memory_order_acquire) || cpu->abort_pending.load(std::memory_order_relaxed)
         || (core_slot->core >= 0 && g_sched.may_have_to_yield(core_slot->core)))
         return false;
+    keep_order([&] { return kernel.leaf_imports.nid(leaf); });
     // no clear_exclusive: on the console these never enter the kernel (the ones that do see to it themselves)
     if (!kernel.leaf_imports.call(*kernel.leaf_imports.emuenv, *cpu, leaf, *this))
         return false;
+    progress->call_done();
     // somebody it has just woken goes first: run_loop sees to it before the next guest instruction
     if (cpu->abort_pending.load(std::memory_order_relaxed) || (core_slot->core >= 0 && g_sched.may_have_to_yield(core_slot->core)))
         stop(*cpu);
@@ -340,6 +413,9 @@ void ThreadState::run_loop() {
     std::unique_lock<std::mutex> lock(mutex);
     ++call_level;
     const bool top_level = call_level == 1;
+    if (top_level)
+        progress->clock.store(wake_order::System::own_clock(), std::memory_order_relaxed);
+    cpu->new_code = &progress->new_code;
 
     auto run_thread_end_callback = [&]() {
         if (!run_end_callback)
@@ -431,6 +507,7 @@ void ThreadState::run_loop() {
                 probe_handled = false;
                 // Take a user core before running any guest code
                 sched_acquire(priority, affinity_mask);
+                waker.look();
 
                 // Single step or run
                 res = do_step ? step(*cpu) : run(*cpu);
@@ -442,8 +519,10 @@ void ThreadState::run_loop() {
                     last_import_nid = nid;
                     last_import_lr = read_lr(*cpu);
                     last_import_context_valid = false;
+                    keep_order([&] { return nid; });
                     kernel.call_import(*cpu, nid, id);
                     clear_exclusive(*cpu);
+                    progress->call_done();
                 }
 
                 // hold the core across the HLE call; give it up when somebody more important is ready

@@ -511,3 +511,5 @@ TEST(KernelConsoleAnswers, priorities_that_go_with_the_cores) {
 }
 #include "kernel_condition_signal_tests.inc"
 #include "cheat_execution_failure_tests.inc"
+#include "kernel_wake_order_tests.inc"
+#include "kernel_helper_tests.inc"

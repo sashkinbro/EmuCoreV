@@ -408,6 +408,11 @@ public:
 #endif
     }
 
+    void WaitsForCode(bool) override {
+        if (std::atomic<uint32_t> *const count = parent->new_code)
+            count->store(count->load(std::memory_order_relaxed) + 1, std::memory_order_release);
+    }
+
     std::optional<std::uint32_t> MemoryReadCode(Dynarmic::A32::VAddr addr) override {
         // guest code is being translated (see util/prepared_work.h). It is asked for word by word: once per stretch is enough, and a look
         // at the clock costs more than the word.
