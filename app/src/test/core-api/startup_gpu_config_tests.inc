@@ -67,6 +67,17 @@ TEST_F(StartupGpuConfig, SavedGpuModesOverrideOnlyEffectiveLaunchConfig) {
     EXPECT_STREQ(status_name(Status::ConfigurationMismatch), "configuration-mismatch");
 }
 
+// A quick save made under one mode of the frame generator is opened under the mode the user has now, whichever the two are.
+TEST_F(StartupGpuConfig, TheFrameGeneratorStaysAsTheUserSetIt) {
+    using namespace emucorev::savestate;
+    for (const char *mode : {"off", "performance", "quality"}) {
+        env->cfg.current_config.frame_generation = mode;
+        const auto result = prepare_launch_gpu_config(*env, archive(1, 1));
+        ASSERT_TRUE(result.ok()) << result.error;
+        EXPECT_EQ(env->cfg.current_config.frame_generation, mode);
+    }
+}
+
 TEST_F(StartupGpuConfig, WrongTitleAndEngineDoNotChangeLaunchConfig) {
     using namespace emucorev::savestate;
     EXPECT_EQ(prepare_launch_gpu_config(*env, archive(1,1,"PCSA00027")).status, Status::TitleMismatch);
