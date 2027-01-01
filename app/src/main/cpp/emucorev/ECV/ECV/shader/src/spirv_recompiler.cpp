@@ -135,8 +135,6 @@ struct TranslationState {
     spv::Id mask_id = spv::NoResult;
     spv::Id frag_coord_id = spv::NoResult;
     spv::Id front_facing_id = spv::NoResult;
-    spv::Id point_coord_private_id = spv::NoResult;
-    spv::Id point_coord_input_id = spv::NoResult; // gl_PointCoord, copied (as the polygon mode asks) to the private variable the textures read
     spv::Id render_info_id = spv::NoResult;
     std::vector<VarToReg> var_to_regs;
     std::vector<spv::Id> interfaces;
@@ -717,6 +715,25 @@ static spv::Id create_fragment_iterator(spv::Builder &b, TranslationState &trans
     return variable;
 }
 
+// The coordinates of a point: gl_PointCoord as the polygon mode asks (raster_model.h point_uv), u' = u * runs, v' = v * runs + flip * (1 - 2v)
+static spv::Id create_point_coord(spv::Builder &b, TranslationState &translation_state) {
+    const spv::Id f32 = b.makeFloatType(32);
+    const spv::Id v2 = b.makeVectorType(f32, 2);
+    const spv::Id input = b.createVariable(spv::NoPrecision, spv::StorageClassInput, v2, "gl_PointCoord");
+    b.addDecoration(input, spv::DecorationBuiltIn, spv::BuiltInPointCoord);
+    translation_state.interfaces.push_back(input);
+    const spv::Id coord = b.createVariable(spv::NoPrecision, spv::StorageClassPrivate, v2, "v_PointCoord");
+    const spv::Id point_coord = b.createLoad(input, spv::NoPrecision);
+    const auto field = [&](const int id) { return b.createLoad(utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(id) }), spv::NoPrecision); };
+    const spv::Id runs = field(FRAG_UNIFORM_point_uv_runs), flip = field(FRAG_UNIFORM_point_flip_v);
+    const spv::Id u = b.createCompositeExtract(point_coord, f32, 0), v = b.createCompositeExtract(point_coord, f32, 1);
+    const spv::Id one_minus_2v = b.createBinOp(spv::OpFSub, f32, b.makeFloatConstant(1.0f), b.createBinOp(spv::OpFMul, f32, v, b.makeFloatConstant(2.0f)));
+    b.createStore(b.createCompositeConstruct(v2, { b.createBinOp(spv::OpFMul, f32, u, runs),
+                                                     b.createBinOp(spv::OpFAdd, f32, b.createBinOp(spv::OpFMul, f32, v, runs), b.createBinOp(spv::OpFMul, f32, flip, one_minus_2v)) }),
+        coord);
+    return coord;
+}
+
 static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &parameters, utils::SpirvUtilFunctions &utils, const FeatureState &features, TranslationState &translation_state, NonDependentTextureQueryCallInfos &tex_query_infos, SamplerMap &samplers,
     const SceGxmProgram &program) {
     static const std::unordered_map<std::uint32_t, std::pair<std::string, std::uint32_t>> name_map = {
@@ -763,6 +780,12 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
     translation_state.interfaces.push_back(front_facing_var);
     translation_state.front_facing_id = front_facing_var;
 
+    const auto point_coord = [&] {
+        if (coords[10].first == spv::NoResult)
+            coords[10] = { create_point_coord(b, translation_state), static_cast<int>(DataType::F32) };
+        return coords[10].first;
+    };
+
     // It may actually be total fragments input
     for (size_t i = 0; i < vertex_varyings_ptr->varyings_count; i++, descriptor++) {
         // 4 bit flag indicates a PA!
@@ -772,7 +795,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             std::string pa_name;
             std::uint32_t pa_loc = 0;
 
-            if (input_id & 0x40000000) {
+            const bool is_sprite = input_id & 0x40000000;
+            if (is_sprite) {
                 pa_name = "v_SpriteCoord";
             } else {
                 pa_name = name_map.at(input_id).first;
@@ -822,6 +846,9 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 res_multiplier = b.createCompositeConstruct(v4, { res_multiplier, res_multiplier, one, one });
 
                 pa_iter_var = b.createBinOp(spv::OpFDiv, v4, pa_iter_var, res_multiplier);
+            } else if (is_sprite) {
+                const spv::Id place = b.createLoad(point_coord(), spv::NoPrecision);
+                pa_iter_var = b.createCompositeConstruct(v4, { b.createCompositeExtract(place, f32, 0), b.createCompositeExtract(place, f32, 1), b.makeFloatConstant(0.0f), b.makeFloatConstant(1.0f) });
             } else {
                 // Texture coordinate iterators: provisional rule (needs on-device A/B, see docs/image-quality-review.md).
                 // A mediump UV varying is quantised to 10 mantissa bits on GPUs that honour RelaxedPrecision, which
@@ -838,8 +865,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                     pa_iter_size,
                     pa_dtype,
                     false,
-                    // 0xD000 (frag coord) is a computed value, not an iterator fed by the vertex
-                    (input_id == 0xD000) ? -1 : static_cast<int32_t>(pa_loc) });
+                    // 0xD000 (frag coord) and the place on the point are computed values, not iterators fed by the vertex
+                    (input_id == 0xD000 || is_sprite) ? -1 : static_cast<int32_t>(pa_loc) });
             LOG_DEBUG("Iterator: pa{} = ({}{}) {}", pa_offset, pa_type, num_comp, pa_name);
 
             bool do_coord = false;
@@ -1055,31 +1082,14 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
     static constexpr std::uint32_t TEXCOORD_BASE_LOCATION = 4;
 
     for (auto &query_info : tex_query_infos) {
-        if (coords[query_info.coord_index].first == spv::NoResult) {
+        if (query_info.coord_index == 10) {
+            point_coord();
+        } else if (coords[query_info.coord_index].first == spv::NoResult) {
             // Create an 'in' variable
             // TODO: this really right?
-            std::string coord_name = "v_TexCoord";
-
-            if (query_info.coord_index == 10) {
-                coord_name = "gl_PointCoord";
-            } else {
-                coord_name += std::to_string(query_info.coord_index);
-            }
-
-            if (query_info.coord_index == 10) {
-                const spv::Id point_coord_in = b.createVariable(spv::NoPrecision, spv::StorageClassInput,
-                    b.makeVectorType(b.makeFloatType(32), 2), coord_name.c_str());
-                b.addDecoration(point_coord_in, spv::DecorationBuiltIn, spv::BuiltInPointCoord);
-                translation_state.interfaces.push_back(point_coord_in);
-                translation_state.point_coord_input_id = point_coord_in;
-                // the textures read the flipped copy, written by frag_init
-                coords[query_info.coord_index].first = b.createVariable(spv::NoPrecision, spv::StorageClassPrivate,
-                    b.makeVectorType(b.makeFloatType(32), 2), "v_PointCoord");
-                translation_state.point_coord_private_id = coords[query_info.coord_index].first;
-            } else {
-                coords[query_info.coord_index].first = create_fragment_iterator(b, translation_state, spv::NoPrecision,
-                    b.makeVectorType(b.makeFloatType(32), 4), coord_name.c_str(), TEXCOORD_BASE_LOCATION + query_info.coord_index);
-            }
+            const std::string coord_name = "v_TexCoord" + std::to_string(query_info.coord_index);
+            coords[query_info.coord_index].first = create_fragment_iterator(b, translation_state, spv::NoPrecision,
+                b.makeVectorType(b.makeFloatType(32), 4), coord_name.c_str(), TEXCOORD_BASE_LOCATION + query_info.coord_index);
 
             coords[query_info.coord_index].second = static_cast<int>(DataType::F32);
         }
@@ -2419,63 +2429,6 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
     b.setBuildPoint(last_build_point);
 
     return vert_fin_func;
-}
-
-static spv::Function *make_frag_initialize_function(spv::Builder &b, TranslationState &translate_state) {
-    std::vector<std::vector<spv::Decoration>> decorations;
-
-    spv::Block *frag_init_block;
-    spv::Block *last_build_point = b.getBuildPoint();
-
-    spv::Function *frag_init_func = b.makeFunctionEntry(
-        spv::NoPrecision, b.makeVoidType(), "frag_init", {}, {},
-        decorations, &frag_init_block);
-
-    // Note! We use CCW as Front face, however we invert the coordinates so the front face is actually CW, identical to GXM (GXM also has front-face as CW)
-    spv::Id booltype = b.makeBoolType();
-    spv::Id zero = b.makeFloatConstant(0.0f);
-
-    spv::Id front_facing = translate_state.front_facing_id;
-    if (front_facing == spv::NoResult) {
-        front_facing = b.createVariable(spv::NoPrecision, spv::StorageClassInput, booltype, "gl_FrontFacing");
-        b.addDecoration(front_facing, spv::DecorationBuiltIn, spv::BuiltInFrontFacing);
-        translate_state.interfaces.push_back(front_facing);
-        translate_state.front_facing_id = front_facing;
-    }
-    spv::Id front_disabled = utils::create_access_chain(b, spv::StorageClassUniform, translate_state.render_info_id, { b.makeIntConstant(FRAG_UNIFORM_front_disabled) });
-    spv::Id back_disabled = utils::create_access_chain(b, spv::StorageClassUniform, translate_state.render_info_id, { b.makeIntConstant(FRAG_UNIFORM_back_disabled) });
-    front_facing = b.createLoad(front_facing, spv::NoPrecision);
-
-    spv::Id pred = b.createOp(spv::OpLogicalAnd, booltype, { b.createBinOp(spv::OpFOrdNotEqual, booltype, b.createLoad(front_disabled, spv::NoPrecision), zero), front_facing });
-
-    spv::Builder::If front_disabled_cond_builder(pred, spv::SelectionControlMaskNone, b);
-    b.makeStatementTerminator(spv::OpKill, "kill");
-    front_disabled_cond_builder.makeEndIf();
-
-    pred = b.createOp(spv::OpLogicalAnd, booltype, { b.createBinOp(spv::OpFOrdNotEqual, booltype, b.createLoad(back_disabled, spv::NoPrecision), zero), b.createUnaryOp(spv::OpLogicalNot, booltype, front_facing) });
-
-    spv::Builder::If back_disabled_cond_builder(pred, spv::SelectionControlMaskNone, b);
-    b.makeStatementTerminator(spv::OpKill, "kill");
-    back_disabled_cond_builder.makeEndIf();
-
-    if (translate_state.point_coord_input_id != spv::NoResult && translate_state.point_coord_private_id != spv::NoResult) {
-        // u' = u * runs, v' = v * runs + flip * (1 - 2v): the coordinate modes of the polygon mode (raster_model.h point_uv)
-        const spv::Id f32 = b.makeFloatType(32);
-        const spv::Id v2 = b.makeVectorType(f32, 2);
-        const spv::Id point_coord = b.createLoad(translate_state.point_coord_input_id, spv::NoPrecision);
-        const auto field = [&](const int id) { return b.createLoad(utils::create_access_chain(b, spv::StorageClassUniform, translate_state.render_info_id, { b.makeIntConstant(id) }), spv::NoPrecision); };
-        const spv::Id runs = field(FRAG_UNIFORM_point_uv_runs), flip = field(FRAG_UNIFORM_point_flip_v);
-        const spv::Id u = b.createCompositeExtract(point_coord, f32, 0), v = b.createCompositeExtract(point_coord, f32, 1);
-        const spv::Id one_minus_2v = b.createBinOp(spv::OpFSub, f32, b.makeFloatConstant(1.0f), b.createBinOp(spv::OpFMul, f32, v, b.makeFloatConstant(2.0f)));
-        b.createStore(b.createCompositeConstruct(v2, { b.createBinOp(spv::OpFMul, f32, u, runs),
-                                                         b.createBinOp(spv::OpFAdd, f32, b.createBinOp(spv::OpFMul, f32, v, runs), b.createBinOp(spv::OpFMul, f32, flip, one_minus_2v)) }),
-            translate_state.point_coord_private_id);
-    }
-
-    b.makeReturn(false);
-    b.setBuildPoint(last_build_point);
-
-    return frag_init_func;
 }
 
 static void generate_update_mask_body(spv::Builder &b, TranslationState &translate_state) {

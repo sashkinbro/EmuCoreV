@@ -53,12 +53,7 @@ COMMAND(handle_set_context) {
         render_context->record.color_surface.downscale = false;
     }
 
-    if (depth_stencil_surface && !depth_stencil_surface->disabled()) {
-        render_context->record.depth_stencil_surface = *depth_stencil_surface;
-    } else {
-        render_context->record.depth_stencil_surface.depth_data.reset();
-        render_context->record.depth_stencil_surface.stencil_data.reset();
-    }
+    render_context->record.depth_stencil_surface = scene_depth_stencil(depth_stencil_surface);
 
     destroy_command_payload(*helper.cmd);
 

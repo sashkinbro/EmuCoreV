@@ -9,7 +9,7 @@ source = (core / 'shader/src/spirv_recompiler.cpp').read_text()
 marker = 'static spv::Id create_fragment_iterator('
 assert marker in source, 'missing compile-time specialization of fragment iterator interface'
 start = source.index(marker)
-helper = source[start:source.index('static void create_fragment_inputs(', start)]
+helper = source[start:source.index('\n}\n', start) + 3]
 variant = (core / 'renderer/include/renderer/shader_variant.h').read_text()
 # only the fragment variant tag encoding; the rest of the header needs the GXM types
 start = variant.index('inline Sha256Hash fragment_shader_variant_hash(')

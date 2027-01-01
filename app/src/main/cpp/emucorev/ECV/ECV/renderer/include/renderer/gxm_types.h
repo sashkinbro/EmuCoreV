@@ -116,6 +116,23 @@ struct SceGxmDepthStencilSurface {
 
 static_assert(sizeof(SceGxmDepthStencilSurface) == 5 * sizeof(uint32_t));
 
+// The depth and stencil a scene starts with. A scene without a surface (none given, or a disabled one) has nothing in memory to load or store and
+// must not see the background of the scene before it: far, or the background of the disabled surface. Measured on the console (lab program nodepth):
+// in such a scene only the depth function ALWAYS draws, whatever the background; games set it, so the value matters to none of them
+inline SceGxmDepthStencilSurface scene_depth_stencil(const SceGxmDepthStencilSurface *given) {
+    SceGxmDepthStencilSurface surface{};
+    surface.background_depth = 1.0f;
+    surface.mask = 1;
+    if (given)
+        surface = *given;
+    if (surface.disabled()) {
+        surface.force_load = surface.force_store = 0;
+        surface.depth_data.reset();
+        surface.stencil_data.reset();
+    }
+    return surface;
+}
+
 struct SceGxmContextParams {
     Ptr<void> hostMem;
     uint32_t hostMemSize;
