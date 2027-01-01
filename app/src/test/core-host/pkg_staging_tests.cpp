@@ -50,12 +50,13 @@ void make_staging(const stdfs::path &dir) {
     std::ofstream(dir / "data.bin") << "payload";
 }
 
-TEST(PkgStaging, RequiredBytesIsTwoCopiesPlusSlack) {
+TEST(PkgStaging, RequiredBytesIsOneCopyPlusSlack) {
     EXPECT_EQ(pkg_staging::required_bytes(0), pkg_staging::kSlackBytes);
-    // a 3.52 GB package (Ratchet & Clank Trilogy) needs its extracted and decrypted trees
-    EXPECT_EQ(pkg_staging::required_bytes(3'524'327'744ull), 2 * 3'524'327'744ull + pkg_staging::kSlackBytes);
+    // a 3.12 GB package (Uncharted) is decrypted in place: 4.9 GB free are enough for it
+    EXPECT_EQ(pkg_staging::required_bytes(3'121'105'264ull), 3'121'105'264ull + pkg_staging::kSlackBytes);
+    EXPECT_EQ(pkg_staging::check_space(4'934'291'456ull, 3'121'105'264ull), pkg_staging::SpaceCheck::Enough);
     // no 32-bit wrap for packages beyond 2 GiB
-    EXPECT_GT(pkg_staging::required_bytes(3 * kGiB), 6 * kGiB);
+    EXPECT_GT(pkg_staging::required_bytes(5 * kGiB), 5 * kGiB);
 }
 
 TEST(PkgStaging, SpaceCheckRefusesOnlyWhatDoesNotFit) {

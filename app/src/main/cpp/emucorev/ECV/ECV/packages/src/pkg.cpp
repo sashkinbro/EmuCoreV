@@ -170,9 +170,9 @@ static bool decrypt_theme_pfs(
 
 bool decrypt_install_nonpdrm(EmuEnvState &emuenv, const fs::path &drmlicpath, const fs::path &title_path, const std::function<void(float)> &progress_callback) {
     fs::path title_id_src = title_path;
-    fs::path title_id_dst = fs_utils::path_concat(title_path, "_dec");
     fs::ifstream binfile(drmlicpath, std::ios::in | std::ios::binary | std::ios::ate);
     std::string zRIF = rif2zrif(binfile);
+    binfile.close();
     F00DEncryptorTypes f00d_enc_type = F00DEncryptorTypes::native;
     std::string f00d_arg = std::string();
 
@@ -183,23 +183,31 @@ bool decrypt_install_nonpdrm(EmuEnvState &emuenv, const fs::path &drmlicpath, co
         };
     }
 
-    // VPKs decrypt in a same-parent staging directory. Theme content alone may
-    // omit a keystone; mount/decrypt failures must never publish partial output.
+    // Every file is decrypted where it is: a second copy of the title would need its size once more in free storage.
+    // The callers hand over a staging directory and delete it after a failure, so partial output is never published.
+    // Theme content alone may omit a keystone.
+    // The license may come with the title (sce_sys/package/work.bin), which is not a part of the decrypted one: kept aside.
+    const bool stores_license = !emuenv.app_info.app_category.contains("gp");
+    const fs::path license_copy = emuenv.cache_path / (title_path.filename().string() + ".rif");
+    boost::system::error_code license_error;
+    if (stores_license) {
+        fs::create_directories(emuenv.cache_path, license_error);
+        fs::copy_file(drmlicpath, license_copy, fs::copy_options::overwrite_existing, license_error);
+        if (license_error)
+            return false;
+    }
     const bool is_theme = title_path.parent_path().lexically_normal() ==
         (emuenv.vita_fs_path / "ux0/theme").lexically_normal();
     const bool decrypted = is_theme
-        ? decrypt_theme_pfs(zRIF, title_id_src, title_id_dst, f00d_enc_type, f00d_arg, pfs_progress)
-        : execute(zRIF, title_id_src, title_id_dst, f00d_enc_type, f00d_arg, pfs_progress) >= 0;
-    if (!decrypted || !fs::is_directory(title_id_dst))
-        return false;
-
-    if (!emuenv.app_info.app_category.contains("gp"))
-        copy_license(emuenv, drmlicpath);
-
-    fs::remove_all(title_id_src);
-    fs::rename(title_id_dst, title_id_src);
-
-    return true;
+        ? decrypt_theme_pfs(zRIF, title_id_src, title_id_src, f00d_enc_type, f00d_arg, pfs_progress)
+        : execute(zRIF, title_id_src, title_id_src, f00d_enc_type, f00d_arg, pfs_progress) >= 0;
+    const bool installed = decrypted && fs::is_directory(title_id_src);
+    if (stores_license) {
+        if (installed)
+            copy_license(emuenv, license_copy);
+        fs::remove(license_copy, license_error);
+    }
+    return installed;
 }
 
 bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_zRIF, const std::function<void(float)> &progress_callback) {
@@ -437,8 +445,6 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
         return false;
     }
     staged_install::Cleanup staging_cleanup{ staging_path };
-    const fs::path decrypted_path = fs_utils::path_concat(staging_path, "_dec");
-    staged_install::Cleanup decrypted_cleanup{ decrypted_path };
 
     const auto decrypt_ctr = [&](uint64_t byte_offset, uint8_t *data, size_t size) {
         if (size > static_cast<size_t>(INT_MAX))
@@ -577,23 +583,14 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
     std::string zrif = p_zRIF;
     F00DEncryptorTypes f00d_enc_type = F00DEncryptorTypes::native;
     std::string f00d_arg;
-    fs::path title_src = staging_path;
-    fs::path title_dst = decrypted_path;
+    fs::path title_dir = staging_path; // decrypted where it is, see decrypt_install_nonpdrm
     const bool pfs_decrypted = type == PkgType::PKG_TYPE_VITA_THEME
-        ? decrypt_theme_pfs(zrif, title_src, title_dst, f00d_enc_type, f00d_arg)
-        : execute(zrif, title_src, title_dst, f00d_enc_type, f00d_arg) >= 0;
-    if (!pfs_decrypted || !fs::is_directory(decrypted_path)) {
+        ? decrypt_theme_pfs(zrif, title_dir, title_dir, f00d_enc_type, f00d_arg)
+        : execute(zrif, title_dir, title_dir, f00d_enc_type, f00d_arg) >= 0;
+    if (!pfs_decrypted || !fs::is_directory(staging_path)) {
         LOG_ERROR("Unable to decrypt PKG content");
         return false;
     }
-    filesystem_error.clear();
-    fs::remove_all(staging_path, filesystem_error);
-    if (filesystem_error) {
-        LOG_ERROR("Unable to replace PKG staging contents after decryption");
-        return false;
-    }
-    fs::rename(decrypted_path, staging_path);
-    decrypted_cleanup.release();
 
     bool installed = false;
     if (type == PkgType::PKG_TYPE_VITA_PATCH) {

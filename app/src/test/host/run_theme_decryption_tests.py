@@ -2,8 +2,8 @@
 """Actual NoNpDrm/theme admission bodies with deterministic PFS fault injection.
 
 The production mount/decrypt/keystone sequence and install helper bodies are
-extracted unchanged; only crypto/PFS I/O have seams. Real filesystem canaries
-verify partial decrypt output cannot replace the original source.
+extracted unchanged; only crypto/PFS I/O have seams. A title is decrypted where it
+is (no second copy on the disk); its license may lie inside it and must survive that.
 """
 from pathlib import Path
 import os
@@ -40,6 +40,7 @@ cpp = r'''
 #include <memory>
 #include <string>
 namespace fs {using namespace std::filesystem;using std::ifstream;using std::ofstream;}
+namespace boost::system {using error_code=std::error_code;}
 namespace psvpfs {using path=fs::path;}
 namespace fs_utils {fs::path path_concat(const fs::path&p,const std::string&s){return p.string()+s;}}
 using PfsProgressCallback=std::function<void(uint64_t,uint64_t,const std::string&)>;
@@ -51,19 +52,20 @@ struct PsvPfsParserConfig {std::string zRIF,title_id_src,title_id_dst,f00d_arg;F
 struct CryptoOperationsFactory {static auto create(CryptoOperationsTypes){return std::make_shared<ICryptoOperations>();}};
 auto create_F00D_encryptor(const PsvPfsParserConfig&,std::shared_ptr<ICryptoOperations>){return std::make_shared<IF00DKeyEncryptor>();}
 int extract_klicensee(const PsvPfsParserConfig&,std::shared_ptr<ICryptoOperations>,unsigned char*){return 0;}
-int mount_result=0,decrypt_result=0,keystone_result=0,keystone_calls=0,license_calls=0;
+int mount_result=0,decrypt_result=0,keystone_result=0,keystone_calls=0,license_calls=0,second_copies=0;std::string license_seen;
 struct PfsFilesystem {
  PfsFilesystem(std::shared_ptr<ICryptoOperations>,std::shared_ptr<IF00DKeyEncryptor>,std::ostream&,const unsigned char*,const psvpfs::path&){}
  int mount(){return mount_result;}
  int decrypt_files(const psvpfs::path&dst,PfsProgressCallback progress=nullptr){
-   fs::create_directories(dst);fs::ofstream(dst/"decoded.bin")<<"decrypted";
+   if(!fs::exists(dst/"source.bin"))second_copies++; // the source itself, not a directory beside it
+   fs::ofstream(dst/"decoded.bin")<<"decrypted";fs::remove(dst/"source.bin");fs::remove(dst/"work.bin");
    if(progress)progress(10,10,"decoded.bin");return decrypt_result;
  }
 };
 int get_keystone(std::shared_ptr<ICryptoOperations>,const psvpfs::path&){++keystone_calls;return keystone_result;}
-struct EmuEnvState {fs::path vita_fs_path;struct {std::string app_category="ac";} app_info;};
+struct EmuEnvState {fs::path vita_fs_path,cache_path;struct {std::string app_category="ac";} app_info;};
 std::string rif2zrif(fs::ifstream&){return "valid";}
-void copy_license(EmuEnvState&,const fs::path&){++license_calls;}
+void copy_license(EmuEnvState&,const fs::path&p){++license_calls;fs::ifstream in(p);license_seen={std::istreambuf_iterator<char>(in),{}};}
 '''
 cpp += body(pfs, "int execute(std::shared_ptr<ICryptoOperations>") + "\n"
 cpp += r'''
@@ -79,16 +81,17 @@ void expect(bool value,const char*name){++checks;if(!value){++failures;std::cerr
 std::string read(const fs::path&p){fs::ifstream in(p);return {std::istreambuf_iterator<char>(in),{}};}
 int main(int argc,char**argv){
  auto base=fs::path(argv[1])/"vita_theme_named_parent";fs::remove_all(base);fs::create_directories(base);
- fs::ofstream(base/"work.bin")<<"license";
  auto run=[&](const char*folder,int mount,int decrypt,int keystone,bool accepted,const char*name){
-  EmuEnvState env;env.vita_fs_path=base;env.app_info.app_category="ac";
+  EmuEnvState env;env.vita_fs_path=base;env.cache_path=base/"cache";license_seen.clear();env.app_info.app_category="ac";
   auto path=base/"ux0"/folder/"CONTENT.stage-test";fs::remove_all(path);fs::remove_all(path.string()+"_dec");
-  fs::create_directories(path);fs::ofstream(path/"source.bin")<<"original";
+  fs::create_directories(path);fs::ofstream(path/"source.bin")<<"original";fs::ofstream(path/"work.bin")<<"license";
   mount_result=mount;decrypt_result=decrypt;keystone_result=keystone;keystone_calls=license_calls=0;int progress=0;
-  bool result=false;try{result=decrypt_install_nonpdrm(env,base/"work.bin",path,[&](float p){if(p==1.f)++progress;});}catch(const fs::filesystem_error&){}
+  bool result=false;try{result=decrypt_install_nonpdrm(env,path/"work.bin",path,[&](float p){if(p==1.f)++progress;});}catch(const fs::filesystem_error&){}
   expect(result==accepted,name);
-  if(!accepted){expect(read(path/"source.bin")=="original","failed decrypt preserves original source");expect(license_calls==0,"failed decrypt creates no license");}
-  else {expect(read(path/"decoded.bin")=="decrypted","success publishes complete decrypted content");expect(!fs::exists(path/"source.bin"),"success replaces source once");expect(progress==1,"progress forwarded once");}
+  expect(second_copies==0&&!fs::exists(path.string()+"_dec"),"no second copy of the title");
+  expect(!fs::exists(env.cache_path)||fs::is_empty(env.cache_path),"nothing left in the cache");
+  if(!accepted)expect(license_calls==0,"failed decrypt creates no license");
+  else {expect(read(path/"decoded.bin")=="decrypted","success publishes complete decrypted content");expect(!fs::exists(path/"source.bin"),"success replaces source once");expect(progress==1,"progress forwarded once");expect(license_calls==1&&license_seen=="license","the license that came inside the title is stored");}
   if(std::string(folder)=="theme")expect(keystone_calls==0,"theme skips only keystone step");
  };
  run("theme",-1,0,0,false,"theme mount failure rejected");

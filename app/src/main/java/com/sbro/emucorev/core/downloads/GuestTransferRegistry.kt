@@ -308,6 +308,21 @@ internal object GuestTransferLogic {
     fun isInstallableType(type: Int): Boolean =
         type == BGDL_TYPE_GAME || type == BGDL_TYPE_ADDON || type == BGDL_TYPE_THEME || type == TYPE_GAME_PATCH
 
+    /** Free storage the install of a package of [packageBytes] needs beside the package: pkg_staging::required_bytes of the core. */
+    fun installBytes(packageBytes: Long): Long = packageBytes + 64L * 1024 * 1024
+
+    /**
+     * [GuestTransfer.storageNeeded] of a package that waits for its install, is being downloaded, or could not be installed.
+     * [onDisk]: what its file takes already (DownloadManager reserves the whole size when it starts). [free] 0: the storage did not say.
+     */
+    fun storageNeeded(phase: GuestTransferPhase, packageBytes: Long, onDisk: Long, free: Long): Long {
+        val waits = phase == GuestTransferPhase.DOWNLOADING || phase == GuestTransferPhase.PAUSED || phase == GuestTransferPhase.QUEUED ||
+            phase == GuestTransferPhase.DOWNLOADED || phase == GuestTransferPhase.INSTALL_FAILED
+        if (!waits || packageBytes <= 0L || free <= 0L) return 0L
+        val needed = (packageBytes - onDisk).coerceAtLeast(0L) + installBytes(packageBytes)
+        return if (free < needed) needed else 0L
+    }
+
     const val PATCH_CHECKS = 6
     private const val PATCH_CHECK_INTERVAL_MS = 60_000L
     private const val PATCH_CHECK_RARE_INTERVAL_MS = 600_000L

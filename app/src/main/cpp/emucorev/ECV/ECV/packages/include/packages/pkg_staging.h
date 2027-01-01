@@ -29,12 +29,13 @@
 
 namespace pkg_staging {
 
-// A package install keeps three copies of its data at once: the package itself, the extracted (still PFS
-// encrypted) tree and the decrypted tree. The package is already on disk, so the install needs two more.
+// A package install keeps two copies of its data at once: the package itself, which is already on disk, and the
+// extracted tree, which is decrypted in place. (Until 1 Jan 2027 a third one: a 3.1 GB game wanted 9.4 GB.)
+// GuestTransferLogic.installBytes in the app tells the user the same number.
 constexpr uint64_t kSlackBytes = 64ull * 1024 * 1024;
 
 inline uint64_t required_bytes(uint64_t data_size) {
-    return 2 * data_size + kSlackBytes;
+    return data_size + kSlackBytes;
 }
 
 enum class SpaceCheck { Enough, NotEnough, Unknown };
@@ -47,7 +48,7 @@ inline SpaceCheck check_space(uint64_t available_bytes, uint64_t data_size) {
 }
 
 // An install killed with the app (Android ends background processes) leaves its "<name>.pkg-<random>" staging
-// directory and the "<name>.pkg-<random>_dec" decrypt directory behind: gigabytes each, so the next attempt
+// directory behind (one of an older version also "<name>.pkg-<random>_dec"): gigabytes, so the next attempt
 // finds even less room. Removes them; ".backup-" and ".patch-" siblings are never touched (a backup can be the
 // only copy of the previous install). Returns the number of directories removed.
 inline size_t remove_stale_staging(const std::filesystem::path &parent, const std::string &name) {

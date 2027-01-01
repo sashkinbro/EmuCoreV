@@ -224,6 +224,16 @@ bool sce_junction::create_empty_file(const psvpfs::path& source_root, const psvp
    return true;
 }
 
+bool sce_junction::open_output_file(const psvpfs::path& source_root, const psvpfs::path& destination_root, std::ofstream& outputStream) const
+{
+   if(source_root != destination_root)
+      return create_empty_file(source_root, destination_root, outputStream);
+
+   //in and out together: the file is neither created nor truncated
+   outputStream.open(m_real.generic_string().c_str(), std::ios::in | std::ios::out | std::ios::binary);
+   return outputStream.is_open();
+}
+
 //create empty file in destination root using path from this junction
 bool sce_junction::create_empty_file(const psvpfs::path& source_root, const psvpfs::path& destination_root) const
 {
@@ -242,6 +252,10 @@ bool sce_junction::create_empty_file(const psvpfs::path& source_root, const psvp
 //copy file in destination root using path from this junction
 bool sce_junction::copy_existing_file(const psvpfs::path& source_root, const psvpfs::path& destination_root) const
 {
+   //the file is where it has to be
+   if(source_root == destination_root)
+      return psvpfs::exists(m_real);
+
    //construct new path
    psvpfs::path new_path = source_path_to_dest_path(source_root, destination_root, m_real);
    psvpfs::path new_directory = new_path;
@@ -278,6 +292,10 @@ bool sce_junction::copy_existing_file(const psvpfs::path& source_root, const psv
    psvpfs::resize_file(new_path, size);
 
    return true;
+}
+
+const psvpfs::path &sce_junction::get_real() const {
+    return m_real;
 }
 
 const psvpfs::path &sce_junction::get_value() const {

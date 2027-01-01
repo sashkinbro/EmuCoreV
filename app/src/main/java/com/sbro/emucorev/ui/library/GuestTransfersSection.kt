@@ -208,10 +208,15 @@ private fun GuestTransferCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = stringResource(if (transfer.unsupported) R.string.guest_transfer_unsupported else phaseText),
+                    text = when {
+                        transfer.unsupported -> stringResource(R.string.guest_transfer_unsupported)
+                        transfer.storageNeeded > 0L ->
+                            stringResource(R.string.install_dialog_firmware_no_space, (transfer.storageNeeded + 999_999L) / 1_000_000L)
+                        else -> stringResource(phaseText)
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    color = if (failed || transfer.storageNeeded > 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (transfer.storageNeeded > 0L) 3 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (progress != null) {

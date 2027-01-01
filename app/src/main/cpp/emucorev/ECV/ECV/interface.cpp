@@ -358,7 +358,6 @@ static bool install_archive_content(
         return false;
     }
     staged_install::Cleanup staging_cleanup{ staging_path };
-    staged_install::Cleanup decrypt_staging_cleanup{ fs_utils::path_concat(staging_path, "_dec") };
 
     float file_progress = 0;
     float decrypt_progress = 0;
@@ -652,7 +651,6 @@ static bool install_content(EmuEnvState &emuenv, const fs::path &content_path) {
     fs::create_directories(dst_path.parent_path());
     const fs::path staging_path = dst_path.parent_path() / (dst_path.filename().string() + ".install-" + fs::unique_path().string());
     staged_install::Cleanup staging_cleanup{ staging_path };
-    staged_install::Cleanup decrypt_staging_cleanup{ fs_utils::path_concat(staging_path, "_dec") };
     if (!fs_utils::copy_directory_contents(content_path, staging_path)) {
         LOG_ERROR("Failed to copy directory to: {}", staging_path);
         return false;

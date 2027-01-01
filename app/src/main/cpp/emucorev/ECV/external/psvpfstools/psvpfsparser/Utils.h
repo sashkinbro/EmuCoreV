@@ -67,6 +67,11 @@ public:
    //leaves stream opened for other operations like write
    bool create_empty_file(const psvpfs::path& source_root, const psvpfs::path& destination_root, std::ofstream& outputStream) const;
 
+   //open the file the decrypted data goes to
+   //destination root same as source root: the encrypted file itself, to be overwritten block by block (nothing is cut off)
+   //otherwise: a new empty file
+   bool open_output_file(const psvpfs::path& source_root, const psvpfs::path& destination_root, std::ofstream& outputStream) const;
+
    //create empty file in destination root using path from this junction
    bool create_empty_file(const psvpfs::path& source_root, const psvpfs::path& destination_root) const;
 
@@ -75,6 +80,9 @@ public:
 
    //copy file with specific size in destination root using path from this junction
    bool copy_existing_file(const psvpfs::path& source_root, const psvpfs::path& destination_root, std::uintmax_t size) const;
+
+   //return path of the real file linked with this junction
+   const psvpfs::path& get_real() const;
 
    //return corresponding virtual path
    const psvpfs::path& get_value() const;

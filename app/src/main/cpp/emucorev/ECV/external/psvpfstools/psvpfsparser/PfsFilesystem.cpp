@@ -46,6 +46,17 @@ int PfsFilesystem::decrypt_files(const psvpfs::path& destTitleIdPath, PfsProgres
    const std::map<std::uint32_t, sce_junction>& pageMap = m_pageMapper->get_pageMap();
    const std::set<sce_junction>& emptyFiles = m_pageMapper->get_emptyFiles();
 
+   //source and destination are the same directory: every file is decrypted where it is, so no second copy of the title is needed.
+   //What is not a part of the decrypted title (sce_pfs, sce_sys/package, files unknown to files.db) is removed at the end.
+   const bool in_place = destTitleIdPath == m_titleIdPath;
+   std::set<psvpfs::path> kept;
+   const auto keep = [&](const psvpfs::path& real)
+   {
+      if(!in_place)
+         return;
+      for(psvpfs::path p = real.lexically_normal(); !p.empty() && p != m_titleIdPath.lexically_normal() && kept.insert(p).second; p = p.parent_path());
+   };
+
    std::map<std::string, const sce_ng_pfs_file_t *> file_map;
    for (const auto &file : files) {
       std::string path = file.path().get_value().string();
@@ -66,6 +77,7 @@ int PfsFilesystem::decrypt_files(const psvpfs::path& destTitleIdPath, PfsProgres
       else
       {
          m_output << "Created: " << d.path() << std::endl;
+         keep(d.path().get_real());
       }
    }
 
@@ -90,6 +102,7 @@ int PfsFilesystem::decrypt_files(const psvpfs::path& destTitleIdPath, PfsProgres
          else
          {
             m_output << "Created: " << f << std::endl;
+            keep(f.get_real());
          }
       }
    }
@@ -184,9 +197,27 @@ int PfsFilesystem::decrypt_files(const psvpfs::path& destTitleIdPath, PfsProgres
          m_output << "Unexpected file type" << std::endl;
          return -1;
       }
+      keep(filepath.get_real());
       processed_bytes += file->file.m_info.header.size;
       if (progress)
         progress(processed_bytes, total_bytes, filepath.get_value().string());
+   }
+
+   if(in_place)
+   {
+      std::vector<psvpfs::path> extra;
+      for(psvpfs::recursive_directory_iterator i(m_titleIdPath), end; i != end; ++i)
+      {
+         if(kept.count(i->path().lexically_normal()) != 0)
+            continue;
+         extra.push_back(i->path());
+         i.disable_recursion_pending();
+      }
+      for(auto& p : extra)
+      {
+         m_output << "Not a part of the title: " << p.generic_string() << std::endl;
+         psvpfs::remove_all(p);
+      }
    }
 
    return 0;

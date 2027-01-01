@@ -130,10 +130,10 @@ int PfsFile::init_crypt_ctx(CryptEngineWorkCtx* work_ctx, sig_tbl_t& block, std:
 
 int PfsFile::decrypt_icv_file(const psvpfs::path& destination_root) const
 {
-   //create new file
+   //create new file, or write over the encrypted one: a block is written only after it was read
 
    std::ofstream outputStream;
-   if(!m_filepath.create_empty_file(m_titleIdPath, destination_root, outputStream))
+   if(!m_filepath.open_output_file(m_titleIdPath, destination_root, outputStream))
       return -1;
 
    //open encrypted file
@@ -197,16 +197,25 @@ int PfsFile::decrypt_icv_file(const psvpfs::path& destination_root) const
    inputStream.close();
 
    outputStream.close();
+   if(!outputStream)
+   {
+      m_output << "Failed to write " << m_filepath << std::endl;
+      return -1;
+   }
+
+   //the padding of the encrypted file
+   if(destination_root == m_titleIdPath && realfileSize < fileSize)
+      psvpfs::resize_file(m_filepath.get_real(), realfileSize);
 
    return 0;
 }
 
 int PfsFile::decrypt_unicv_file(const psvpfs::path& destination_root) const
 {
-   //create new file
+   //create new file, or write over the encrypted one: a block is written only after it was read
 
    std::ofstream outputStream;
-   if(!m_filepath.create_empty_file(m_titleIdPath, destination_root, outputStream))
+   if(!m_filepath.open_output_file(m_titleIdPath, destination_root, outputStream))
       return -1;
 
    //open encrypted file
@@ -359,6 +368,11 @@ int PfsFile::decrypt_unicv_file(const psvpfs::path& destination_root) const
    inputStream.close();
 
    outputStream.close();
+   if(!outputStream)
+   {
+      m_output << "Failed to write " << m_filepath << std::endl;
+      return -1;
+   }
 
    return 0;
 }

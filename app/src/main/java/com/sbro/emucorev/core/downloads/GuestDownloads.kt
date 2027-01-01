@@ -50,7 +50,12 @@ object GuestDownloads {
             transfers.map { transfer ->
                 val downloading = transfer.phase == GuestTransferPhase.DOWNLOADING
                 val (speed, eta) = if (downloading) rateMeter.update(transfer.key, transfer.bytesDone, transfer.bytesTotal, now) else (-1L to -1L)
+                val entry = entries.firstOrNull { it.key == transfer.key }
+                val file = entry?.takeIf { it.isSystemTask && !it.unsupported }?.let { File(it.filePath) }
                 transfer.copy(
+                    storageNeeded = if (file == null) 0L else GuestTransferLogic.storageNeeded(
+                        transfer.phase, transfer.bytesTotal, file.length(), downloadsDir(context).usableSpace
+                    ),
                     iconPath = transfer.iconPath.ifBlank { installedIcon(context, transfer.titleId) },
                     bytesPerSecond = speed,
                     etaSeconds = eta,

@@ -48,4 +48,6 @@ data class GuestTransfer(
     val etaSeconds: Long = -1L,
     /** Refused before downloading: not PS Vita content (PSP/PSX/PSM), phase DOWNLOAD_FAILED. */
     val unsupported: Boolean = false,
+    /** What the install needs and the storage does not have: free bytes needed in all, 0 when there is room (or nothing to install). */
+    val storageNeeded: Long = 0L,
 )

@@ -46,6 +46,26 @@ class GuestTransferLogicTest {
         contentId = contentId, updatedAtMs = updatedAtMs, filePath = filePath
     )
 
+    /** Uncharted over PKGj, 1 Jan 2027: the install failed without a word, 4.9 GB were free beside its package of 3.1 GB. */
+    @Test
+    fun tellsWhenTheStorageIsTooSmallForTheInstall() {
+        val pkg = 3_121_105_264L
+        val slack = 64L * 1024 * 1024
+        fun needed(phase: GuestTransferPhase, onDisk: Long, free: Long) = GuestTransferLogic.storageNeeded(phase, pkg, onDisk, free)
+        assertEquals(0L, needed(GuestTransferPhase.INSTALL_FAILED, pkg, 4_934_291_456L))
+        assertEquals(0L, needed(GuestTransferPhase.DOWNLOADING, pkg, pkg + slack))
+        assertEquals(pkg + slack, needed(GuestTransferPhase.DOWNLOADING, pkg, pkg + slack - 1))
+        assertEquals(pkg + slack, needed(GuestTransferPhase.INSTALL_FAILED, pkg, 1_000_000_000L))
+        // nothing reserved yet: the package itself needs its place too
+        assertEquals(2 * pkg + slack, needed(GuestTransferPhase.QUEUED, 0L, pkg + slack))
+        // the install holds its copy already, is done, or nothing is known
+        assertEquals(0L, needed(GuestTransferPhase.INSTALLING, pkg, 1L))
+        assertEquals(0L, needed(GuestTransferPhase.INSTALLED, 0L, 1L))
+        assertEquals(0L, needed(GuestTransferPhase.DOWNLOAD_FAILED, 0L, 1L))
+        assertEquals(0L, needed(GuestTransferPhase.DOWNLOADING, pkg, 0L))
+        assertEquals(0L, GuestTransferLogic.storageNeeded(GuestTransferPhase.DOWNLOADING, -1L, 0L, 1L))
+    }
+
     @Test
     fun registryJsonRoundTripsAndToleratesGarbage() {
         val entries = listOf(
