@@ -17,130 +17,122 @@
 
 #include <module/module.h>
 
-// near finds people and their gifts through a service of the console's shell and the network. Here nobody was ever near: the library
-// starts, and every question gets the answer of libSceNearUtil.suprx on a console whose near never ran.
-enum NearError : uint32_t {
-    NEAR_NO_GIFT_TO_DELETE = 0x80104918,
-    NEAR_NOT_OPEN = 0x8010491B,
-    NEAR_UNKNOWN_GIFT = 0x8010491E,
-    NEAR_NO_SERVICE = 0x80104922,
-    NEAR_NEVER_FOUND_ANYBODY = 0x80104924,
-    NEAR_NO_DATA = 0x80104939,
-    NEAR_CANNOT_LAUNCH = 0x8010493C,
-};
+#include <np/near.h>
+
+namespace near = np::near;
 
 EXPORT(int, sceNearCloseDiscoveredGiftImage) {
-    return RET_ERROR(NEAR_NOT_OPEN);
+    return static_cast<int>(near::NOT_OPEN);
 }
 
 EXPORT(int, sceNearCloseReceivedGiftData) {
-    return RET_ERROR(NEAR_NOT_OPEN);
+    return static_cast<int>(near::NOT_OPEN);
 }
 
-EXPORT(int, sceNearConvertDiscoveredGiftParam) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearConvertDiscoveredGiftParam, const void *param, uint32_t *id) {
+    return static_cast<int>(near::convert(param, id));
 }
 
-EXPORT(int, sceNearDeleteDiscoveredGift) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearDeleteDiscoveredGift, uint32_t id) {
+    return static_cast<int>(near::remove_discovered(id));
 }
 
 EXPORT(int, sceNearDeleteGift) {
-    return RET_ERROR(NEAR_NO_GIFT_TO_DELETE);
+    return static_cast<int>(near::NO_GIFT_TO_DELETE);
 }
 
-EXPORT(int, sceNearFinalize) {
-    return 0;
+EXPORT(int, sceNearFinalize, const void *title) {
+    return static_cast<int>(near::named(title));
 }
 
 EXPORT(int, sceNearFinalizeAndLaunchNearApp) {
-    return RET_ERROR(NEAR_CANNOT_LAUNCH);
+    return static_cast<int>(near::CANNOT_LAUNCH);
 }
 
-EXPORT(int, sceNearGetDiscoveredGiftInfo) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearGetDiscoveredGiftInfo, uint32_t id, void *info) {
+    return static_cast<int>(near::gift(id, info));
 }
 
-EXPORT(int, sceNearGetDiscoveredGiftSender) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearGetDiscoveredGiftSender, uint32_t id, void *sender) {
+    return static_cast<int>(near::gift(id, sender));
 }
 
-EXPORT(int, sceNearGetDiscoveredGiftStatus) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearGetDiscoveredGiftStatus, uint32_t id, uint32_t *status) {
+    return static_cast<int>(near::gift(id, status));
 }
 
-EXPORT(int, sceNearGetDiscoveredGifts) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetDiscoveredGifts, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list(count, list));
 }
 
-EXPORT(int, sceNearGetGift) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetGift, uint32_t *id) {
+    return static_cast<int>(near::own_gift(id));
 }
 
-EXPORT(int, sceNearGetGiftStatus) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetGiftStatus, uint32_t id, uint32_t *status) {
+    return static_cast<int>(near::own_gift_status(status));
 }
 
-EXPORT(int, sceNearGetLastNeighborFoundDateTime) {
-    return RET_ERROR(NEAR_NEVER_FOUND_ANYBODY);
+EXPORT(int, sceNearGetLastNeighborFoundDateTime, void *time) {
+    return static_cast<int>(near::last_found(time));
 }
 
-EXPORT(int, sceNearGetMyStatus) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetMyStatus, void *status) {
+    return static_cast<int>(near::my_status(status));
 }
 
-EXPORT(int, sceNearGetNeighbors) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetNeighbors, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list(count, list));
 }
 
-EXPORT(int, sceNearGetNewNeighbors) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetNewNeighbors, const void *since, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list_since(since, count, list));
 }
 
-EXPORT(int, sceNearGetRecentNeighbors) {
-    return RET_ERROR(NEAR_NO_DATA);
+EXPORT(int, sceNearGetRecentNeighbors, const void *since, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list_since(since, count, list));
 }
 
-EXPORT(int, sceNearIgnoreDiscoveredGift) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearIgnoreDiscoveredGift, uint32_t id) {
+    return static_cast<int>(near::remove_discovered(id));
 }
 
-EXPORT(int, sceNearInitialize) {
-    return 0; // nothing to start
+EXPORT(int, sceNearInitialize, const void *title, const uint32_t *memory) {
+    return static_cast<int>(near::start(title, memory));
 }
 
 EXPORT(int, sceNearLaunchNearAppForDownload) {
-    return RET_ERROR(NEAR_CANNOT_LAUNCH);
+    return static_cast<int>(near::CANNOT_LAUNCH);
 }
 
 EXPORT(int, sceNearLaunchNearAppForUpdate) {
-    return RET_ERROR(NEAR_CANNOT_LAUNCH);
+    return static_cast<int>(near::CANNOT_LAUNCH);
 }
 
-EXPORT(int, sceNearOpenDiscoveredGiftImage) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearOpenDiscoveredGiftImage, uint32_t id) {
+    return static_cast<int>(near::open(id));
 }
 
-EXPORT(int, sceNearOpenReceivedGiftData) {
-    return RET_ERROR(NEAR_UNKNOWN_GIFT);
+EXPORT(int, sceNearOpenReceivedGiftData, uint32_t id) {
+    return static_cast<int>(near::open(id));
 }
 
-EXPORT(int, sceNearReadDiscoveredGiftImage) {
-    return RET_ERROR(NEAR_NOT_OPEN);
+EXPORT(int, sceNearReadDiscoveredGiftImage, int handle, void *buffer, uint32_t size) {
+    return static_cast<int>(near::read(buffer, size));
 }
 
-EXPORT(int, sceNearReadReceivedGiftData) {
-    return RET_ERROR(NEAR_NOT_OPEN);
+EXPORT(int, sceNearReadReceivedGiftData, int handle, void *buffer, uint32_t size) {
+    return static_cast<int>(near::read(buffer, size));
 }
 
-EXPORT(int, sceNearRefresh) {
-    return RET_ERROR(NEAR_NO_SERVICE);
+EXPORT(int, sceNearRefresh, const void *title) {
+    return static_cast<int>(near::named(title));
 }
 
 EXPORT(int, sceNearSetGift) {
-    return RET_ERROR(NEAR_NO_SERVICE);
+    return static_cast<int>(near::NO_SERVICE);
 }
 
 EXPORT(int, sceNearSetGift2) {
-    return RET_ERROR(NEAR_NO_SERVICE);
+    return static_cast<int>(near::NO_SERVICE);
 }

@@ -17,6 +17,10 @@
 
 #include <module/module.h>
 
+#include <np/near.h>
+
+namespace near = np::near;
+
 EXPORT(int, sceNearDialogAbort) {
     return UNIMPLEMENTED();
 }
@@ -38,113 +42,113 @@ EXPORT(int, sceNearDialogTerm) {
 }
 
 EXPORT(int, sceNearUtilityCloseDiscoveredGiftImage) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::NOT_OPEN);
 }
 
 EXPORT(int, sceNearUtilityCloseReceivedGiftData) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::NOT_OPEN);
 }
 
-EXPORT(int, sceNearUtilityConvertDiscoveredGiftParam) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityConvertDiscoveredGiftParam, const void *param, uint32_t *id) {
+    return static_cast<int>(near::convert(param, id));
 }
 
-EXPORT(int, sceNearUtilityDeleteDiscoveredGift) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityDeleteDiscoveredGift, uint32_t id) {
+    return static_cast<int>(near::remove_discovered(id));
 }
 
 EXPORT(int, sceNearUtilityDeleteGift) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::NO_GIFT_TO_DELETE);
 }
 
-EXPORT(int, sceNearUtilityFinalize) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityFinalize, const void *title) {
+    return static_cast<int>(near::named(title));
 }
 
-EXPORT(int, sceNearUtilityGetDiscoveredGiftInfo) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetDiscoveredGiftInfo, uint32_t id, void *info) {
+    return static_cast<int>(near::gift(id, info));
 }
 
-EXPORT(int, sceNearUtilityGetDiscoveredGiftSender) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetDiscoveredGiftSender, uint32_t id, void *sender) {
+    return static_cast<int>(near::gift(id, sender));
 }
 
-EXPORT(int, sceNearUtilityGetDiscoveredGiftStatus) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetDiscoveredGiftStatus, uint32_t id, uint32_t *status) {
+    return static_cast<int>(near::gift(id, status));
 }
 
-EXPORT(int, sceNearUtilityGetDiscoveredGifts) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetDiscoveredGifts, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list(count, list));
 }
 
-EXPORT(int, sceNearUtilityGetGift) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetGift, uint32_t *id) {
+    return static_cast<int>(near::own_gift(id));
 }
 
-EXPORT(int, sceNearUtilityGetGiftStatus) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetGiftStatus, uint32_t id, uint32_t *status) {
+    return static_cast<int>(near::own_gift_status(status));
 }
 
-EXPORT(int, sceNearUtilityGetLastNeighborFoundDateTime) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetLastNeighborFoundDateTime, void *time) {
+    return static_cast<int>(near::last_found(time));
 }
 
-EXPORT(int, sceNearUtilityGetMyStatus) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetMyStatus, void *status) {
+    return static_cast<int>(near::my_status(status));
 }
 
-EXPORT(int, sceNearUtilityGetNeighbors) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetNeighbors, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list(count, list));
 }
 
-EXPORT(int, sceNearUtilityGetNewNeighbors) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetNewNeighbors, const void *since, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list_since(since, count, list));
 }
 
-EXPORT(int, sceNearUtilityGetRecentNeighbors) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityGetRecentNeighbors, const void *since, uint32_t *count, const uint32_t *list) {
+    return static_cast<int>(near::list_since(since, count, list));
 }
 
-EXPORT(int, sceNearUtilityIgnoreDiscoveredGift) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityIgnoreDiscoveredGift, uint32_t id) {
+    return static_cast<int>(near::remove_discovered(id));
 }
 
-EXPORT(int, sceNearUtilityInitialize) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityInitialize, const void *title, const uint32_t *memory) {
+    return static_cast<int>(near::start(title, memory));
 }
 
 EXPORT(int, sceNearUtilityLaunchNearAppForDownload) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::CANNOT_LAUNCH);
 }
 
 EXPORT(int, sceNearUtilityLaunchNearAppForUpdate) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::CANNOT_LAUNCH);
 }
 
-EXPORT(int, sceNearUtilityOpenDiscoveredGiftImage) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityOpenDiscoveredGiftImage, uint32_t id) {
+    return static_cast<int>(near::open(id));
 }
 
-EXPORT(int, sceNearUtilityOpenReceivedGiftData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityOpenReceivedGiftData, uint32_t id) {
+    return static_cast<int>(near::open(id));
 }
 
-EXPORT(int, sceNearUtilityReadDiscoveredGiftImage) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityReadDiscoveredGiftImage, int handle, void *buffer, uint32_t size) {
+    return static_cast<int>(near::read(buffer, size));
 }
 
-EXPORT(int, sceNearUtilityReadReceivedGiftData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityReadReceivedGiftData, int handle, void *buffer, uint32_t size) {
+    return static_cast<int>(near::read(buffer, size));
 }
 
-EXPORT(int, sceNearUtilityRefresh) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNearUtilityRefresh, const void *title) {
+    return static_cast<int>(near::named(title));
 }
 
 EXPORT(int, sceNearUtilitySetGift) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::NO_SERVICE);
 }
 
 EXPORT(int, sceNearUtilitySetGift2) {
-    return UNIMPLEMENTED();
+    return static_cast<int>(near::NO_SERVICE);
 }
