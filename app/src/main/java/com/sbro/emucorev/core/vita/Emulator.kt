@@ -118,6 +118,7 @@ import com.sbro.emucorev.data.TrophySyncSessionGate
 import com.sbro.emucorev.data.drive.DriveBackupWork
 import com.sbro.emucorev.discord.DiscordIntegration
 import com.sbro.emucorev.ui.common.ImmersiveMode
+import com.sbro.emucorev.ui.common.prepareGameMenuCover
 import com.sbro.emucorev.ui.emulation.EmulationOverlayHost
 import com.sbro.emucorev.ui.theme.EmuCoreVTheme
 import java.io.File
@@ -330,6 +331,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         refreshGamepadRuntimeInputSettings()
         startPlayTimeSessionIfNeeded()
         requestRetroArchShaderReapply(gameId)
+        prepareMenuCover(gameId)
     }
 
     fun playTrophyUnlockSound() {
@@ -700,7 +702,25 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         refreshPhysicalGamepadState()
         inputManager?.registerInputDeviceListener(this, null)
         attachComposeOverlay()
+        prepareMenuCover(currentGameIdOrIntent())
         hideSystemBars()
+    }
+
+    @Volatile
+    private var menuCoverOf = ""
+
+    /**
+     * The cover of the in-game menu is loaded before the menu opens, a little after the start of the game so that it takes
+     * nothing from it. Here and not in EmulationOverlayHost: that function is so large that one more effect in it made R8
+     * write code the device refuses (VerifyError at every start of a game).
+     */
+    private fun prepareMenuCover(gameId: String) {
+        if (gameId.isBlank() || gameId == menuCoverOf) return
+        menuCoverOf = gameId
+        exitScope.launch(Dispatchers.IO) {
+            delay(MENU_COVER_AFTER_MS)
+            prepareGameMenuCover(applicationContext, gameId, InstalledGameRepository().findByTitleId(applicationContext, gameId)?.iconPath)
+        }
     }
 
     /** Frame generation is on: the screen should run at twice the rate of a 60 fps game where it can. */
@@ -2158,6 +2178,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
     private companion object {
         const val TAG = "EmuCoreVEmulator"
         private const val PICTURE_LOOK_MS = 1_000L
+        private const val MENU_COVER_AFTER_MS = 2_000L
         const val ACTION_EXTERNAL_LAUNCH = "com.sbro.emucorev.action.LAUNCH"
         const val APP_RESTART_PARAMETERS = "AppStartParameters"
         const val EXTRA_TITLE_ID = "titleId"

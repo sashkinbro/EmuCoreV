@@ -84,13 +84,8 @@ fun GameCoverArt(
     val decodeWidth = CoverImagePolicy.decodeWidthForCanvas(constraints.maxWidth)
     val decodeHeight = decodeWidth * 3 / 2
     var artwork by remember(titleId, igdbId, coverPath, fallbackIconPath, style, artworkVersion, cacheVersion, memoryVersion, decodeWidth) {
-        val resolved = repository.peekResolvedCover(titleId, igdbId, coverPath, fallbackIconPath, style)
-        val bitmap = resolved?.path?.let { path ->
-            bitmapGeneration.getIfCurrent(memoryVersion) {
-                bitmapCache.get(bitmapKey(path, artworkVersion, style, cacheVersion, decodeWidth, decodeHeight))
-            }
-        }
-        mutableStateOf(bitmap?.let { DisplayedGameCover(it, resolved.is3d, resolved.fromGame) })
+        mutableStateOf(readyCover(repository, titleId, igdbId, coverPath, fallbackIconPath, style, artworkVersion,
+            cacheVersion, memoryVersion, decodeWidth))
     }
     val presentationChanged by rememberUpdatedState(onPresentationChanged)
     val is3d = artwork?.is3d == true
@@ -160,6 +155,43 @@ fun GameCoverArt(
         }
     }
     }
+}
+
+/** What can be drawn with the very first frame: memory only, no disk and no network. */
+private fun readyCover(repository: CoverArtRepository, titleId: String?, igdbId: Long?, coverPath: String?,
+                       fallbackIconPath: String?, style: VitaCoverStyle, artworkVersion: Long, cacheVersion: Long,
+                       memoryVersion: Long, decodeWidth: Int): DisplayedGameCover? {
+    val resolved = repository.peekResolvedCover(titleId, igdbId, coverPath, fallbackIconPath, style) ?: return null
+    val bitmap = resolved.path?.let { path ->
+        bitmapGeneration.getIfCurrent(memoryVersion) {
+            bitmapCache.get(bitmapKey(path, artworkVersion, style, cacheVersion, decodeWidth, decodeWidth * 3 / 2))
+        }
+    }
+    return bitmap?.let { DisplayedGameCover(it, resolved.is3d, resolved.fromGame) }
+}
+
+/** Whether [GameCoverArt] with the same title and icon draws its picture at once, on a card up to 400 px wide. */
+internal fun isGameCoverReady(context: Context, titleId: String, fallbackIconPath: String?): Boolean {
+    val repository = CoverArtRepository.get(context.applicationContext)
+    return readyCover(repository, titleId, null, null, fallbackIconPath, repository.style.value, 0,
+        repository.cacheVersion.value, bitmapGeneration.version.value, CoverImagePolicy.DECODE_WIDTH) != null
+}
+
+/**
+ * The cover of the running game for its menu, loaded while the game starts: the menu must not fill it in before the
+ * player's eyes. First what is on the device, then, only if that was not the real cover, the download.
+ */
+suspend fun prepareGameMenuCover(context: Context, titleId: String, fallbackIconPath: String?) {
+    val app = context.applicationContext
+    val repository = CoverArtRepository.get(app)
+    val style = repository.style.value
+    val cacheVersion = repository.cacheVersion.value
+    val memoryVersion = bitmapGeneration.version.value
+    val cached = repository.resolveCover(titleId, fallbackIconPath = fallbackIconPath, styleOverride = style, cachedOnly = true)
+    val shown = coverLoads.decode {
+        withContext(Dispatchers.IO) { cached.path?.let { cachedDecode(app, it, 0, style, cacheVersion, memoryVersion) } }
+    }
+    if (shown == null || cached.fromGame) prefetchGameCoverArt(app, titleId = titleId, fallbackIconPath = fallbackIconPath, styleOverride = style)
 }
 
 /** Prepare verified disk hits before publishing the library; never starts a download. */
