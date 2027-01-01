@@ -305,7 +305,7 @@ int main(int argc, char **argv) {
         rp->fDiffusion = 100.0f;
         rp->fDensity = 100.0f;
         rp->fHFReference = 5000.0f;
-        rp->fEarlyReflectionScalar = 1.0f;
+        rp->fEarlyReflectionScalar = 100.0f;
         rp->fLFReference = 250.0f;
         rp->eEarlyReflectionPattern[1] = SCE_NGS_REVERB_ROOM1_RIGHT;
     }

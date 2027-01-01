@@ -6,6 +6,8 @@
 #include <ngs/dsp/distortion.h>
 #include <ngs/dsp/reverb.h>
 
+#include "ngs_reverb_console.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -375,69 +377,98 @@ TEST(NgsDelay, LongDelayCappedAndLineSized) {
 }
 
 // ================================================================= reverb
+// The reverb written down again from its formulas, sample by sample in double precision with whole histories.
 struct RefReverb {
     double rate;
-    ReverbParams p;
-    std::vector<double> w_hist; // room filtered mono input
-    std::vector<double> comb_u[2][8]; // comb line contents u[n]
-    double comb_damp[2][8] = {};
-    std::vector<double> ap_s[2][4];
-    double lf = 0.0, hf = 0.0;
+    std::vector<double> w[2]; // room filtered input
+    std::vector<double> line[16], scatter[2][4];
+    double low[16] = {}, tone[2] = {}, hf[2][2] = {}, shelf[2][2] = {};
 
     explicit RefReverb(const double r)
         : rate(r) {}
 
     static double mb(const double v) { return std::pow(10.0, v / 2000.0); }
-    static double clampd(const double v, const double lo, const double hi) { return std::min(hi, std::max(lo, v)); }
-    uint32_t sc(const uint32_t base) const { return std::max<uint32_t>(1, static_cast<uint32_t>(std::llround(base * rate / 44100.0))); }
+    static double ago(const std::vector<double> &v, const int64_t now, const int64_t back) { return now - back >= 0 ? v[static_cast<size_t>(now - back)] : 0.0; }
+    double pass(const uint32_t c, const int k, const double d, const double x) {
+        static const int len[2][4] = { { 244, 371, 481, 605 }, { 248, 367, 485, 601 } };
+        auto &h = scatter[c][k];
+        const double old = ago(h, static_cast<int64_t>(h.size()), len[c][k]), v = x - d * old;
+        h.push_back(v);
+        return d * v + old;
+    }
 
-    void process(const ReverbParams &raw, const float *in, float *out, const uint32_t frames) {
-        p = raw; // callers pass in-range values
-        static const uint32_t comb_base[8] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 };
-        static const uint32_t ap_base[4] = { 556, 441, 341, 225 };
-        const uint32_t n_comb = 4 + static_cast<uint32_t>(std::llround(4.0 * p.density / 100.0));
-        const double ap_g = 0.7 * p.diffusion / 100.0;
-        const double lfa = std::exp(-2.0 * kPi * std::min<double>(p.lf_reference, 0.45 * rate) / rate);
-        const double hfa = std::exp(-2.0 * kPi * std::min<double>(p.hf_reference, 0.45 * rate) / rate);
-        const auto delay_of = [&](const double sec) { return static_cast<int64_t>(std::llround(sec * rate)); };
+    void process(const ReverbParams &p, const float *in, float *out, const uint32_t frames) { // callers pass in-range values
+        static const int shortest[16] = { 1171, 1237, 1361, 1794, 1910, 1992, 2003, 2034, 2347, 2551, 2610, 3229, 3303, 3779, 3797, 3821 };
+        static const int step_line[13] = { 11, 4, 2, 15, 8, 14, 13, 6, 12, 1, 7, 0, 9 }, step_len[13] = { 3407, 2179, 1597, 4063, 3019, 4001, 3821, 2411, 3593, 1409, 2797, 1187, 3191 };
+        static const int ol[16] = { 1, 1, 0, 1, 0, 1, 1, 1, 0, -1, 1, -1, -1, 1, 1, 0 }, orr[16] = { -1, 0, 1, -1, -1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1 };
+        static const int il[16] = { 0, 1, -1, 3, -1, 2, 4, 5, -1, 6, 7, 8, 9, 10, 11, -1 }, ir[16] = { 0, -1, 1, 2, 3, 4, -1, -1, 5, 6, 7, 8, -1, 9, 11, 10 };
+        int len[16];
+        std::copy(shortest, shortest + 16, len);
+        const int steps = static_cast<int>(p.density * 13.0 / 100.0 + 1e-6);
+        for (int k = 0; k < steps; k++)
+            len[step_line[k]] = step_len[k];
+        double sum_len = 0.0, sum_short = 0.0;
+        for (int i = 0; i < 16; i++) {
+            sum_len += len[i];
+            sum_short += shortest[i];
+        }
+        const double t = p.decay_time;
+        const double level = 1103.6 / 32767.0 * std::sqrt(20.0 / t) * std::max(1.0, 1.4178 - 0.162 * t) * std::pow(10.0, 3.0 * 1252.0 / rate * (1.0 / t - 1.0 / 20.0))
+            * std::sqrt(sum_len / sum_short) * std::pow(10.0, 3.0 * 0.574 * steps * steps / (rate * t));
+        const double G = mb(p.room_hf_mb), ca = 1.0 - G * std::cos(2.0 * kPi * p.hf_reference / rate);
+        const double pole = G < 1.0 ? (ca - std::sqrt(ca * ca - (1.0 - G) * (1.0 - G))) / (1.0 - G) : 0.0;
+        const double A = mb(p.room_lf_mb), w0 = 2.0 * kPi * std::max(100.0f, p.lf_reference) / rate, cw = std::cos(w0), al = 2.0 * std::sqrt(A) * std::sin(w0) * std::sqrt(0.5);
+        const double a0 = (A + 1) + (A - 1) * cw + al;
+        const double first = std::max(256.0, std::floor(p.reflections_delay * rate + 1e-3));
+        const double span = std::min(p.reverb_delay * rate + 1236.7 * rate / 48000.0, 4801.0 * rate / 48000.0) * p.early_scalar / 100.0;
+        const double d = p.diffusion / 200.0, root = std::sqrt(p.decay_hf_ratio), b = (1.0 - root) / (1.0 + root);
         for (uint32_t i = 0; i < frames; i++) {
-            const double mono = 0.5 * (static_cast<double>(in[i * 2]) + in[i * 2 + 1]);
-            lf = (1.0 - lfa) * mono + lfa * lf;
-            hf = (1.0 - hfa) * mono + hfa * hf;
-            const double low = lf, high = mono - hf, mid = mono - low - high;
-            w_hist.push_back(mb(p.room_mb) * (mb(p.room_lf_mb) * low + mid + mb(p.room_hf_mb) * high));
-            const int64_t now = static_cast<int64_t>(w_hist.size()) - 1;
-            const auto w_at = [&](const int64_t back) { return now - back >= 0 ? w_hist[static_cast<size_t>(now - back)] : 0.0; };
-            const double late_in = w_at(delay_of(static_cast<double>(p.reflections_delay) + p.reverb_delay));
-            for (int c = 0; c < 2; c++) {
-                double early = 0.0;
-                for (int k = 0; k < 6; k++) {
-                    const double t = p.reflections_delay + reverb_early_table[p.pattern[c]][k][0] * 0.001 * p.early_scalar;
-                    early += reverb_early_table[p.pattern[c]][k][1] * mb(p.reflections_mb) * w_at(delay_of(t));
-                }
-                double sum = 0.0;
-                for (uint32_t k = 0; k < n_comb; k++) {
-                    const uint32_t len = sc(comb_base[k] + (c ? 23 : 0));
-                    auto &u = comb_u[c][k];
-                    const double y = u.size() >= len ? u[u.size() - len] : 0.0; // u[n - len]
-                    const double g = std::pow(10.0, -3.0 * len / (rate * p.decay_time));
-                    const double ghf = std::pow(10.0, -3.0 * len / (rate * p.decay_time * p.decay_hf_ratio));
-                    const double pole = (g - ghf) / (g + ghf);
-                    comb_damp[c][k] = g * (1.0 - pole) * y + pole * comb_damp[c][k];
-                    u.push_back(late_in + comb_damp[c][k]);
-                    sum += y;
-                }
-                double late = sum / n_comb;
-                for (int k = 0; k < 4; k++) {
-                    const uint32_t len = sc(ap_base[k] + (c ? 23 : 0));
-                    auto &s = ap_s[c][k];
-                    const double buffered = s.size() >= len ? s[s.size() - len] : 0.0;
-                    const double input = late;
-                    late = -input + buffered;
-                    s.push_back(input + buffered * ap_g);
-                }
-                const double y = mb(p.dry_mb) * in[i * 2 + c] + early + mb(p.reverb_mb) * late;
-                out[i * 2 + c] = static_cast<float>(clampd(y, -1.0, 1.0));
+            const int64_t now = static_cast<int64_t>(w[0].size());
+            double x[2], late[2], o[2] = {};
+            for (uint32_t c = 0; c < 2; c++) {
+                x[c] = in[i * 2 + c];
+                hf[c][0] = (1.0 - pole) * mb(p.room_mb) * x[c] + pole * hf[c][0];
+                hf[c][1] = (1.0 - pole) * hf[c][0] + pole * hf[c][1];
+                const double v = hf[c][1];
+                const double y = A * ((A + 1) - (A - 1) * cw + al) / a0 * v + shelf[c][0]; // transposed form: it matters when the settings change
+                shelf[c][0] = 2 * A * ((A - 1) - (A + 1) * cw) / a0 * v + 2 * ((A - 1) + (A + 1) * cw) / a0 * y + shelf[c][1];
+                shelf[c][1] = A * ((A + 1) - (A - 1) * cw - al) / a0 * v - ((A + 1) + (A - 1) * cw - al) / a0 * y;
+                w[c].push_back(y);
+            }
+            for (uint32_t c = 0; c < 2; c++) {
+                late[c] = ago(w[c], now, static_cast<int64_t>(first) + static_cast<int64_t>(p.reverb_delay * rate));
+                for (int k = 0; k < 2; k++)
+                    late[c] = pass(c, k, d, late[c]);
+            }
+            double s[16], sum = 0.0;
+            for (int l = 0; l < 16; l++) {
+                double r;
+                if (l == 3 || l == 5 || l == 10) { // the lines that breathe
+                    const double turn = 2.0 * kPi * 0.6434 / 48000.0, side = l == 3 ? 0.0 : l == 5 ? -1.0 : 1.0;
+                    const double back = len[l] + 5.8 * std::sin(0.934 + turn * (1086.0 + static_cast<double>(now)) + side * 2.0 * kPi / 3.0), f = back - std::floor(back);
+                    const int64_t I = static_cast<int64_t>(std::floor(back));
+                    const double v0 = ago(line[l], now, I - 1), v1 = ago(line[l], now, I), v2 = ago(line[l], now, I + 1), v3 = ago(line[l], now, I + 2);
+                    r = v0 * (-.5 * f + f * f - .5 * f * f * f) + v1 * (1 - 2.5 * f * f + 1.5 * f * f * f) + v2 * (.5 * f + 2 * f * f - 1.5 * f * f * f) + v3 * (-.5 * f * f + .5 * f * f * f);
+                } else
+                    r = ago(line[l], now, len[l]);
+                const double g = std::pow(10.0, -3.0 * len[l] / (rate * t)), hi = std::pow(g, 1.0 + 1.0 / p.decay_hf_ratio), q = (1.0 - hi) / (1.0 + hi);
+                low[l] = s[l] = g * (1.0 - q) * r + q * low[l];
+                sum += s[l];
+                o[0] += ol[l] * s[l];
+                o[1] += orr[l] * s[l];
+            }
+            for (int l = 0; l < 16; l++) {
+                const auto gain = [](const int k) { return k < 0 ? 0.0 : std::exp(-0.02404 * k * k); };
+                line[l].push_back(s[l] - sum / 8.0 + gain(il[l]) * late[0] + gain(ir[l]) * late[1]);
+            }
+            for (uint32_t c = 0; c < 2; c++) {
+                double y = level * mb(p.room_mb) * mb(p.reverb_mb) * (o[c] - b * tone[c]) / (1.0 - b);
+                tone[c] = o[c];
+                y = pass(c, 3, d, pass(c, 2, d, y));
+                for (const auto &tap : reverb_early_table[p.pattern[c]])
+                    y += mb(p.reflections_mb) * tap.gain / 32767.0 * ago(w[c], now, static_cast<int64_t>(first) + static_cast<int64_t>(tap.place / 4800.0 * span));
+                y += mb(p.dry_mb) * x[c];
+                out[i * 2 + c] = static_cast<float>(std::min(1.0, std::max(-1.0, y)));
             }
         }
     }
@@ -458,10 +489,27 @@ ReverbParams default_reverb() {
     p.hf_reference = 4000.0f;
     p.pattern[0] = 2;
     p.pattern[1] = 5;
-    p.early_scalar = 0.8f;
+    p.early_scalar = 80.0f;
     p.lf_reference = 300.0f;
     p.room_lf_mb = -200.0f;
     p.dry_mb = -600.0f;
+    return p;
+}
+
+ReverbParams tail_only(const float decay) {
+    ReverbParams p;
+    p.room_mb = 0.0f;
+    p.room_hf_mb = 0.0f;
+    p.room_lf_mb = 0.0f;
+    p.decay_time = decay;
+    p.decay_hf_ratio = 1.0f;
+    p.reflections_mb = -10000.0f;
+    p.reflections_delay = 0.0f;
+    p.reverb_mb = 0.0f;
+    p.reverb_delay = 0.0f;
+    p.diffusion = 50.0f;
+    p.density = 100.0f;
+    p.dry_mb = -10000.0f;
     return p;
 }
 
@@ -505,7 +553,8 @@ TEST(NgsReverb, ParamChangeMidStreamMatchesReference) {
     p2.decay_time = 3.0f;
     p2.decay_hf_ratio = 1.5f;
     p2.reverb_mb = 0.0f;
-    p2.density = 20.0f;
+    p2.room_lf_mb = -900.0f;
+    p2.reflections_delay = 0.03f;
     p2.diffusion = 30.0f;
     p2.room_hf_mb = -2000.0f;
     p2.dry_mb = 0.0f;
@@ -523,34 +572,93 @@ TEST(NgsReverb, ParamChangeMidStreamMatchesReference) {
         ASSERT_NEAR(got[i], ref[i], 2e-6) << "i=" << i;
 }
 
-TEST(NgsReverb, EarlyReflectionsLandOnTheTablePositions) {
-    ReverbParams p;
-    p.room_mb = 0.0f;
-    p.room_hf_mb = 0.0f;
-    p.room_lf_mb = 0.0f;
-    p.reflections_mb = 0.0f;
-    p.reflections_delay = 0.010f;
-    p.early_scalar = 1.0f;
-    p.pattern[0] = 0;
-    p.pattern[1] = 3;
-    p.reverb_mb = -10000.0f; // late tail ~1e-5
-    p.reverb_delay = 0.1f;
-    p.dry_mb = -10000.0f;
-    constexpr uint32_t frames = 6000;
-    std::vector<float> in(frames * 2, 0.0f), out(frames * 2);
-    in[0] = 1.0f;
-    in[1] = 1.0f; // mono sum = 1
-    ReverbState st;
-    reverb_process(st, p, kRate, 2, in.data(), out.data(), frames);
-    for (int c = 0; c < 2; c++) {
-        for (uint32_t k = 0; k < reverb_early_taps; k++) {
-            const double t = 0.010 + reverb_early_table[p.pattern[c]][k][0] * 0.001;
-            const size_t n = static_cast<size_t>(std::llround(t * kRate));
-            EXPECT_NEAR(out[n * 2 + c], reverb_early_table[p.pattern[c]][k][1], 1e-4) << "c=" << c << " k=" << k;
-        }
+TEST(NgsReverb, EarlyReflectionsLandWhereTheConsolePutsThem) {
+    // places (after 256 samples) and sizes (of 32767) read off a console: reverb delay 0.04 s and 0, room 1 and room 2
+    struct Case {
+        float delay, scalar;
+        uint32_t pattern[2];
+        int place[2][8];
+    };
+    static const Case cases[] = {
+        { 0.04f, 100.0f, { 0, 1 }, { { 0, 318, 716, 1308, 1843, 2418, 2534, 2539 }, { 1, 318, 718, 1303, 1842, 2425, 2526, 2537 } } },
+        { 0.04f, 100.0f, { 2, 3 }, { { 0, 54, 152, 294, 860, 1607, 1967, 2346 }, { 0, 53, 268, 534, 891, 1086, 1115, 1579 } } },
+        { 0.04f, 100.0f, { 4, 5 }, { { 0, 174, 411, 518, 705, 1063, 2285, 2504 }, { 0, 176, 427, 705, 1047, 1227, 2378, 2492 } } },
+        { 0.0f, 100.0f, { 0, 1 }, { { 0, 124, 280, 512, 722, 947, 993, 994 }, { 0, 124, 281, 510, 721, 950, 989, 994 } } },
+        { 0.04f, 50.0f, { 0, 1 }, { { 0, 159, 357, 654, 921, 1209, 1267, 1269 }, { 0, 159, 359, 651, 920, 1212, 1263, 1268 } } },
+    };
+    for (const Case &k : cases) {
+        ReverbParams p;
+        p.room_hf_mb = p.room_lf_mb = p.reflections_mb = p.reflections_delay = 0.0f;
+        p.early_scalar = k.scalar;
+        p.pattern[0] = k.pattern[0];
+        p.pattern[1] = k.pattern[1];
+        p.reverb_mb = p.dry_mb = -10000.0f;
+        p.reverb_delay = k.delay;
+        constexpr uint32_t frames = 3000;
+        std::vector<float> in(frames * 2, 0.0f), out(frames * 2);
+        in[0] = in[1] = 1.0f;
+        ReverbState st;
+        reverb_process(st, p, kRate, 2, in.data(), out.data(), frames);
+        for (int c = 0; c < 2; c++)
+            for (int t = 0; t < 8; t++) {
+                // one sample of the 48000 in a second is the most any place may be off
+                float found = 0.0f;
+                for (int at = std::max(0, k.place[c][t] - 1); at <= k.place[c][t] + 1; at++)
+                    if (std::fabs(out[(256 + at) * 2 + c] - reverb_early_table[k.pattern[c]][t].gain / 32767.0f) < 1e-3f)
+                        found = 1.0f;
+                EXPECT_EQ(found, 1.0f) << "delay=" << k.delay << " scalar=" << k.scalar << " side=" << c << " reflection=" << t;
+            }
     }
-    // no energy between the first tap and the dry sample position other than the table taps
-    EXPECT_NEAR(out[100 * 2], 0.0, 1e-4);
+}
+
+TEST(NgsReverb, SoundsAsTheConsoleDoes) {
+    for (const ReverbConsoleAnswer &a : reverb_console_answers())
+        EXPECT_LT(reverb_console_error(a), a.tolerance) << a.name;
+}
+
+TEST(NgsReverb, LinesKeepTheirSoundWhenTheDensityChanges) {
+    // a tail in the lines must neither vanish nor jump in loudness when a game turns the density
+    ReverbParams sparse = tail_only(4.0f), dense = sparse;
+    sparse.density = 0.0f;
+    const auto loudness = [](const std::vector<float> &v) {
+        double e = 0.0;
+        for (const float x : v)
+            e += x * x;
+        return std::sqrt(e);
+    };
+    for (const bool up : { true, false }) {
+        const ReverbParams &before = up ? sparse : dense, &after = up ? dense : sparse;
+        const auto burst = random_stereo(9600, 21, 0.3f);
+        std::vector<float> zero(9600 * 2, 0.0f), out(zero.size());
+        ReverbState st;
+        reverb_process(st, before, kRate, 2, burst.data(), out.data(), 9600);
+        reverb_process(st, before, kRate, 2, zero.data(), out.data(), 9600);
+        const double was = loudness(out);
+        reverb_process(st, after, kRate, 2, zero.data(), out.data(), 9600);
+        EXPECT_GT(loudness(out), was * 0.5);
+        EXPECT_LT(loudness(out), was * 1.2);
+    }
+}
+
+TEST(NgsReverb, SilenceCostsNothingOnceTheTailIsGone) {
+    ReverbParams p = tail_only(0.3f);
+    const auto burst = random_stereo(4800, 22, 0.3f);
+    std::vector<float> zero(4800 * 2, 0.0f), out(zero.size());
+    ReverbState st;
+    reverb_process(st, p, kRate, 2, burst.data(), out.data(), 4800);
+    EXPECT_FALSE(st.is_silent);
+    for (int i = 0; i < 20; i++)
+        reverb_process(st, p, kRate, 2, zero.data(), out.data(), 4800);
+    EXPECT_TRUE(st.is_silent);
+    EXPECT_EQ(st.clock, 21u * 4800u); // the time goes on: the lines breathe by it
+    // and a sound after the rest is the sound of a voice that never rested
+    ReverbState other;
+    other.init(kRate);
+    other.clock = st.clock;
+    std::vector<float> a(burst.size()), b(burst.size());
+    reverb_process(st, p, kRate, 2, burst.data(), a.data(), 4800);
+    reverb_process(other, p, kRate, 2, burst.data(), b.data(), 4800);
+    EXPECT_EQ(a, b);
 }
 
 double measure_t60(const std::vector<double> &h, const double rate) {
@@ -588,29 +696,12 @@ std::vector<double> late_impulse_response(const ReverbParams &p, const double ra
     return h;
 }
 
-ReverbParams tail_only(const float decay) {
-    ReverbParams p;
-    p.room_mb = 0.0f;
-    p.room_hf_mb = 0.0f;
-    p.room_lf_mb = 0.0f;
-    p.decay_time = decay;
-    p.decay_hf_ratio = 1.0f;
-    p.reflections_mb = -10000.0f;
-    p.reflections_delay = 0.0f;
-    p.reverb_mb = 0.0f;
-    p.reverb_delay = 0.0f;
-    p.diffusion = 50.0f;
-    p.density = 100.0f;
-    p.dry_mb = -10000.0f;
-    return p;
-}
-
-TEST(NgsReverb, DecayTimeParameterSetsTheTailLength) {
+TEST(NgsReverb, DecayTimeParameterSetsTheTailLength) { // a short tail falls a little faster at first, on the console too
     for (const float decay : { 0.5f, 1.0f, 2.0f, 4.0f }) {
         for (const uint32_t ch : { 0u, 1u }) {
             const auto h = late_impulse_response(tail_only(decay), kRate, decay * 3.0 + 1.0, ch);
             const double t60 = measure_t60(h, kRate);
-            EXPECT_NEAR(t60, decay, 0.2 * decay) << "decay=" << decay << " ch=" << ch;
+            EXPECT_NEAR(t60, decay, (decay < 1.0f ? 0.3 : 0.2) * decay) << "decay=" << decay << " ch=" << ch;
         }
     }
 }
