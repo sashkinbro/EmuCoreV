@@ -15,6 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <codec/state.h>
 
@@ -159,94 +161,85 @@ namespace {
 constexpr std::uint32_t he_adpcm_bytes_per_frame = 0x10;
 constexpr std::uint32_t he_adpcm_samples_per_frame = (he_adpcm_bytes_per_frame - 2) * 2;
 
-// What a frame header says: the four predictor coefficients, the scale and the flag.
+// What a frame header says: the four predictor coefficients and the scale.
 struct HeAdpcmFrame {
     std::int32_t coef1, coef2, coef3, coef4;
-    std::uint8_t shift_factor;
-    std::uint8_t flag;
+    std::uint8_t shift;
 };
 
-HeAdpcmFrame parse_he_adpcm_frame(const std::uint8_t *frame, const std::uint32_t index) {
-    std::uint8_t coef_index = (frame[0] >> 4) & 0xf;
-    std::uint8_t shift_factor = (frame[0] >> 0) & 0xf;
-    coef_index = ((frame[1] >> 0) & 0xf0) | coef_index;
-
-    const std::uint8_t flag = (frame[1] >> 0) & 0xf;
-
-    if ((coef_index > 127) || (shift_factor > 12)) {
-        LOG_WARN("HE ADPCM: in+correct coefs/shift at frame {}", index);
-    }
-
-    // Better to reset to 0
-    if (coef_index > 127)
-        coef_index = 0; /* ? */
-
-    // Don't care about it. We don't need that stuff in HEVAG
-    // if (shift_factor > 12)
-    //    shift_factor = 9; /* ? */
-
-    HeAdpcmFrame result;
-    result.shift_factor = 20 - shift_factor;
-    result.flag = flag;
-    // read once per frame instead of once per sample
-    result.coef1 = hevag_coefs[coef_index][0];
-    result.coef2 = hevag_coefs[coef_index][1];
-    result.coef3 = hevag_coefs[coef_index][2];
-    result.coef4 = hevag_coefs[coef_index][3];
-    return result;
+// Measured on the console (twin70, twin71): a frame with this flag is not in the sound at all, the next one follows without a gap.
+constexpr bool left_out(const std::uint8_t *frame) {
+    return (frame[1] & 0xf) == 0x07;
 }
 
-// One output sample of a frame: `nibble` is the signed 4 bit residual.
+// Silence, which leaves the history as it is: a predictor or a scale that does not exist.
+constexpr bool is_silent(const std::uint8_t *frame) {
+    return frame[1] > 0x7f || (frame[0] & 0xf) > 12;
+}
+
+HeAdpcmFrame parse_he_adpcm_frame(const std::uint8_t *frame) {
+    // read once per frame instead of once per sample
+    const int16_t *const coefs = hevag_coefs[(frame[1] & 0x70) | (frame[0] >> 4)];
+    return { coefs[0], coefs[1], coefs[2], coefs[3], static_cast<std::uint8_t>(25 - (frame[0] & 0xf)) };
+}
+
+// One output sample of a frame: `nibble` is the signed 4 bit residual. The console rounds up. Within a frame the history is
+// not cut to 16 bits, a loud frame goes far past them: the sum needs 64.
 inline std::int32_t he_adpcm_sample(const HeAdpcmFrame &f, const std::int32_t nibble, const std::int32_t hist1, const std::int32_t hist2, const std::int32_t hist3, const std::int32_t hist4) {
-    std::int32_t sample = nibble << f.shift_factor; /*scale*/
-    sample += ((hist1 * f.coef1 + hist2 * f.coef2 + hist3 * f.coef3 + hist4 * f.coef4) >> 5);
-    sample >>= 8;
-    return sample;
+    std::int64_t sum = (static_cast<std::int64_t>(nibble) << f.shift) + 8191;
+    sum += static_cast<std::int64_t>(hist1) * f.coef1;
+    sum += static_cast<std::int64_t>(hist2) * f.coef2;
+    sum += static_cast<std::int64_t>(hist3) * f.coef3;
+    sum += static_cast<std::int64_t>(hist4) * f.coef4;
+    return static_cast<std::int32_t>(sum >> 13);
+}
+
+inline std::int16_t cut(const std::int32_t sample) {
+    return static_cast<std::int16_t>(std::clamp(sample, -32768, 32767));
+}
+
+// The next frame starts from what was heard.
+inline ADPCMHistory cut(const std::int32_t hist1, const std::int32_t hist2, const std::int32_t hist3, const std::int32_t hist4) {
+    return { cut(hist1), cut(hist2), cut(hist3), cut(hist4) };
 }
 
 // Decodes one frame into `out` (every `stride`-th sample).
-void decode_he_adpcm_frame(const std::uint8_t *frame, const HeAdpcmFrame &f, ADPCMHistory &history, std::int16_t *out, const std::uint32_t stride) {
+void decode_he_adpcm_frame(const std::uint8_t *frame, ADPCMHistory &history, std::int16_t *out, const std::uint32_t stride) {
+    if (is_silent(frame)) {
+        for (std::uint32_t j = 0; j < he_adpcm_samples_per_frame; j++)
+            out[j * stride] = 0;
+        return;
+    }
+
+    const HeAdpcmFrame f = parse_he_adpcm_frame(frame);
     std::int32_t hist1 = history.hist1;
     std::int32_t hist2 = history.hist2;
     std::int32_t hist3 = history.hist3;
     std::int32_t hist4 = history.hist4;
 
-    if (f.flag < 0x07) {
-        for (std::uint32_t j = 0; j < he_adpcm_samples_per_frame; j++) {
-            const std::uint8_t nibbles = frame[0x02 + j / 2];
+    for (std::uint32_t j = 0; j < he_adpcm_samples_per_frame; j++) {
+        const std::uint8_t nibbles = frame[0x02 + j / 2];
 
-            // low nibble first
-            const std::int32_t sample = he_adpcm_sample(f, j & 1 ? nibble_lookup[nibbles >> 4] : nibble_lookup[nibbles & 0xF], hist1, hist2, hist3, hist4);
+        // low nibble first
+        const std::int32_t sample = he_adpcm_sample(f, j & 1 ? nibble_lookup[nibbles >> 4] : nibble_lookup[nibbles & 0xF], hist1, hist2, hist3, hist4);
 
-            // Multichannel interleaving
-            *out = static_cast<std::int16_t>(std::clamp(sample, -32768, 32767));
-            out += stride;
+        // Multichannel interleaving
+        out[j * stride] = cut(sample);
 
-            hist4 = hist3;
-            hist3 = hist2;
-            hist2 = hist1;
-            hist1 = sample;
-        }
-    } else {
-        /* with flag 0x07 decoded sample must be 0 */
-        for (std::uint32_t j = 0; j < he_adpcm_samples_per_frame; j++) {
-            *out = 0;
-            out += stride;
-        }
-        hist4 = hist3 = hist2 = hist1 = 0;
-        // (a frame of 28 zero samples leaves four zero samples as the history)
+        hist4 = hist3;
+        hist3 = hist2;
+        hist2 = hist1;
+        hist1 = sample;
     }
 
-    history.hist1 = hist1;
-    history.hist2 = hist2;
-    history.hist3 = hist3;
-    history.hist4 = hist4;
+    history = cut(hist1, hist2, hist3, hist4);
 }
 
 // The two frames of a stereo pair (left, then right) decoded together: the samples of a channel depend on each other in a
-// chain, the two channels do not, so running both chains in one loop hides the latency of each. Both flags are below 7.
-void decode_he_adpcm_stereo_pair(const std::uint8_t *frame_l, const HeAdpcmFrame &fl, ADPCMHistory &history_l,
-    const std::uint8_t *frame_r, const HeAdpcmFrame &fr, ADPCMHistory &history_r, std::int16_t *out) {
+// chain, the two channels do not, so running both chains in one loop hides the latency of each. Neither is silent.
+void decode_he_adpcm_stereo_pair(const std::uint8_t *frame_l, ADPCMHistory &history_l, const std::uint8_t *frame_r, ADPCMHistory &history_r, std::int16_t *out) {
+    const HeAdpcmFrame fl = parse_he_adpcm_frame(frame_l);
+    const HeAdpcmFrame fr = parse_he_adpcm_frame(frame_r);
     std::int32_t l1 = history_l.hist1, l2 = history_l.hist2, l3 = history_l.hist3, l4 = history_l.hist4;
     std::int32_t r1 = history_r.hist1, r2 = history_r.hist2, r3 = history_r.hist3, r4 = history_r.hist4;
 
@@ -257,13 +250,13 @@ void decode_he_adpcm_stereo_pair(const std::uint8_t *frame_l, const HeAdpcmFrame
         // low nibble first
         const std::int32_t sl0 = he_adpcm_sample(fl, nibble_lookup[nibbles_l & 0xF], l1, l2, l3, l4);
         const std::int32_t sr0 = he_adpcm_sample(fr, nibble_lookup[nibbles_r & 0xF], r1, r2, r3, r4);
-        out[j * 2] = static_cast<std::int16_t>(std::clamp(sl0, -32768, 32767));
-        out[j * 2 + 1] = static_cast<std::int16_t>(std::clamp(sr0, -32768, 32767));
+        out[j * 2] = cut(sl0);
+        out[j * 2 + 1] = cut(sr0);
 
         const std::int32_t sl1 = he_adpcm_sample(fl, nibble_lookup[nibbles_l >> 4], sl0, l1, l2, l3);
         const std::int32_t sr1 = he_adpcm_sample(fr, nibble_lookup[nibbles_r >> 4], sr0, r1, r2, r3);
-        out[j * 2 + 2] = static_cast<std::int16_t>(std::clamp(sl1, -32768, 32767));
-        out[j * 2 + 3] = static_cast<std::int16_t>(std::clamp(sr1, -32768, 32767));
+        out[j * 2 + 2] = cut(sl1);
+        out[j * 2 + 3] = cut(sr1);
 
         l4 = l2;
         l3 = l1;
@@ -275,8 +268,8 @@ void decode_he_adpcm_stereo_pair(const std::uint8_t *frame_l, const HeAdpcmFrame
         r1 = sr1;
     }
 
-    history_l = { l1, l2, l3, l4 };
-    history_r = { r1, r2, r3, r4 };
+    history_l = cut(l1, l2, l3, l4);
+    history_r = cut(r1, r2, r3, r4);
 }
 
 } // namespace
@@ -309,38 +302,34 @@ int PCMDecoderState::decode_he_adpcm(const std::uint8_t *data, const std::uint32
 
     const std::uint32_t src_ch = source_channels;
 
-    if (src_ch == 2) {
-        // frames come as left, right, left, right ...; each pair fills one block of 28 interleaved stereo samples
-        for (std::uint32_t i = 0; i < frame_count; i += 2) {
-            const std::uint8_t *frame_l = data + he_adpcm_bytes_per_frame * i;
-            const std::uint8_t *frame_r = frame_l + he_adpcm_bytes_per_frame;
-            const HeAdpcmFrame fl = parse_he_adpcm_frame(frame_l, i);
-            const HeAdpcmFrame fr = parse_he_adpcm_frame(frame_r, i + 1);
-            if (fl.flag < 0x07 && fr.flag < 0x07) {
-                decode_he_adpcm_stereo_pair(frame_l, fl, adpcm_history[0], frame_r, fr, adpcm_history[1], buffer);
-            } else {
-                decode_he_adpcm_frame(frame_l, fl, adpcm_history[0], buffer, 2);
-                decode_he_adpcm_frame(frame_r, fr, adpcm_history[1], buffer + 1, 2);
-            }
-            buffer += he_adpcm_samples_per_frame * 2;
-        }
-        return static_cast<int>(frame_count * he_adpcm_samples_per_frame / 2);
-    }
-
-    std::int32_t ch = 0;
+    // Frames come as left, right, left, right ... Each channel is a stream of its own: one frame left out moves only its channel.
+    std::array<std::uint32_t, 2> at{};
     for (std::uint32_t i = 0; i < frame_count; i++) {
         const std::uint8_t *frame = data + he_adpcm_bytes_per_frame * i;
-        const HeAdpcmFrame f = parse_he_adpcm_frame(frame, i);
-        decode_he_adpcm_frame(frame, f, adpcm_history[ch], buffer + ch, src_ch);
-
-        ch++;
-        ch %= src_ch;
-
-        if (ch == 0)
-            buffer += he_adpcm_samples_per_frame * src_ch;
+        const std::uint32_t ch = i % src_ch;
+        if (src_ch == 2 && ch == 0 && at[0] == at[1]) {
+            const std::uint8_t *second = frame + he_adpcm_bytes_per_frame;
+            if (!left_out(frame) && !left_out(second) && !is_silent(frame) && !is_silent(second)) {
+                decode_he_adpcm_stereo_pair(frame, adpcm_history[0], second, adpcm_history[1], buffer + at[0] * he_adpcm_samples_per_frame * 2);
+                at[0]++;
+                at[1]++;
+                i++;
+                continue;
+            }
+        }
+        if (left_out(frame))
+            adpcm_history[ch] = {};
+        else
+            decode_he_adpcm_frame(frame, adpcm_history[ch], buffer + at[ch]++ * he_adpcm_samples_per_frame * src_ch + ch, src_ch);
     }
 
-    return static_cast<int>(frame_count * he_adpcm_samples_per_frame / src_ch);
+    // the channel that has less is silent for the rest
+    const std::uint32_t longest = std::max(at[0], at[1]);
+    for (std::uint32_t ch = 0; ch < src_ch; ch++)
+        for (std::uint32_t j = at[ch] * he_adpcm_samples_per_frame; j < longest * he_adpcm_samples_per_frame; j++)
+            buffer[j * src_ch + ch] = 0;
+    adpcm_samples.resize(static_cast<std::size_t>(longest) * he_adpcm_samples_per_frame * src_ch);
+    return static_cast<int>(adpcm_samples.size() / src_ch);
 }
 
 bool PCMDecoderState::prepare_samples(const std::uint8_t *data, const std::uint32_t size, const std::int16_t *&samples, std::uint32_t &frames) {

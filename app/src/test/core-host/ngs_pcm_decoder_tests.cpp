@@ -25,6 +25,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <random>
 #include <vector>
@@ -61,45 +62,37 @@ struct History {
 void reference_decode(const std::vector<uint8_t> &data, const uint32_t channels, History (&hist)[2], std::vector<int16_t> &out) {
     const uint32_t frames = static_cast<uint32_t>(data.size() / 16);
     out.assign(static_cast<size_t>(frames) * 28, 0);
-    int16_t *buffer = out.data();
-    uint32_t ch = 0;
+    size_t at[2] = {};
     for (uint32_t i = 0; i < frames; i++) {
         const uint8_t *frame = data.data() + 16 * i;
-        uint8_t coef_index = (frame[0] >> 4) & 0xf;
-        uint8_t shift = frame[0] & 0xf;
-        coef_index = (frame[1] & 0xf0) | coef_index;
-        const uint8_t flag = frame[1] & 0xf;
-        if (coef_index > 127)
-            coef_index = 0;
-        shift = 20 - shift;
-        int32_t h1 = hist[ch].h[0], h2 = hist[ch].h[1], h3 = hist[ch].h[2], h4 = hist[ch].h[3];
-        for (uint32_t j = 0; j < 28; j++) {
-            int32_t sample = 0;
-            if (flag < 0x07) {
-                const uint8_t nibbles = frame[2 + j / 2];
-                sample = (j & 1 ? kNibble[nibbles >> 4] : kNibble[nibbles & 0xF]) << shift;
-                sample += ((h1 * kCoefs[coef_index & 15][0] + h2 * kCoefs[coef_index & 15][1] + h3 * kCoefs[coef_index & 15][2] + h4 * kCoefs[coef_index & 15][3]) >> 5);
-                sample >>= 8;
-            }
-            buffer[j * channels + ch] = static_cast<int16_t>(std::clamp(sample, -32768, 32767));
-            h4 = h3;
-            h3 = h2;
-            h2 = h1;
-            h1 = sample;
+        const uint32_t ch = i % channels;
+        int32_t(&h)[4] = hist[ch].h;
+        if ((frame[1] & 15) == 7) {
+            std::fill(std::begin(h), std::end(h), 0);
+            continue;
         }
-        hist[ch].h[0] = h1;
-        hist[ch].h[1] = h2;
-        hist[ch].h[2] = h3;
-        hist[ch].h[3] = h4;
-        ch++;
-        ch %= channels;
-        if (ch == 0)
-            buffer += 28 * channels;
+        const int16_t *c = kCoefs[frame[0] >> 4];
+        const int scale = frame[0] & 15;
+        for (uint32_t j = 0; j < 28 && scale <= 12; j++) {
+            const int nibble = kNibble[j & 1 ? frame[2 + j / 2] >> 4 : frame[2 + j / 2] & 15];
+            // rounded up
+            const double exact = nibble * std::exp2(12 - scale) + (static_cast<double>(h[0]) * c[0] + static_cast<double>(h[1]) * c[1]) / 8192.0;
+            const int32_t sample = static_cast<int32_t>(std::ceil(exact));
+            out[at[ch] + j * channels + ch] = static_cast<int16_t>(std::clamp(sample, -32768, 32767));
+            h[3] = h[2];
+            h[2] = h[1];
+            h[1] = h[0];
+            h[0] = sample;
+        }
+        for (int32_t &x : h)
+            x = std::clamp(x, -32768, 32767);
+        at[ch] += 28 * channels;
     }
+    out.resize(std::max(at[0], at[1]));
 }
 
 // random frames: coefficient rows 0-15 (the ones of the reference table; 16..127 use the same code path), all shifts and
-// all flags, so zero frames (flag >= 7) and mixes of normal and zero frames in one stereo pair occur
+// all flags, so frames that are left out (flag 7), silent ones and mixes of them in one stereo pair occur
 std::vector<uint8_t> random_frames(std::mt19937 &rng, const uint32_t frames, const bool stable) {
     std::vector<uint8_t> data(static_cast<size_t>(frames) * 16);
     for (auto &b : data)
@@ -258,6 +251,103 @@ TEST(NgsPcmDecoder, MisalignedHeAdpcmIsRejected) {
     // one stereo frame is not a whole stereo pair
     std::vector<uint8_t> single(16, 0);
     EXPECT_FALSE(decoder.send_append(single.data(), static_cast<uint32_t>(single.size()), out));
+}
+
+// Frames played by the player of NGS on a console (twin70), each with what was heard.
+struct Heard {
+    const char *what;
+    std::vector<uint8_t> frames;
+    std::vector<int16_t> samples;
+};
+
+const Heard kHeard[] = {
+    { "every sample is rounded up, what is lost would add up in the history",
+        {
+            0x85, 0x20, 0x17, 0x84, 0x4F, 0x70, 0xB8, 0x39, 0x59, 0x4D, 0x77, 0xAD, 0x90, 0x92, 0x7B, 0x84,
+            0x85, 0x20, 0x93, 0x9A, 0xB5, 0x11, 0x7A, 0x85, 0xF0, 0x70, 0xC6, 0xB3, 0x9D, 0x62, 0x09, 0xFE,
+            0x85, 0x20, 0x5C, 0xEB, 0x54, 0xBB, 0x4A, 0xAD, 0x65, 0x70, 0x0D, 0x03, 0x8D, 0x52, 0xA0, 0xDD,
+        },
+        {
+            896, 1563, 2523, 1913, 1305, 1178, 1159, 2137, 1704, 838, -839, -1451, -2642, -2393,
+            -2539, -1810, -490, 1315, 1971, 1434, 755, -747, -1346, -2557, -3636, -3305, -2357, -2507,
+            -2168, -3017, -4199, -5878, -6080, -6611, -6362, -5958, -6239, -5422, -4277, -4397, -4473, -4806,
+            -4904, -3986, -2514, -1982, -1313, -1775, -2472, -3922, -4446, -3881, -4097, -4007, -4263, -4420,
+            -4983, -4558, -4858, -5064, -4693, -3689, -3570, -4073, -5272, -5464, -5848, -6515, -6155, -5019,
+            -4061, -2488, -2014, -1765, -1479, -1353, -1664, -2898, -3400, -3032, -2532, -2815, -3361, -4142,
+        } },
+    { "a frame with flag 7 is left out, the next one follows at once",
+        {
+            0x25, 0x00, 0xB5, 0x4E, 0x5B, 0xEF, 0x3B, 0x06, 0x19, 0x45, 0x58, 0x74, 0x78, 0x74, 0xBC, 0x5D,
+            0x25, 0x07, 0x14, 0x5C, 0xE7, 0x99, 0x49, 0x47, 0xBF, 0xB3, 0xA5, 0xE7, 0xD3, 0x42, 0x0E, 0x12,
+            0x25, 0x00, 0x6D, 0x0A, 0xB3, 0x3C, 0x5A, 0xD2, 0xB5, 0xB8, 0x78, 0x03, 0x91, 0xAE, 0x04, 0x05,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        },
+        {
+            640, 510, 141, 351, -123, 134, 213, 18, -780, -1032, -452, 27, -480, -756,
+            -328, 537, 208, 578, 1382, 2910, 3083, 4072, 5324, 7155, 8019, 7956, 7397, 7468,
+            -384, 78, -315, -629, -490, -1009, -1926, -2256, -3256, -3377, -3166, -3329, -2769, -2910,
+            -4003, -5468, -7596, -8310, -8376, -8298, -7976, -8485, -9021, -10083, -10276, -10272, -9468, -8666,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        } },
+    { "the flags after 7 mean nothing to the sound",
+        {
+            0x25, 0x00, 0x65, 0x1B, 0xBA, 0xC7, 0x81, 0x9A, 0x12, 0x32, 0x2B, 0xC6, 0x0E, 0xFE, 0x75, 0x08,
+            0x25, 0x08, 0x54, 0x84, 0x32, 0xA4, 0x75, 0x8E, 0xFB, 0xDB, 0xD6, 0xD6, 0xFF, 0xC0, 0x62, 0x42,
+            0x25, 0x00, 0x8E, 0xDB, 0xF2, 0xE2, 0x65, 0x7F, 0x77, 0xA5, 0xB7, 0xEB, 0xED, 0xDE, 0x00, 0x23,
+        },
+        {
+            640, 1918, 2287, 2680, 2190, 1118, 1126, 603, 297, -980, -2770, -5077, -6616, -7635,
+            -8087, -7943, -8341, -8278, -7329, -6955, -6798, -6564, -6527, -6522, -5776, -4183, -3847, -3513,
+            -2674, -1310, 331, 636, 1130, 1898, 3005, 3090, 3751, 5126, 5908, 5428, 4314, 3214,
+            1631, -64, -672, -1539, -1451, -1740, -2075, -2442, -2702, -3383, -3627, -3000, -2187, -980,
+            -240, -659, -1629, -2775, -3406, -3993, -4151, -4470, -4019, -2821, -1931, -281, 1961, 4648,
+            7399, 8751, 10609, 11313, 11069, 10442, 9386, 8126, 6720, 5089, 3685, 2487, 1859, 1576,
+        } },
+};
+
+TEST(NgsPcmDecoder, HeAdpcmIsHeardAsOnTheConsole) {
+    for (const Heard &heard : kHeard) {
+        SCOPED_TRACE(heard.what);
+        PCMDecoderState decoder(48000.0f);
+        decoder.he_adpcm = true;
+        decoder.source_channels = 2; // the same sound in both channels
+        decoder.channel_map = channel_map_of(0, 1, 2);
+        std::vector<uint8_t> both;
+        for (size_t i = 0; i < heard.frames.size(); i += 16)
+            for (int c = 0; c < 2; c++)
+                both.insert(both.end(), heard.frames.begin() + i, heard.frames.begin() + i + 16);
+        std::vector<float> got;
+        ASSERT_TRUE(decoder.send_append(both.data(), static_cast<uint32_t>(both.size()), got));
+        ASSERT_EQ(got.size(), heard.samples.size() * 2);
+        for (size_t i = 0; i < got.size(); i++)
+            ASSERT_EQ(got[i] * 32768.f, heard.samples[i / 2]) << i;
+    }
+}
+
+TEST(NgsPcmDecoder, AFrameLeftOutOfOneChannelMovesOnlyThatChannel) {
+    PCMDecoderState decoder(48000.0f);
+    decoder.he_adpcm = true;
+    decoder.source_channels = 2;
+    decoder.channel_map = channel_map_of(0, 1, 2);
+    // predictor 0, scale 0: a nibble is heard as 4096 times itself
+    std::vector<uint8_t> data;
+    const auto frame = [&](uint8_t flag, uint8_t nibble) {
+        data.insert(data.end(), { 0x00, flag });
+        data.insert(data.end(), 14, static_cast<uint8_t>(nibble * 0x11));
+    };
+    frame(0, 1);
+    frame(0, 2);
+    frame(7, 3);
+    frame(0, 4);
+    frame(0, 5);
+    frame(0, 6);
+    std::vector<float> got;
+    ASSERT_TRUE(decoder.send_append(data.data(), static_cast<uint32_t>(data.size()), got));
+    ASSERT_EQ(got.size(), 3u * 28 * 2);
+    const float expected[3][2] = { { 1, 2 }, { 5, 4 }, { 0, 6 } };
+    for (size_t i = 0; i < got.size(); i++)
+        ASSERT_FLOAT_EQ(got[i] * 8, expected[i / 56][i % 2]) << i;
 }
 
 } // namespace

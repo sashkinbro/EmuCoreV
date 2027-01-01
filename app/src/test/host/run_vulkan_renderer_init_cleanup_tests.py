@@ -120,6 +120,7 @@ struct ScreenRenderer {
     vk::SwapchainKHR swapchain;
     uint32_t swapchain_size = 0;
     std::unique_ptr<Filter> filter;
+    struct { void destroy() {} } generator;
     std::vector<vkutil::Image> vita_surface;
     std::vector<StagingBuffer> vita_surface_staging;
     ShaderChain shader_chain;
