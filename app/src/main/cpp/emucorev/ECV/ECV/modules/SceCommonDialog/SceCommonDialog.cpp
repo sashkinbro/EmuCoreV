@@ -19,6 +19,7 @@
 
 #include "stub_dialog_calls.h"
 
+#include <dialog/save_error.h>
 #include <dialog/save_list.h>
 #include <dialog/state.h>
 #include <dialog/stub_dialog.h>
@@ -1094,6 +1095,11 @@ static void handle_user_message(SceSaveDataDialogUserMessageParam *user_message,
     }
 }
 
+static void handle_error_code(const SceInt32 code, EmuEnvState &emuenv) {
+    save_error::fill(emuenv.common_dialog.savedata, code,
+        { lang::get(lang::str::could_not_save), lang::get(lang::str::could_not_load), "An error has occurred while deleting.", lang::get(lang::str::ok) });
+}
+
 static void handle_sys_message(SceSaveDataDialogSystemMessageParam *sys_message, EmuEnvState &emuenv) {
     switch (sys_message->sysMsgType) {
     case SCE_SAVEDATA_DIALOG_SYSMSG_TYPE_NODATA:
@@ -1267,20 +1273,7 @@ EXPORT(int, sceSaveDataDialogContinue, const SceSaveDataDialogParam *p) {
                 emuenv.common_dialog.savedata.list_empty_param[emuenv.common_dialog.savedata.selected_save] = error_code->targetSlot.emptyParam.get(emuenv.mem);
             }
 
-            emuenv.common_dialog.savedata.btn_num = 1;
-            emuenv.common_dialog.savedata.btn[0] = lang::get(lang::str::ok);
-            emuenv.common_dialog.savedata.btn_val[0] = SCE_SAVEDATA_DIALOG_BUTTON_ID_OK;
-            switch (emuenv.common_dialog.savedata.display_type) {
-            case SCE_SAVEDATA_DIALOG_TYPE_SAVE:
-                emuenv.common_dialog.savedata.msg = fmt::format("{}\n({})", lang::get(lang::str::could_not_save), log_hex(error_code->errorCode));
-                break;
-            case SCE_SAVEDATA_DIALOG_TYPE_LOAD:
-                emuenv.common_dialog.savedata.msg = fmt::format("{}\n({})", lang::get(lang::str::could_not_load), log_hex(error_code->errorCode));
-                break;
-            case SCE_SAVEDATA_DIALOG_TYPE_DELETE:
-                emuenv.common_dialog.savedata.msg = fmt::format("An error has occurred while deleting.\n({})", log_hex(error_code->errorCode));
-                break;
-            }
+            handle_error_code(error_code->errorCode, emuenv);
             break;
         case SCE_SAVEDATA_DIALOG_MODE_PROGRESS_BAR:
             emuenv.common_dialog.savedata.btn_num = 0;
@@ -1537,6 +1530,16 @@ EXPORT(int, sceSaveDataDialogInit, const SceSaveDataDialogParam *p) {
 
         handle_sys_message(sys_message, emuenv);
         break;
+    case SCE_SAVEDATA_DIALOG_MODE_ERROR_CODE: {
+        const auto *error_code = p->errorCodeParam.get(emuenv.mem);
+        initialize_savedata_vectors(emuenv, 1);
+        emuenv.common_dialog.savedata.slot_id[0] = error_code->targetSlot.id;
+        emuenv.common_dialog.savedata.list_empty_param[0] = error_code->targetSlot.emptyParam.get(emuenv.mem);
+        check_save_file(0, emuenv, export_name);
+
+        handle_error_code(error_code->errorCode, emuenv);
+        break;
+    }
     case SCE_SAVEDATA_DIALOG_MODE_PROGRESS_BAR:
         progress_bar = p->progressBarParam.get(emuenv.mem);
         initialize_savedata_vectors(emuenv, 1);
@@ -1571,6 +1574,11 @@ EXPORT(int, sceSaveDataDialogInit, const SceSaveDataDialogParam *p) {
         break;
     default:
         LOG_ERROR("Attempt to initialize savedata dialog with unknown mode: {}", log_hex(p->mode));
+        // nothing to show: over at once with an error, a window without a button could never be closed
+        initialize_savedata_vectors(emuenv, 1);
+        emuenv.common_dialog.savedata.slot_id[0] = static_cast<SceAppUtilSaveDataSlotId>(-1);
+        emuenv.common_dialog.result = static_cast<SceCommonDialogResult>(SCE_SAVEDATA_DIALOG_ERROR_PARAM);
+        emuenv.common_dialog.status = SCE_COMMON_DIALOG_STATUS_FINISHED;
         break;
     }
     emuenv.common_dialog.type = SAVEDATA_DIALOG;

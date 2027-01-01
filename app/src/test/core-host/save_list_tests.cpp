@@ -3,6 +3,7 @@
 
 // The system's list of saves: which slots a game may name, which row it opens on (dialog/save_list.h), what a dialog leaves for a quick save
 
+#include <dialog/save_error.h>
 #include <dialog/save_list.h>
 #include <dialog/state.h>
 
@@ -82,4 +83,23 @@ TEST(DialogState, NothingInItIsLeftUnset) {
     EXPECT_EQ(d->savedata.list_style, 0u);
     EXPECT_EQ(d->savedata.focus_pos, 0u);
     d->~DialogState();
+}
+
+// Uncharted opens its dialog with "could not save" at once: it needs a text and a button, or it can never be closed
+TEST(SaveError, HasItsTextAndItsButton) {
+    const save_error::Texts texts{ "Could not save.", "Could not load.", "Could not delete.", "OK" };
+    const auto window = std::make_unique<SavedataState>();
+    window->mode_to_display = SCE_SAVEDATA_DIALOG_MODE_ERROR_CODE;
+    window->display_type = SCE_SAVEDATA_DIALOG_TYPE_SAVE;
+    window->has_progress_bar = true;
+    save_error::fill(*window, static_cast<int32_t>(0x80100600), texts);
+    EXPECT_EQ(window->mode_to_display, static_cast<uint32_t>(SCE_SAVEDATA_DIALOG_MODE_FIXED));
+    EXPECT_FALSE(window->has_progress_bar);
+    EXPECT_EQ(window->msg, "Could not save.\n(0x80100600)");
+    ASSERT_EQ(window->btn_num, 1);
+    EXPECT_EQ(window->btn[0], "OK");
+    EXPECT_EQ(window->btn_val[0], static_cast<uint32_t>(SCE_SAVEDATA_DIALOG_BUTTON_ID_OK));
+
+    EXPECT_EQ(save_error::text(SCE_SAVEDATA_DIALOG_TYPE_LOAD, 5, texts), "Could not load.\n(0x00000005)");
+    EXPECT_EQ(save_error::text(SCE_SAVEDATA_DIALOG_TYPE_DELETE, -1, texts), "Could not delete.\n(0xFFFFFFFF)");
 }
