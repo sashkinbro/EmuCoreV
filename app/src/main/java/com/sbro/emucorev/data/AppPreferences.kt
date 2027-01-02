@@ -528,6 +528,32 @@ class AppPreferences(context: Context) {
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }.distinctUntilChanged()
 
+    var homeSwipes: HomeSwipes
+        get() {
+            val usual = HomeSwipes()
+            return HomeSwipes(
+                on = prefs.getBoolean(KEY_HOME_SWIPES, usual.on),
+                left = HomeSwipes.target(prefs.getString(KEY_HOME_SWIPE_LEFT, null), usual.left),
+                right = HomeSwipes.target(prefs.getString(KEY_HOME_SWIPE_RIGHT, null), usual.right)
+            )
+        }
+        set(value) = prefs.edit {
+            putBoolean(KEY_HOME_SWIPES, value.on)
+            putString(KEY_HOME_SWIPE_LEFT, value.left?.name ?: HomeSwipes.NOTHING)
+            putString(KEY_HOME_SWIPE_RIGHT, value.right?.name ?: HomeSwipes.NOTHING)
+        }
+
+    val homeSwipesFlow: Flow<HomeSwipes>
+        get() = callbackFlow {
+            // Null after everything was cleared at once.
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == null || key.startsWith(KEY_HOME_SWIPES)) trySend(homeSwipes)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(homeSwipes)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }.distinctUntilChanged()
+
     /** The settings as tabs (0) or as a list of sections (1). */
     var settingsLook: Int
         get() = prefs.getInt(KEY_SETTINGS_LOOK, 0)
@@ -721,6 +747,9 @@ class AppPreferences(context: Context) {
         private const val KEY_RECENT_GAME_IDS = "recent_game_ids"
         private const val KEY_RECENT_CLEARED_AT = "recent_games_cleared_at"
         private const val KEY_SETTINGS_LOOK = "settings_look"
+        private const val KEY_HOME_SWIPES = "home_swipes"
+        private const val KEY_HOME_SWIPE_LEFT = "home_swipes_left"
+        private const val KEY_HOME_SWIPE_RIGHT = "home_swipes_right"
         private const val KEY_SETTINGS_FOUND = "settings_found"
         private const val MAX_RECENT_GAMES = 8
         private const val KEY_CONFIRM_SAVE_STATE_ACTIONS = "confirm_save_state_actions"

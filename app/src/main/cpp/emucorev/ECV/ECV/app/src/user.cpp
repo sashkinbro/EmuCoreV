@@ -180,8 +180,7 @@ void delete_user(EmuEnvState &emuenv, const std::string &user_id) {
     user_list.users.erase(user_id);
 
     if (emuenv.cfg.user_id == user_id) {
-        emuenv.cfg.user_id.clear();
-        config::serialize_config(emuenv.cfg, emuenv.cfg.config_path);
+        config::store_active_user(emuenv.cfg, {});
         emuenv.io.user_id.clear();
         emuenv.io.user_name.clear();
     }

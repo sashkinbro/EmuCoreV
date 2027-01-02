@@ -193,16 +193,6 @@ int send_single_command(State &state, Context *ctx, const CommandOpcode opcode, 
         return 0;
 }
 
-struct VulkanDeviceInfo {
-    std::vector<std::string> gpu_names;
-    std::vector<int> mapping_method_masks;
-    std::vector<uint32_t> vendor_ids; // per physical device, in enumeration order (gpu_caps.h driver_facts)
-    bool custom_driver_requested = false;
-    bool custom_driver_loaded = false;
-};
-
-VulkanDeviceInfo enumerate_vulkan_devices(const std::string &custom_driver_name = {});
-
 namespace texture {
 
 // Paletted textures.

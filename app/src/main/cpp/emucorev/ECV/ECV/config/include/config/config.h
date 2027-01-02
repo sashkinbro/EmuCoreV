@@ -26,13 +26,6 @@ enum ScreenshotFormat {
     PNG,
 };
 
-enum UpdateStartupMode {
-    UPDATE_STARTUP_OFF,
-    UPDATE_STARTUP_PROMPT,
-    UPDATE_STARTUP_BACKGROUND,
-    UPDATE_STARTUP_AUTO,
-};
-
 using PhysicalKeyCode = input::PhysicalKeyCode;
 
 // spdlog level (0 trace .. 6 off). Android logs warnings in debug builds and nothing below critical in
@@ -132,7 +125,7 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(bool, "show-mode", false, show_mode)                                                           \
     code(bool, "demo-mode", false, demo_mode)                                                           \
     code(bool, "apps-list-grid", false, apps_list_grid)                                                 \
-    code(bool, "stretch_the_display_area", false, stretch_the_display_area)                             \
+    code(std::string, "aspect-ratio", "auto", aspect_ratio)                                             \
     code(bool, "archive-log", false, archive_log)                                                       \
     code(std::string, "custom-driver-name", "", custom_driver_name)                                     \
     code(int, "gpu-idx", 0, gpu_idx)                                                                    \
@@ -150,7 +143,6 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(bool, "export-textures", false, export_textures)                                               \
     code(bool, "export-as-png", true, export_as_png)                                                    \
     code(bool, "enable-cheats", true, enable_cheats)                                                    \
-    code(bool, "show-live-area-screen", false, show_live_area_screen)                                   \
     code(int, "audio-volume", 100, audio_volume)                                                        \
     code(bool, "ngs-enable", true, ngs_enable)                                                          \
     code(int, "sys-button", static_cast<int>(SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS), sys_button)          \
@@ -170,8 +162,6 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "user-id", std::string{}, user_id)                                                \
     code(bool, "user-auto-connect", false, auto_user_login)                                             \
     code(std::string, "user-lang", std::string{}, user_lang)                                            \
-    code(bool, "check-for-updates", false, check_for_updates)                                           \
-    code(int, "check-for-updates-mode", static_cast<int>(UPDATE_STARTUP_OFF), check_for_updates_mode)   \
     code(int, "file-loading-delay", 0, file_loading_delay)                                              \
     code(bool, "shader-cache", true, shader_cache)                                                      \
     code(uint64_t, "current-ime-lang", 4, current_ime_lang)                                             \

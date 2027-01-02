@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -61,7 +62,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -449,7 +450,9 @@ internal fun <T : Any> PagedTabStrip(
     icon: ((T) -> ImageVector)?,
     selectedTabFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    horizontalContentPadding: Dp = ScreenHorizontalPadding
+    horizontalContentPadding: Dp = ScreenHorizontalPadding,
+    /** For names of any length, as those of games: a longer one is cut. */
+    maxLabelWidth: Dp = Dp.Unspecified
 ) {
     val scroll = rememberScrollState()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -545,7 +548,7 @@ internal fun <T : Any> PagedTabStrip(
                 tabs.forEachIndexed { index, tab ->
                     PassingChip(
                         shape = shape,
-                        label = { TabLabel(label(tab)) },
+                        label = { TabLabel(label(tab), maxLabelWidth) },
                         leadingIcon = icon?.let { { TabIcon(it(tab)) } },
                         modifier = Modifier
                             .layoutId(PASSING)
@@ -559,7 +562,7 @@ internal fun <T : Any> PagedTabStrip(
                 FilterChip(
                     selected = tab == open && !moving,
                     onClick = { onSelected(tab) },
-                    label = { TabLabel(label(tab)) },
+                    label = { TabLabel(label(tab), maxLabelWidth) },
                     leadingIcon = icon?.let { { TabIcon(it(tab)) } },
                     shape = shape,
                     colors = colors,
@@ -609,7 +612,8 @@ internal fun <T : Any> PagedTabStrip(
 }
 
 @Composable
-private fun TabLabel(text: String) = Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+private fun TabLabel(text: String, maxWidth: Dp) =
+    Text(text, Modifier.widthIn(max = maxWidth), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun TabIcon(icon: ImageVector) = Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -142,14 +142,14 @@
     <string name="settings_tab_overlay">Controlli touch</string>
     <string name="settings_tab_controls">Controlli</string>
     <string name="settings_tab_system">Sistema</string>
-    <string name="settings_tab_advanced">Avanzate</string>
-    <string name="settings_tab_storage">Archiviazione</string>
     <string name="settings_tab_about">Informazioni</string>
     <string name="settings_core_graphics_title">Grafica</string>
     <string name="settings_core_input_title">Controlli a schermo</string>
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Modalità PSTV</string>
-    <string name="settings_core_stretch_display">Estendi l\'immagine a tutto lo schermo</string>
+    <string name="settings_aspect_ratio">Proporzioni</string>
+    <string name="settings_aspect_ratio_auto">Auto</string>
+    <string name="settings_aspect_ratio_stretch">Riempi</string>
     <string name="settings_frame_limit">Limite della frequenza dei fotogrammi</string>
     <string name="settings_frame_limit_auto">Auto</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -185,7 +185,7 @@
     <string name="settings_help_dialog_label">Guida impostazione</string>
     <string name="settings_help_dialog_tip">Cambia una sola opzione alla volta e prova la stessa scena di gioco per capire cosa migliora davvero.</string>
     <string name="settings_help_pstv_mode">Comunica ai giochi che girano su una PlayStation TV. Attivala solo per i giochi che ne hanno bisogno: altri possono funzionare peggio o non avviarsi.</string>
-    <string name="settings_help_stretch_display">Mostra il gioco su tutto lo schermo. Le bande nere spariscono, ma l\'immagine può apparire deformata, perché le proporzioni cambiano.</string>
+    <string name="settings_help_aspect_ratio">Come l\'immagine del gioco occupa lo schermo. Auto mantiene le proporzioni di PS Vita, quelle per cui il gioco è stato fatto. Con le altre l\'immagine è più larga o più stretta del dovuto, e Riempi usa tutto lo schermo senza bande nere.</string>
     <string name="settings_help_frame_limit">Limita quanti fotogrammi vengono mostrati (da 10 a 60 FPS). «Auto» non pone limiti e segue il ritmo del gioco stesso. La velocità del gioco non cambia: un limite più basso fa solo risparmiare batteria e riduce il calore.</string>
     <string name="settings_help_vsync">Mostra i fotogrammi al ritmo dello schermo, così l\'immagine non si spezza. In alcuni giochi può ridurre le prestazioni: disattivalo lì se gli FPS calano.</string>
     <string name="settings_help_high_accuracy">Disegna l\'immagine con più precisione e può correggere errori grafici, ma di solito riduce le prestazioni. Disattivala se un gioco è lento e si vede bene anche senza.</string>
@@ -205,8 +205,6 @@
     <string name="settings_reset_toast">%1$s: valore predefinito ripristinato</string>
     <string name="settings_packages_not_selected">Nessuna cartella selezionata</string>
     <string name="settings_packages_selected">Selezionata: %1$s</string>
-    <string name="settings_show_live_area_screen">Mostra schermata LiveArea</string>
-    <string name="settings_help_show_live_area_screen">Mostra la schermata LiveArea prima dell\'inizio del gioco, quando necessario.\n\nUsalo quando vuoi adattare l\'interfaccia dell\'emulatore o la presentazione di sistema nel gioco. Lascia il valore predefinito se non ti servono informazioni extra o cambiamenti visivi.</string>
     <string name="settings_app_language">Lingua dell\'app</string>
     <string name="settings_help_app_language">Lingua dell\'interfaccia di EmuCoreV. «Predefinita di sistema» segue la lingua del dispositivo. La lingua dei giochi non cambia.</string>
     <string name="settings_app_language_system">Predefinita di sistema</string>
@@ -283,8 +281,6 @@
     <string name="settings_help_archive_install_log">Tiene un log più dettagliato mentre si installa un gioco o un archivio. Attivalo solo se un\'installazione non riesce e vuoi capire perché.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Consente l\'integrazione dello stato di Discord quando disponibile.\n\nUsalo quando vuoi adattare l\'interfaccia dell\'emulatore o la presentazione di sistema nel gioco. Lascia il valore predefinito se non ti servono informazioni extra o cambiamenti visivi.</string>
-    <string name="settings_check_for_updates">Controlla aggiornamenti</string>
-    <string name="settings_help_check_for_updates">Mantiene abilitati i controlli degli aggiornamenti.\n\nUsalo quando vuoi adattare l\'interfaccia dell\'emulatore o la presentazione di sistema nel gioco. Lascia il valore predefinito se non ti servono informazioni extra o cambiamenti visivi.</string>
     <string name="settings_about_emucorev">Informazioni su EmuCoreV</string>
     <string name="settings_emulation_core">Core di emulazione</string>
     <string name="settings_developer">Sviluppatore</string>
@@ -387,7 +383,6 @@
     <string name="emulation_tab_session">Sessione</string>
     <string name="emulation_tab_overlay">Sovrimpressione</string>
     <string name="emulation_tab_graphics">Grafica</string>
-    <string name="emulation_tab_system">Sistema</string>
     <string name="emulation_menu_pause_desc">Metti in pausa o riprendi il gioco corrente senza uscirne.</string>
     <string name="emulation_menu_controls_desc">Mostra o nasconde i controlli su schermo.</string>
     <string name="emulation_menu_hide_controls">Nascondi controlli</string>
@@ -424,10 +419,7 @@
     <string name="emulation_exit_confirm_action">Esci</string>
     <string name="emulation_exit_cancel_action">Annulla</string>
     <string name="emulation_menu_overlay_live">Queste modifiche vengono applicate immediatamente.</string>
-    <string name="emulation_menu_next_launch">Queste modifiche avranno effetto al prossimo avvio del gioco.</string>
     <string name="settings_resolution_multiplier">Moltiplicatore di risoluzione</string>
-    <string name="settings_stretch_display_area">Estendi l\'immagine a tutto lo schermo</string>
-    <string name="settings_pstv_mode">Modalità PSTV</string>
     <string name="settings_app_language_spanish">Spagnolo</string>
     <string name="settings_app_language_french">Francese</string>
     <string name="settings_app_language_german">Tedesco</string>
@@ -621,8 +613,6 @@
     <string name="emulation_menu_section_display">Schermo</string>
     <string name="emulation_menu_section_performance">Prestazioni</string>
     <string name="emulation_menu_section_performance_desc">Compromessi tra velocità e precisione. Avranno effetto al prossimo avvio.</string>
-    <string name="emulation_menu_section_system">Sistema</string>
-    <string name="emulation_menu_section_system_desc">Comportamento di avvio e flag di piattaforma. Avranno effetto al prossimo avvio.</string>
     <string name="emulation_menu_section_session">Sessione</string>
     <string name="emulation_menu_section_session_desc">Metti in pausa ed esci dal gioco in corso.</string>
     <string name="emulation_tab_game">Gioco</string>
@@ -648,7 +638,6 @@
     <string name="settings_help_gamepad_vibration">Permette ai controller con vibrazione di vibrare durante il gioco.</string>
     <string name="settings_help_gamepad_swap_sticks">Scambia lo stick sinistro e quello destro. Utile per giochi o controller in cui funzionano in modo insolito.</string>
     <string name="settings_help_gamepad_invert_y">Inverte il movimento verticale dello stick, ad esempio per la telecamera o la mira.</string>
-    <string name="emulation_tab_gamepad">Gamepad</string>
     <string name="emulation_menu_section_gamepad">Controller fisico</string>
     <string name="emulation_menu_section_gamepad_desc">Zona morta, riassegnazione, vibrazione e stick del controller collegato.</string>
     <string name="emulation_menu_section_gamepad_disconnected">Collega un controller fisico per cambiare queste impostazioni.</string>
@@ -664,7 +653,6 @@
     <string name="game_manager_global_profile">Utilizzo delle impostazioni predefinite globali finché non modifichi un\'impostazione.</string>
     <string name="game_manager_reset_global">Usa le impostazioni generali</string>
     <string name="game_manager_reset_short">Ripristina</string>
-    <string name="game_manager_system_performance">Sistema e prestazioni</string>
     <string name="game_manager_psn_signed_in">Simula l\'accesso a PSN</string>
     <string name="game_manager_invert_left_x">Inverti l\'asse X dello stick sinistro</string>
     <string name="game_manager_invert_right_x">Inverti l\'asse X dello stick destro</string>
@@ -1463,7 +1451,6 @@
     <string name="core_update_reset_action">Ripristina impostazioni</string>
     <string name="core_update_reset_keep">Mantieni impostazioni</string>
     <string name="core_update_reset_done">Impostazioni ripristinate</string>
-    <string name="emulation_tab_savestates">Salvataggi</string>
     <string name="emulation_menu_section_savestates">Salvataggi</string>
     <string name="emulation_menu_section_savestates_desc">Gli snapshot dell\'emulatore sono indipendenti dai salvataggi di gioco. Salvataggio e caricamento rapido sono sempre disponibili dalla barra rapida.</string>
     <string name="emulation_savestate_slot_picker">Slot</string>
@@ -1737,7 +1724,6 @@
     <string name="shader_scope_game">Shader per il gioco</string>
     <string name="shader_scope_ingame">Shader nel gioco</string>
     <string name="shader_inherited">È in uso lo shader generale</string>
-    <string name="shader_use_global">Come nelle impostazioni generali</string>
     <string name="shader_enabled">Catena di shader</string>
     <string name="shader_unsupported">Per gli shader di RetroArch servono Vulkan e un dispositivo che li supporti.</string>
     <string name="shader_choose_preset">Preset</string>
@@ -2763,15 +2749,14 @@
     <string name="settings_look_tabs">Mostra come schede</string>
     <string name="settings_look_sections">Mostra come sezioni</string>
     <string name="settings_sections_hint">Scegli una sezione</string>
-    <string name="settings_section_general_desc">Lingue, tasto di conferma, modalità PS TV e altre opzioni di base</string>
-    <string name="settings_section_customization_desc">Tema, aspetto della libreria, sfondo della home e caratteri</string>
+    <string name="settings_section_general_desc">Lingue, tema, modalità PS TV e altre opzioni di base</string>
+    <string name="settings_section_customization_desc">Aspetto della libreria, sfondo della home, animazioni e caratteri</string>
     <string name="settings_section_graphics_desc">Driver GPU, risoluzione, filtri, texture e shader</string>
     <string name="settings_section_audio_desc">Volume, elaborazione del suono, suono dei trofei e microfono</string>
-    <string name="settings_section_overlay_desc">Statistiche sulle prestazioni e gamepad sullo schermo</string>
+    <string name="settings_section_statistics_desc">Frequenza dei fotogrammi, carico e altri dati sul gioco</string>
     <string name="settings_section_controls_desc">Pulsanti sullo schermo, gamepad e mappatura dei pulsanti</string>
     <string name="settings_section_camera_desc">Cosa vedono le fotocamere anteriore e posteriore della console</string>
-    <string name="settings_section_system_desc">Firmware, limite dei fotogrammi, funzioni di rete e PSN</string>
-    <string name="settings_section_advanced_desc">Formato degli screenshot e opzioni per sviluppatori</string>
+    <string name="settings_section_system_desc">Firmware, limite dei fotogrammi, rete, PSN e screenshot</string>
     <string name="settings_section_storage_desc">Cartella dei dati, backup, Google Drive e cache</string>
     <string name="settings_section_dual_screen_desc">Cosa mostrare sul secondo schermo</string>
     <string name="settings_section_updates_desc">Versione dell’app e ricerca di aggiornamenti</string>
@@ -2815,6 +2800,10 @@
     <string name="settings_frame_generation_off">Disattivata</string>
     <string name="settings_frame_generation_performance">Prestazioni</string>
     <string name="settings_frame_generation_quality">Qualità</string>
-    <string name="settings_frame_generation_global">Come nelle impostazioni generali</string>
     <string name="settings_help_frame_generation">Aggiunge fotogrammi tra quelli del gioco, così il movimento appare più fluido: 30 fps sembrano 60. Un gioco a 60 fps richiede uno schermo da 120 Hz.\n\nPrestazioni: carica meno il chip grafico, per dispositivi meno potenti. Nelle scene veloci le sbavature si notano di più.\nQualità: segue il movimento con più precisione e l\'immagine è più pulita, ma il carico è maggiore.\n\nAggiunge un piccolo ritardo (circa un fotogramma) e richiede V-Sync. Se il chip grafico non tiene il passo, la funzione si mette in pausa da sola per non rallentare il gioco.\n\nContatore FPS 30 → 60: quanti ne dà il gioco e quanti se ne vedono sullo schermo.</string>
+    <string name="setting_auto_is_general">«Auto»: come scelto nelle impostazioni generali.</string>
+    <string name="settings_home_swipes">Scorrimenti nella schermata principale</string>
+    <string name="settings_help_home_swipes">Apre la schermata scelta scorrendo a sinistra o a destra nella schermata principale. Il menu laterale si apre ancora scorrendo dal suo bordo e la fila dei giochi recenti scorre come prima.</string>
+    <string name="settings_home_swipe_left">Scorrimento a sinistra</string>
+    <string name="settings_home_swipe_right">Scorrimento a destra</string>
 </resources>

@@ -91,7 +91,7 @@ struct Config {
         bool export_textures = false;
         bool export_as_png = true;
         bool shader_cache = true;
-        bool stretch_the_display_area = false;
+        std::string aspect_ratio = "auto"; // a name of renderer/screen_area.h
         int file_loading_delay = 0;
         bool psn_signed_in = false;
         int sys_button = static_cast<int>(SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS);

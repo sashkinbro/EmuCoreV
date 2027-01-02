@@ -45,19 +45,6 @@ struct FirmwareState {
     bool font_package = false;
 };
 
-struct AdhocAddressOption {
-    std::string label;
-    std::string subnet_mask;
-};
-
-struct SettingsCommitResult {
-    bool affected_running_game = false;
-    bool runtime_settings_applied = false;
-    bool active_source_is_custom = false;
-    bool custom_config_created = false;
-    std::vector<config::RestartRequiredSetting> restart_required_settings;
-};
-
 /// Describes the state of the application to be run
 enum class AppRunType {
     /// Run type is unknown
@@ -72,8 +59,6 @@ void reset_app_state(EmuEnvState &state);
 bool late_init(EmuEnvState &state);
 void apply_renderer_config(EmuEnvState &emuenv);
 void apply_runtime_settings(EmuEnvState &emuenv);
-SettingsCommitResult commit_settings(EmuEnvState &emuenv, const Config &desired_cfg, const std::string &scope_app_path = {});
-SettingsCommitResult delete_custom_settings(EmuEnvState &emuenv, const std::string &scope_app_path);
 void set_current_config(EmuEnvState &emuenv, const std::string &app_path);
 void destroy(EmuEnvState &emuenv);
 
@@ -90,16 +75,11 @@ void reset_last_time_app_used(EmuEnvState &emuenv, const std::string &app_path);
 void delete_app(EmuEnvState &emuenv, const std::string &app_path);
 std::vector<AppEntry> get_apps(const EmuEnvState &emuenv);
 std::map<std::string, AppTime> get_user_app_times(const EmuEnvState &emuenv);
-int get_supported_memory_mapping_mask(const EmuEnvState &emuenv, int gpu_idx = -1);
-void ensure_camera_defaults(Config &cfg);
-std::vector<std::string> get_available_camera_names();
-std::vector<AdhocAddressOption> get_available_adhoc_address_options();
 
 bool set_app_info(EmuEnvState &emuenv, const std::string &app_path);
 void reset_controller_binding(EmuEnvState &emuenv);
 void reset_perf_metrics(EmuEnvState &emuenv);
 FirmwareState get_firmware_state(const EmuEnvState &emuenv);
-bool has_firmware_installed(const EmuEnvState &emuenv);
 bool ensure_current_user(EmuEnvState &emuenv);
 bool switch_emulator_path(EmuEnvState &emuenv, const fs::path &vita_fs_path);
 bool setup_game_launch(EmuEnvState &emuenv, const std::string &app_path, bool update_last_time_used = true);

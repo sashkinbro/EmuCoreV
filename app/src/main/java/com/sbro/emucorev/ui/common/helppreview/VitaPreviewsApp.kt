@@ -99,6 +99,53 @@ internal class DiscordCardDrawer(private val option: Int) : PreviewDrawer {
     }
 }
 
+// ---- Home screen ----
+
+/** The place a swipe leads to, over the whole screen: the rows of the settings, or the bubbles of the PS Vita mode. */
+private fun vaSwipeTarget(c: Canvas, bubbles: Boolean) {
+    val u = screen.width() / 20f
+    rr(c, screen.left, screen.top, screen.right, screen.bottom, 0f, if (bubbles) 0xFF1B3A6B.toInt() else APP_BG)
+    if (bubbles) {
+        for (i in 0 until 9) {
+            val x = screen.left + u * (4f + 6f * (i % 3)) + if (i / 3 % 2 == 0) 0f else u * 0.8f
+            dot(c, x, screen.top + u * (7f + 7f * (i / 3)), u * 2.3f, AudioAppKit.coverColor(i))
+        }
+        return
+    }
+    bar(c, screen.left + u * 2f, screen.top + u * 4f, u * 8f, u * 1f, INK)
+    for (i in 0 until 5) {
+        val y = screen.top + u * (7f + 5f * i)
+        rr(c, screen.left + u * 1.5f, y, screen.right - u * 1.5f, y + u * 4f, u, PANEL_HI)
+        bar(c, screen.left + u * 3f, y + u * 2f, u * (7f + i % 3), u * 0.8f, MUTED)
+        rr(c, screen.right - u * 6f, y + u * 1.1f, screen.right - u * 2.6f, y + u * 2.9f, u * 0.9f, if (i % 2 == 0) TEAL else FAINT)
+    }
+}
+
+/** Swipes on the home screen: without them the finger changes nothing, with them it brings in the chosen screen. */
+internal val vaHomeSwipes = PreviewDrawer { c, w, h, t, after, _, d ->
+    AudioAppKit.backdrop(c, w, h, d)
+    XaKit.closePhone(c, h, w / 2f)
+    val round = t / 3.2f
+    val toLeft = round.toInt() % 2 == 0
+    val p = frac(round)
+    val swipe = ease(smooth(0.15f, 0.45f, p))
+    val way = if (toLeft) -1f else 1f
+    val shown = if (after) swipe * (1f - smooth(0.9f, 1f, p)) else 0f
+    AudioAppKit.beginScreen(c)
+    c.save()
+    c.translate(way * shown * screen.width(), 0f)
+    AudioAppKit.home(c, screen, t)
+    c.translate(-way * screen.width(), 0f)
+    if (shown > 0f) vaSwipeTarget(c, bubbles = toLeft)
+    c.restore()
+    AudioAppKit.endScreen(c, false)
+    val seen = window(p, 0.05f, 0.14f, 0.5f, 0.6f)
+    if (seen > 0.05f) {
+        val x = screen.centerX() + way * lerp(-0.3f, 0.3f, swipe) * screen.width()
+        AudioAppKit.finger(c, x, h * 0.62f, h * 0.06f, seen)
+    }
+}
+
 // ---- Google Drive ----
 
 private fun wifiIcon(c: Canvas, x: Float, y: Float, s: Float, color: Int, lit: Int) {

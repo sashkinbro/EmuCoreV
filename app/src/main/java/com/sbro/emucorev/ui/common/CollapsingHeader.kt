@@ -42,10 +42,6 @@ internal class CollapsingHeaderState(gone: Float = 0f) : NestedScrollConnection 
     /** The bar stays where it is, whatever is scrolled. */
     internal var kept = false
 
-    fun show() {
-        gone = 0f
-    }
-
     internal suspend fun comeBack() {
         if (gone > 0f) animate(gone.coerceAtMost(height.toFloat()), 0f, animationSpec = tween(220)) { value, _ -> gone = value }
     }

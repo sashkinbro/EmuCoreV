@@ -245,7 +245,7 @@ private fun StatsScreenControls(
 private fun StatsScreenChoiceRow(title: String, description: String, gameManagerStyle: Boolean,
     onReset: () -> Unit, content: @Composable RowScope.() -> Unit) {
     if (gameManagerStyle) GameManagerChoiceContainer(title, description, onReset, content)
-    else SettingChoiceRow(title, description, onReset, content)
+    else SettingChoiceRow(title, description, onReset, content = content)
 }
 
 @Composable

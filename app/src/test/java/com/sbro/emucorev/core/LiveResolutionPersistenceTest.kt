@@ -35,26 +35,26 @@ class LiveResolutionPersistenceTest {
     @Test
     fun liveResolutionIsStoredInTheGameProfileTheNextLaunchReads() {
         val repository = VitaGameSettingsRepository(context)
-        repository.savePreservingDriverOverride(titleId, VitaCoreConfig(resolutionMultiplier = 1f))
+        repository.save(titleId, VitaCoreConfig(resolutionMultiplier = 1f))
         assertEquals(1f, repository.loadProfile(titleId).config.resolutionMultiplier)
 
         // what the in-game menu does after the core accepted 2.5x
         val running = repository.loadProfile(titleId).config
-        repository.savePreservingDriverOverride(titleId, running.copy(resolutionMultiplier = 2.5f))
+        repository.save(titleId, running.copy(resolutionMultiplier = 2.5f))
         assertEquals(2.5f, repository.loadProfile(titleId).config.resolutionMultiplier)
 
         // and back
         val back = repository.loadProfile(titleId).config.copy(resolutionMultiplier = 1f)
-        repository.savePreservingDriverOverride(titleId, back)
+        repository.save(titleId, back)
         assertEquals(1f, repository.loadProfile(titleId).config.resolutionMultiplier)
     }
 
     @Test
     fun otherSettingsSurviveAResolutionSave() {
         val repository = VitaGameSettingsRepository(context)
-        repository.savePreservingDriverOverride(titleId, VitaCoreConfig(frameLimit = 30, screenFilter = "Nearest"))
+        repository.save(titleId, VitaCoreConfig(frameLimit = 30, screenFilter = "Nearest"))
         val config = repository.loadProfile(titleId).config
-        repository.savePreservingDriverOverride(titleId, config.copy(resolutionMultiplier = 3f))
+        repository.save(titleId, config.copy(resolutionMultiplier = 3f))
         val reloaded = repository.loadProfile(titleId).config
         assertEquals(3f, reloaded.resolutionMultiplier)
         assertEquals(30, reloaded.frameLimit)

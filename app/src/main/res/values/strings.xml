@@ -124,7 +124,6 @@
     <string name="game_manager_global_profile">Using global defaults until you change a setting.</string>
     <string name="game_manager_reset_global">Use global defaults</string>
     <string name="game_manager_reset_short">Reset</string>
-    <string name="game_manager_system_performance">System and performance</string>
     <string name="game_manager_psn_signed_in">Emulate PSN signed-in state</string>
     <string name="game_manager_invert_left_x">Invert left stick X</string>
     <string name="game_manager_invert_right_x">Invert right stick X</string>
@@ -345,15 +344,15 @@
     <string name="settings_screenshot_format_none">Disabled</string>
     <string name="settings_screenshot_format_jpeg">JPEG</string>
     <string name="settings_screenshot_format_png">PNG</string>
-    <string name="settings_tab_advanced">Advanced</string>
-    <string name="settings_tab_storage">Storage</string>
     <string name="settings_tab_about">About</string>
     <string name="settings_tab_updates">Updates</string>
     <string name="settings_core_graphics_title">Graphics</string>
     <string name="settings_core_input_title">On-screen controls</string>
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Enable PSTV mode</string>
-    <string name="settings_core_stretch_display">Stretch display area</string>
+    <string name="settings_aspect_ratio">Aspect Ratio</string>
+    <string name="settings_aspect_ratio_auto">Auto</string>
+    <string name="settings_aspect_ratio_stretch">Fill</string>
     <string name="settings_frame_limit">Frame rate limit</string>
     <string name="settings_frame_limit_auto">Auto</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -447,7 +446,7 @@
     <string name="settings_help_dialog_label">Setting guide</string>
     <string name="settings_help_dialog_tip">Change one option at a time, then test the same game scene so you can see what really improved.</string>
     <string name="settings_help_pstv_mode">Tells games that they run on a PlayStation TV. Turn it on only for games that need it: other games may work worse or refuse to start.</string>
-    <string name="settings_help_stretch_display">Fills the whole screen with the picture. The black bars disappear, but the picture may look stretched, because its proportions change.</string>
+    <string name="settings_help_aspect_ratio">How the picture of the game lies on the screen. Auto keeps the proportions of the PS Vita, as the game was made. With the others the picture is wider or narrower than it should be, and Fill takes the whole screen without black bars.</string>
     <string name="settings_help_frame_limit">Limits how many frames are shown (10 to 60 FPS). Auto adds no limit and follows the game\'s own pacing. Game speed never changes; a lower limit only saves power and heat.</string>
     <string name="settings_help_vsync">Shows frames in step with the screen, so the picture does not tear. In some games it can lower performance; turn it off there if the frame rate drops.</string>
     <string name="settings_help_high_accuracy">Renders the picture more accurately and can fix graphics errors, but usually lowers performance. Turn it off if a game looks right without it and runs slowly.</string>
@@ -477,8 +476,6 @@
     <string name="settings_reset_toast">%1$s reset to default</string>
     <string name="settings_packages_not_selected">No folder selected</string>
     <string name="settings_packages_selected">Selected: %1$s</string>
-    <string name="settings_show_live_area_screen">Show live area screen</string>
-    <string name="settings_help_show_live_area_screen">Shows the LiveArea screen before the game starts when needed.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_app_language">App language</string>
     <string name="settings_help_app_language">Language of the EmuCoreV interface. “System default” follows the language of your device. The language of the games themselves does not change.</string>
     <string name="settings_app_language_system">System default</string>
@@ -604,8 +601,6 @@
     <string name="settings_help_archive_install_log">Writes more details to the log while a game or an archive is being installed. Turn it on only if an installation fails and you want to find out why.</string>
     <string name="settings_discord_rich_presence">Discord rich presence</string>
     <string name="settings_help_discord_rich_presence">Allows Discord status integration when available.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
-    <string name="settings_check_for_updates">Check for updates</string>
-    <string name="settings_help_check_for_updates">Keeps update checks enabled.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_about_emucorev">About EmuCoreV</string>
     <string name="settings_about_version">App version</string>
     <string name="settings_about_version_value">Version %1$s</string>
@@ -803,9 +798,7 @@
     <string name="emulation_tab_session">Session</string>
     <string name="emulation_tab_overlay">Overlay</string>
     <string name="emulation_tab_graphics">Graphics</string>
-    <string name="emulation_tab_system">System</string>
     <string name="emulation_tab_achievements">Achievements</string>
-    <string name="emulation_tab_gamepad">Gamepad</string>
     <string name="emulation_menu_pause_desc">Pause or resume the current game without leaving it.</string>
     <string name="emulation_quickbar_screenshot">Screenshot</string>
     <string name="emulation_quickbar_open_menu">Open menu</string>
@@ -818,8 +811,6 @@
     <string name="emulation_menu_section_display">Display</string>
     <string name="emulation_menu_section_performance">Performance</string>
     <string name="emulation_menu_section_performance_desc">Speed and accuracy trade-offs. Take effect on next launch.</string>
-    <string name="emulation_menu_section_system">System</string>
-    <string name="emulation_menu_section_system_desc">Boot behavior and platform flags. Take effect on next launch.</string>
     <string name="emulation_menu_section_session">Session</string>
     <string name="emulation_menu_section_session_desc">Pause and exit the current game.</string>
     <string name="emulation_menu_section_gamepad">Physical gamepad</string>
@@ -853,10 +844,7 @@
     <string name="emulation_exit_confirm_action">Exit</string>
     <string name="emulation_exit_cancel_action">Cancel</string>
     <string name="emulation_menu_overlay_live">These changes apply right away.</string>
-    <string name="emulation_menu_next_launch">These changes will apply the next time you launch the game.</string>
     <string name="settings_resolution_multiplier">Resolution multiplier</string>
-    <string name="settings_stretch_display_area">Stretch display area</string>
-    <string name="settings_pstv_mode">PSTV mode</string>
     <string name="settings_tab_customization">Customization</string>
     <string name="customization_preview_title">Preview</string>
     <string name="customization_preview_subtitle">Your library, tailored to you</string>
@@ -1463,7 +1451,6 @@
     <string name="controls_editor_group_buttons">Action buttons</string>
     <string name="controls_editor_opacity_value">Opacity %1$d%%</string>
     <!-- Save states -->
-    <string name="emulation_tab_savestates">Saves</string>
     <string name="emulation_menu_section_savestates">Saves</string>
     <string name="emulation_menu_section_savestates_desc">Emulator snapshots are independent from in-game saves. Quick save/load is always available from the quick bar.</string>
     <string name="emulation_savestate_slot_picker">Slot</string>
@@ -1737,7 +1724,6 @@
     <string name="shader_scope_game">Per-game shader</string>
     <string name="shader_scope_ingame">In-game shader</string>
     <string name="shader_inherited">Using the global shader</string>
-    <string name="shader_use_global">Use global setting</string>
     <string name="shader_enabled">Enable shader chain</string>
     <string name="shader_unsupported">RetroArch shaders require Vulkan and a device that supports them.</string>
     <string name="shader_choose_preset">Preset</string>
@@ -2795,15 +2781,14 @@
     <string name="settings_look_tabs">Show as tabs</string>
     <string name="settings_look_sections">Show as sections</string>
     <string name="settings_sections_hint">Choose a section</string>
-    <string name="settings_section_general_desc">Languages, confirm button, PS TV mode and other basics</string>
-    <string name="settings_section_customization_desc">Theme, library look, home background and fonts</string>
+    <string name="settings_section_general_desc">Languages, theme, PS TV mode and other basics</string>
+    <string name="settings_section_customization_desc">Library look, home background, animations and fonts</string>
     <string name="settings_section_graphics_desc">GPU driver, resolution, filters, textures and shaders</string>
     <string name="settings_section_audio_desc">Volume, sound processing, trophy sound and microphone</string>
-    <string name="settings_section_overlay_desc">Performance statistics and the on-screen gamepad</string>
+    <string name="settings_section_statistics_desc">Frame rate, load and other figures over the game</string>
     <string name="settings_section_controls_desc">On-screen buttons, gamepad and button mapping</string>
     <string name="settings_section_camera_desc">What the front and back cameras of the console see</string>
-    <string name="settings_section_system_desc">Firmware, frame limit, network features and PSN</string>
-    <string name="settings_section_advanced_desc">Screenshot format and developer options</string>
+    <string name="settings_section_system_desc">Firmware, frame limit, network, PSN and screenshots</string>
     <string name="settings_section_storage_desc">Data folder, backups, Google Drive and cache</string>
     <string name="settings_section_dual_screen_desc">What to show on the second display</string>
     <string name="settings_section_updates_desc">App version and checking for updates</string>
@@ -2847,6 +2832,10 @@
     <string name="settings_frame_generation_off">Off</string>
     <string name="settings_frame_generation_performance">Performance</string>
     <string name="settings_frame_generation_quality">Quality</string>
-    <string name="settings_frame_generation_global">As in general settings</string>
     <string name="settings_help_frame_generation">Adds extra frames between the frames of the game, so movement looks smoother: 30 fps looks like 60. A game at 60 fps needs a 120 Hz screen.\n\nPerformance: less load on the graphics chip, for weaker devices. Smudges in fast scenes are easier to notice.\nQuality: follows movement more precisely, so the picture is cleaner, but the load is higher.\n\nAdds a small delay (about one frame) and needs V-Sync. If the graphics chip cannot keep up, it pauses by itself so that the game does not slow down.\n\nFPS counter 30 → 60: what the game gives and what you see on the screen.</string>
+    <string name="setting_auto_is_general">“Auto”: as chosen in the general settings.</string>
+    <string name="settings_home_swipes">Swipes on the home screen</string>
+    <string name="settings_help_home_swipes">Opens a chosen screen with a swipe to the left or to the right on the home screen. The side menu still opens with a swipe from its edge, and the row of recent games scrolls as before.</string>
+    <string name="settings_home_swipe_left">Swipe to the left</string>
+    <string name="settings_home_swipe_right">Swipe to the right</string>
 </resources>

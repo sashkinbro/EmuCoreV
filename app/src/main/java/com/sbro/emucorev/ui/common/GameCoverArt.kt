@@ -148,12 +148,49 @@ fun GameCoverArt(
         Image(art.asImageBitmap(), contentDescription = contentDescription,
             contentScale = ContentScale.Fit, modifier = frame)
     } else {
-        Box(frame.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-            Text(fallbackTitle, autoSize = WholeWords(MaterialTheme.typography.bodySmall.fontSize), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
-        }
+        MissingCover(fallbackTitle, frame)
     }
+    }
+}
+
+@Composable
+private fun MissingCover(title: String, modifier: Modifier) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        Text(title, autoSize = WholeWords(MaterialTheme.typography.bodySmall.fontSize), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
+    }
+}
+
+/**
+ * The cover of a game of the catalogue by [coverUrl], its link to IGDB. Not [GameCoverArt], which looks in our own
+ * repository first: that one is for the games of the library.
+ */
+@Composable
+fun CatalogCoverArt(coverUrl: String?, title: String, modifier: Modifier = Modifier) {
+    val app = LocalContext.current.applicationContext
+    val repository = remember(app) { CoverArtRepository.get(app) }
+    val cacheVersion by repository.cacheVersion.collectAsState()
+    val memoryVersion by bitmapGeneration.version.collectAsState()
+    val retryVersion by repository.retryVersion.collectAsState()
+    BoxWithConstraints(modifier.aspectRatio(GameCoverAspectRatio)) {
+        val width = CoverImagePolicy.decodeWidthForCanvas(constraints.maxWidth)
+        val height = width * 3 / 2
+        var art by remember(coverUrl, cacheVersion, memoryVersion, width) {
+            mutableStateOf(repository.catalogCoverPath(coverUrl)?.let { path ->
+                bitmapGeneration.getIfCurrent(memoryVersion) { bitmapCache.get(bitmapKey(path, 0, VitaCoverStyle.FLAT, cacheVersion, width, height)) }
+            })
+        }
+        LaunchedEffect(coverUrl, cacheVersion, memoryVersion, width, retryVersion) {
+            if (art != null) return@LaunchedEffect
+            val path = repository.loadCatalogCover(coverUrl) ?: return@LaunchedEffect
+            art = coverLoads.decode {
+                withContext(Dispatchers.IO) { cachedDecode(app, path, 0, VitaCoverStyle.FLAT, cacheVersion, memoryVersion, width, height) }
+            }
+        }
+        val frame = Modifier.fillMaxSize()
+        art?.let { Image(it.asImageBitmap(), contentDescription = title, contentScale = ContentScale.Crop, modifier = frame) }
+            ?: MissingCover(title, frame)
     }
 }
 

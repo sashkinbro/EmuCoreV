@@ -124,7 +124,6 @@
     <string name="game_manager_global_profile">تا زمانی که تنظیمی را تغییر ندهید، از پیش‌فرض‌های کلی استفاده می‌شود.</string>
     <string name="game_manager_reset_global">استفاده از تنظیمات عمومی</string>
     <string name="game_manager_reset_short">بازنشانی</string>
-    <string name="game_manager_system_performance">سیستم و کارایی</string>
     <string name="game_manager_psn_signed_in">وانمود کردن ورود به PSN</string>
     <string name="game_manager_invert_left_x">برعکس کردن محور X استیک چپ</string>
     <string name="game_manager_invert_right_x">برعکس کردن محور X استیک راست</string>
@@ -345,15 +344,15 @@
     <string name="settings_screenshot_format_none">خاموش</string>
     <string name="settings_screenshot_format_jpeg">JPEG</string>
     <string name="settings_screenshot_format_png">PNG</string>
-    <string name="settings_tab_advanced">پیشرفته</string>
-    <string name="settings_tab_storage">حافظه</string>
     <string name="settings_tab_about">دربارهٔ برنامه</string>
     <string name="settings_tab_updates">به‌روزرسانی‌ها</string>
     <string name="settings_core_graphics_title">گرافیک</string>
     <string name="settings_core_input_title">کنترل‌های روی صفحه</string>
     <string name="settings_core_audio_title">صدا</string>
     <string name="settings_core_pstv_mode">حالت PSTV</string>
-    <string name="settings_core_stretch_display">کشیدن تصویر تا کل صفحه</string>
+    <string name="settings_aspect_ratio">نسبت تصویر</string>
+    <string name="settings_aspect_ratio_auto">خودکار</string>
+    <string name="settings_aspect_ratio_stretch">تمام صفحه</string>
     <string name="settings_frame_limit">محدودیت نرخ فریم</string>
     <string name="settings_frame_limit_auto">خودکار</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -447,7 +446,7 @@
     <string name="settings_help_dialog_label">راهنمای تنظیمات</string>
     <string name="settings_help_dialog_tip">هر بار یک گزینه را تغییر دهید، سپس همان صحنهٔ بازی را آزمایش کنید تا ببینید واقعاً چه چیزی بهتر شده است.</string>
     <string name="settings_help_pstv_mode">به بازی‌ها می‌گوید که روی PlayStation TV اجرا می‌شوند. فقط برای بازی‌هایی که لازمش دارند روشن کنید: بقیه ممکن است بدتر کار کنند یا اجرا نشوند.</string>
-    <string name="settings_help_stretch_display">تصویر را در کل صفحه نشان می‌دهد. نوارهای سیاه ناپدید می‌شوند اما تصویر ممکن است کشیده به نظر برسد چون نسبت‌هایش عوض می‌شود.</string>
+    <string name="settings_help_aspect_ratio">تصویر بازی چگونه روی صفحه قرار می‌گیرد. حالت خودکار نسبت تصویر PS Vita را همان‌طور که بازی ساخته شده نگه می‌دارد. با گزینه‌های دیگر تصویر پهن‌تر یا باریک‌تر از حالت درست می‌شود و گزینهٔ تمام صفحه کل صفحه را بدون نوار سیاه پر می‌کند.</string>
     <string name="settings_help_frame_limit">تعداد فریم‌هایی را که نشان داده می‌شود محدود می‌کند (10 تا 60 FPS). «خودکار» محدودیتی نمی‌گذارد و فریم‌ها با آهنگ خود بازی می‌آیند. سرعت بازی عوض نمی‌شود؛ حد پایین‌تر فقط باتری را نگه می‌دارد و گرما را کم می‌کند.</string>
     <string name="settings_help_vsync">فریم‌ها را هماهنگ با صفحه نشان می‌دهد تا تصویر پاره نشود. در بعضی بازی‌ها ممکن است کارایی را کم کند: اگر نرخ فریم افت کرد آنجا خاموشش کنید.</string>
     <string name="settings_help_high_accuracy">تصویر را دقیق‌تر می‌کشد و ممکن است خطاهای گرافیکی را درست کند اما معمولاً کارایی را کم می‌کند. اگر بازی کند است و بدون آن هم درست دیده می‌شود خاموشش کنید.</string>
@@ -477,8 +476,6 @@
     <string name="settings_reset_toast">%1$s: به پیش‌فرض برگشت</string>
     <string name="settings_packages_not_selected">پوشه‌ای انتخاب نشده است</string>
     <string name="settings_packages_selected">انتخاب‌شده: %1$s</string>
-    <string name="settings_show_live_area_screen">نمایش صفحه LiveArea</string>
-    <string name="settings_help_show_live_area_screen">در صورت نیاز، صفحه LiveArea را پیش از شروع بازی نمایش می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_app_language">زبان برنامه</string>
     <string name="settings_help_app_language">زبان رابط EmuCoreV. «پیش‌فرض سیستم» زبان دستگاه شماست. زبان خود بازی‌ها عوض نمی‌شود.</string>
     <string name="settings_app_language_system">پیش‌فرض سیستم</string>
@@ -604,8 +601,6 @@
     <string name="settings_help_archive_install_log">هنگام نصب بازی یا فایل فشرده جزئیات بیشتری در گزارش می‌نویسد. فقط وقتی نصب نمی‌شود و می‌خواهید دلیلش را بدانید روشنش کنید.</string>
     <string name="settings_discord_rich_presence">حضور غنی Discord</string>
     <string name="settings_help_discord_rich_presence">در صورت وجود، ادغام وضعیت Discord را فعال می‌کند.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
-    <string name="settings_check_for_updates">بررسی به‌روزرسانی‌ها</string>
-    <string name="settings_help_check_for_updates">بررسی به‌روزرسانی‌ها را فعال نگه می‌دارد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_about_emucorev">دربارهٔ EmuCoreV</string>
     <string name="settings_about_version">نسخهٔ برنامه</string>
     <string name="settings_about_version_value">نسخهٔ %1$s</string>
@@ -803,9 +798,7 @@
     <string name="emulation_tab_session">نشست</string>
     <string name="emulation_tab_overlay">اورلی</string>
     <string name="emulation_tab_graphics">گرافیک</string>
-    <string name="emulation_tab_system">سیستم</string>
     <string name="emulation_tab_achievements">دستاوردها</string>
-    <string name="emulation_tab_gamepad">دسته</string>
     <string name="emulation_menu_pause_desc">بازی فعلی را بدون خروج از آن مکث یا ادامه دهید.</string>
     <string name="emulation_quickbar_screenshot">اسکرین‌شات</string>
     <string name="emulation_quickbar_open_menu">باز کردن منو</string>
@@ -818,8 +811,6 @@
     <string name="emulation_menu_section_display">نمایش</string>
     <string name="emulation_menu_section_performance">عملکرد</string>
     <string name="emulation_menu_section_performance_desc">توازن سرعت و دقت. در اجرای بعدی اعمال می‌شود.</string>
-    <string name="emulation_menu_section_system">سیستم</string>
-    <string name="emulation_menu_section_system_desc">رفتار راه‌اندازی و پرچم‌های پلتفرم. در اجرای بعدی اعمال می‌شود.</string>
     <string name="emulation_menu_section_session">نشست</string>
     <string name="emulation_menu_section_session_desc">مکث کردن و خروج از بازی فعلی.</string>
     <string name="emulation_menu_section_gamepad">دستهٔ فیزیکی</string>
@@ -853,10 +844,7 @@
     <string name="emulation_exit_confirm_action">خروج</string>
     <string name="emulation_exit_cancel_action">لغو</string>
     <string name="emulation_menu_overlay_live">این تغییرات بلافاصله اعمال می‌شوند.</string>
-    <string name="emulation_menu_next_launch">این تغییرها دفعهٔ بعد که بازی را اجرا کنید اعمال می‌شوند.</string>
     <string name="settings_resolution_multiplier">ضریب تفکیک‌پذیری</string>
-    <string name="settings_stretch_display_area">کشیدن تصویر تا کل صفحه</string>
-    <string name="settings_pstv_mode">حالت PSTV</string>
     <string name="settings_tab_customization">شخصی‌سازی</string>
     <string name="customization_preview_title">پیش‌نمایش</string>
     <string name="customization_preview_subtitle">کتابخانهٔ شما به سلیقهٔ خودتان</string>
@@ -1463,7 +1451,6 @@
     <string name="controls_editor_group_buttons">دکمه‌های عملکرد</string>
     <string name="controls_editor_opacity_value">کدری %1$d%%</string>
     <!-- Save states -->
-    <string name="emulation_tab_savestates">ذخیره‌ها</string>
     <string name="emulation_menu_section_savestates">ذخیره‌ها</string>
     <string name="emulation_menu_section_savestates_desc">عکس‌های لحظه‌ای شبیه‌ساز مستقل از ذخیره‌های درون‌بازی هستند. ذخیره/بارگذاری سریع همیشه از نوار سریع در دسترس است.</string>
     <string name="emulation_savestate_slot_picker">اسلات</string>
@@ -1737,7 +1724,6 @@
     <string name="shader_scope_game">شیدر این بازی</string>
     <string name="shader_scope_ingame">شیدر هنگام بازی</string>
     <string name="shader_inherited">از شیدر عمومی استفاده می‌شود</string>
-    <string name="shader_use_global">استفاده از تنظیم عمومی</string>
     <string name="shader_enabled">زنجیرهٔ شیدر</string>
     <string name="shader_unsupported">شیدرهای RetroArch به Vulkan و دستگاهی که از آن‌ها پشتیبانی کند نیاز دارند.</string>
     <string name="shader_choose_preset">پیش‌تنظیم</string>
@@ -2759,15 +2745,14 @@
     <string name="settings_look_tabs">نمایش به شکل زبانه</string>
     <string name="settings_look_sections">نمایش به شکل بخش</string>
     <string name="settings_sections_hint">یک بخش را انتخاب کنید</string>
-    <string name="settings_section_general_desc">زبان‌ها، دکمهٔ تأیید، حالت PS TV و گزینه‌های پایهٔ دیگر</string>
-    <string name="settings_section_customization_desc">تم، ظاهر کتابخانه، پس‌زمینهٔ خانه و قلم‌ها</string>
+    <string name="settings_section_general_desc">زبان‌ها، تم، حالت PS TV و گزینه‌های پایهٔ دیگر</string>
+    <string name="settings_section_customization_desc">ظاهر کتابخانه، پس‌زمینهٔ خانه، پویانمایی‌ها و قلم‌ها</string>
     <string name="settings_section_graphics_desc">درایور GPU، وضوح، فیلترها، بافت‌ها و شیدرها</string>
     <string name="settings_section_audio_desc">بلندی صدا، پردازش صدا، صدای تروفی و میکروفون</string>
-    <string name="settings_section_overlay_desc">آمار عملکرد و دستهٔ بازی روی صفحه</string>
+    <string name="settings_section_statistics_desc">نرخ فریم، بار پردازشی و اعداد دیگر روی بازی</string>
     <string name="settings_section_controls_desc">دکمه‌های روی صفحه، دستهٔ بازی و نگاشت دکمه‌ها</string>
     <string name="settings_section_camera_desc">آنچه دوربین‌های جلو و پشت کنسول می‌بینند</string>
-    <string name="settings_section_system_desc">میان‌افزار، محدودیت فریم، امکانات شبکه و PSN</string>
-    <string name="settings_section_advanced_desc">قالب اسکرین‌شات و گزینه‌های توسعه‌دهندگان</string>
+    <string name="settings_section_system_desc">میان‌افزار، محدودیت فریم، شبکه، PSN و نماگرفت‌ها</string>
     <string name="settings_section_storage_desc">پوشهٔ داده‌ها، پشتیبان‌ها، Google Drive و حافظهٔ پنهان</string>
     <string name="settings_section_dual_screen_desc">آنچه روی صفحهٔ دوم نشان داده می‌شود</string>
     <string name="settings_section_updates_desc">نسخهٔ برنامه و بررسی به‌روزرسانی</string>
@@ -2811,6 +2796,10 @@
     <string name="settings_frame_generation_off">خاموش</string>
     <string name="settings_frame_generation_performance">کارایی</string>
     <string name="settings_frame_generation_quality">کیفیت</string>
-    <string name="settings_frame_generation_global">مانند تنظیمات عمومی</string>
     <string name="settings_help_frame_generation">بین فریم‌های بازی فریم‌های بیشتری اضافه می‌کند تا حرکت روان‌تر دیده شود: ۳۰ فریم بر ثانیه مانند ۶۰. بازی ۶۰ فریمی به صفحهٔ ۱۲۰ هرتز نیاز دارد.\n\n«کارایی»: بار کمتری روی تراشهٔ گرافیکی دارد و برای دستگاه‌های ضعیف‌تر است. در صحنه‌های سریع لکه‌ها بیشتر دیده می‌شوند.\n«کیفیت»: حرکت را دقیق‌تر دنبال می‌کند و تصویر تمیزتر است، اما بار بیشتر است.\n\nکمی تأخیر (حدود یک فریم) اضافه می‌کند و به V-Sync نیاز دارد. اگر تراشهٔ گرافیکی نرسد، خودش موقتاً متوقف می‌شود تا بازی کند نشود.\n\nشمارندهٔ FPS ⁦30 → 60⁩: آنچه بازی می‌دهد و آنچه روی صفحه دیده می‌شود.</string>
+    <string name="setting_auto_is_general">«خودکار»: همان که در تنظیمات عمومی انتخاب شده است.</string>
+    <string name="settings_home_swipes">کشیدن در صفحهٔ اصلی</string>
+    <string name="settings_help_home_swipes">با کشیدن به چپ یا راست در صفحهٔ اصلی، صفحهٔ انتخابی شما باز می‌شود. منوی کناری همچنان با کشیدن از لبهٔ خودش باز می‌شود و ردیف بازی‌های اخیر مانند قبل حرکت می‌کند.</string>
+    <string name="settings_home_swipe_left">کشیدن به چپ</string>
+    <string name="settings_home_swipe_right">کشیدن به راست</string>
 </resources>

@@ -166,23 +166,6 @@ class InputOverlay(context: Context) {
         }
     }
 
-    fun resetButtonPlacement() {
-        persistConfig(
-            latestConfig.copy(
-                overlayScale = DEFAULT_OVERLAY_SCALE,
-                overlayOpacity = DEFAULT_OVERLAY_OPACITY
-            )
-        )
-    }
-
-    fun setScale(scale: Float) {
-        persistConfig(latestConfig.copy(overlayScale = scale))
-    }
-
-    fun setOpacity(opacity: Int) {
-        persistConfig(latestConfig.copy(overlayOpacity = opacity.coerceIn(10, 100)))
-    }
-
     fun dispose() {
         synchronized(remapLock) {
             rawPad = InputRemapper.PadState.NEUTRAL
@@ -194,14 +177,6 @@ class InputOverlay(context: Context) {
             attach = ::attachController,
             detach = ::detachController
         )
-    }
-
-    private fun persistConfig(config: VitaCoreConfig) {
-        latestConfig = config
-        overlayScale = config.overlayScale
-        overlayOpacity = config.overlayOpacity.coerceIn(10, 100)
-        repository.savePreservingDriverOverride(emulator?.currentGameIdOrIntent().orEmpty(), config)
-        syncControllerAttachment()
     }
 
     private fun syncControllerAttachment() {
@@ -247,9 +222,6 @@ class InputOverlay(context: Context) {
         const val OVERLAY_MASK_BASIC = 1
         const val OVERLAY_MASK_L2R2 = 2
         const val OVERLAY_MASK_TOUCH_SCREEN_SWITCH = 4
-
-        private const val DEFAULT_OVERLAY_SCALE = 0.9f
-        private const val DEFAULT_OVERLAY_OPACITY = 100
     }
 
     object ControlId {

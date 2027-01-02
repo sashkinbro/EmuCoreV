@@ -96,27 +96,29 @@ Java_com_sbro_emucorev_core_vita_Emulator_setMicrophoneSuspended(
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_applyRuntimeCoreSettings(
-    JNIEnv * /*env*/,
+    JNIEnv *env,
     jobject /*thiz*/,
     jboolean vSync,
-    jboolean stretchDisplayArea,
+    jstring aspectRatio,
     jint frameLimit,
-    jboolean showCompileShaders,
-    jboolean pstvMode) {
+    jboolean showCompileShaders) {
+    const char *ratio_name = aspectRatio ? env->GetStringUTFChars(aspectRatio, nullptr) : nullptr;
+    const std::string aspect_ratio = ratio_name ? ratio_name : "auto";
+    if (ratio_name)
+        env->ReleaseStringUTFChars(aspectRatio, ratio_name);
     std::lock_guard lock(emucorev::savestate::save_state_operation_mutex()); // the session can be started, loaded into or ended meanwhile
     if (auto *emuenv = ecv::session().emuenv()) {
         auto &cfg = emuenv->cfg;
         auto &current = cfg.current_config;
 
         current.v_sync = vSync == JNI_TRUE;
-        current.stretch_the_display_area = stretchDisplayArea == JNI_TRUE;
+        current.aspect_ratio = aspect_ratio;
         // 0 = Auto (no limit of ours); any other value is clamped to 10..60 FPS (matches FrameLimit.kt).
         // Only presentation is limited; the guest keeps its own pacing.
         const int normalized_frame_limit = frameLimit <= 0 ? 0 : std::clamp<int>(frameLimit, 10, 60);
         renderer::app_frame_limit().store(normalized_frame_limit, std::memory_order_relaxed);
         if (emuenv->renderer)
             emuenv->renderer->frame_limit.store(renderer::combined_frame_limit(), std::memory_order_relaxed);
-        current.pstv_mode = pstvMode == JNI_TRUE;
         current.show_compile_shaders = showCompileShaders == JNI_TRUE;
 
         app::apply_runtime_settings(*emuenv);

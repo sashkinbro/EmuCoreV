@@ -6,8 +6,10 @@
 package com.sbro.emucorev.ui.emulation
 
 import com.sbro.emucorev.ui.common.frameGenerationLabel
+import com.sbro.emucorev.ui.common.helpWithAuto
 import com.sbro.emucorev.ui.common.touchThroughLabel
 import com.sbro.emucorev.ui.common.WholeWords
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.sbro.emucorev.ui.common.focusFrame
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -32,7 +34,6 @@ import com.sbro.emucorev.ui.common.GameFrameRateMenuState
 import com.sbro.emucorev.ui.common.GameFrameRateUi
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.common.GameCoverArt
-import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,7 +49,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,10 +68,8 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.SettingsSuggest
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -94,7 +92,6 @@ import androidx.compose.material3.HorizontalDivider
 import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.common.SyncedSlider
@@ -138,6 +135,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbro.emucorev.R
+import com.sbro.emucorev.ui.common.Badges
+import com.sbro.emucorev.ui.common.aspectRatioBadges
 import com.sbro.emucorev.core.FrameLimit
 import com.sbro.emucorev.core.LiveGraphicsSettings
 import com.sbro.emucorev.core.CHEATS_ENABLED
@@ -161,7 +160,6 @@ import com.sbro.emucorev.ui.cheats.category
 import com.sbro.emucorev.ui.shaders.RetroArchShaderFeaturePanel
 import com.sbro.emucorev.ui.shaders.RetroArchShaderUiContext
 import com.sbro.emucorev.ui.theme.neon.LocalNeonTheme
-import com.sbro.emucorev.ui.theme.LocalCustomizationSettings
 import com.sbro.emucorev.ui.theme.neon.NeonCrtOverlay
 import com.sbro.emucorev.ui.theme.neon.neonAccentColor
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
@@ -510,7 +508,7 @@ private fun MenuScrollableContent(
         )
         }
     }
-    if (selectedTab == EmulationMenuTab.SaveStates) {
+    if (selectedTab == EmulationMenuTab.Game) {
         // Fixed footer outside the scrolling column so Save/Load/Delete never need a scroll to be reached.
         SaveStateActionBar(
             saveStates = saveStates,
@@ -543,28 +541,18 @@ private fun MenuSelectedContent(
             EmulationMenuTab.Game -> GameTab(
                 gameId = gameId,
                 config = config,
-                callbacks = callbacks
-            )
-            EmulationMenuTab.SaveStates -> SaveStatesTab(
-                gameId = gameId,
                 saveStates = saveStates,
                 callbacks = callbacks,
                 saveActionFocus = saveActionFocus
             )
-            EmulationMenuTab.Controls -> ControlsTab(config = config, controlsVisible = controlsVisible, callbacks = callbacks)
-            EmulationMenuTab.Display -> DisplayTab(config = config, callbacks = callbacks)
+            EmulationMenuTab.Controls -> ControlsTab(config, controlsVisible, physicalGamepadConnected, callbacks)
+            EmulationMenuTab.Display -> DisplayTab(gameId = gameId, config = config, callbacks = callbacks)
             EmulationMenuTab.Shaders -> RetroArchShaderFeaturePanel(
                 context = RetroArchShaderUiContext.IN_GAME,
                 titleId = gameId
             )
             EmulationMenuTab.Cheats -> if (cheatsAvailable) CheatsTab(gameId = gameId, cheats = cheats, callbacks = callbacks)
-            EmulationMenuTab.System -> SystemTab(config = config, callbacks = callbacks)
             EmulationMenuTab.Achievements -> AchievementsTab(gameId = gameId)
-            EmulationMenuTab.Gamepad -> GamepadTab(
-                config = config,
-                physicalGamepadConnected = physicalGamepadConnected,
-                callbacks = callbacks
-            )
         }
         Spacer(modifier = Modifier.height(2.dp))
     }
@@ -572,25 +560,29 @@ private fun MenuSelectedContent(
 
 /** The tab beside this one, for the shoulder buttons of a gamepad. */
 private fun EmulationMenuTab.step(by: Int): EmulationMenuTab =
-    EmulationMenuTab.entries.let { it[(ordinal + by + it.size) % it.size] }
+    EmulationMenuTab.shown.let { it[(it.indexOf(this) + by + it.size) % it.size] }
 
-private enum class EmulationMenuTab {
-    Game,
-    SaveStates,
-    Controls,
-    Display,
-    Shaders,
-    Cheats,
-    System,
-    Achievements,
-    Gamepad
+internal enum class EmulationMenuTab(@param:StringRes val title: Int, val icon: ImageVector) {
+    Game(R.string.emulation_tab_game, Icons.Rounded.Menu),
+    Controls(R.string.emulation_tab_controls, Icons.Rounded.Gamepad),
+    Display(R.string.emulation_tab_display, Icons.Rounded.Fullscreen),
+    Shaders(R.string.shader_scope_ingame, Icons.Rounded.Gradient),
+    Cheats(R.string.emulation_tab_cheats, Icons.Rounded.AutoFixHigh),
+    Achievements(R.string.emulation_tab_achievements, Icons.Rounded.EmojiEvents);
+
+    companion object {
+        /** The tabs this build has. */
+        val shown: List<EmulationMenuTab> = entries.filter { it != Cheats || CHEATS_ENABLED }
+    }
 }
 
 @Composable
 private fun GameTab(
     gameId: String,
     config: VitaCoreConfig,
-    callbacks: EmulationMenuCallbacks
+    saveStates: SaveStateMenuState,
+    callbacks: EmulationMenuCallbacks,
+    saveActionFocus: FocusRequester
 ) {
     MenuTopAction(
         icon = Icons.AutoMirrored.Rounded.MenuBook,
@@ -598,12 +590,7 @@ private fun GameTab(
         onClick = callbacks.onOpenGuide,
         modifier = Modifier.fillMaxWidth()
     )
-    MenuSection(title = stringResource(R.string.stats_title), subtitle = "", badge = null) {
-        com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(compact = true, showTitle = false, titleId = gameId,
-            scrollBleed = LocalMenuScrollInset.current,
-            textPrimary = emulationMenuPalette().textPrimary, textSecondary = emulationMenuPalette().textSecondary,
-            rowBackground = emulationMenuPalette().row)
-    }
+    SaveStatesSection(gameId = gameId, saveStates = saveStates, callbacks = callbacks, saveActionFocus = saveActionFocus)
     MenuSection(
         title = stringResource(R.string.emulation_menu_section_now),
         subtitle = stringResource(R.string.emulation_menu_section_now_desc),
@@ -703,7 +690,12 @@ private fun CheatsTab(gameId: String, cheats: VitaCheatSnapshot, callbacks: Emul
 }
 
 @Composable
-private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callbacks: EmulationMenuCallbacks) {
+private fun ControlsTab(
+    config: VitaCoreConfig,
+    controlsVisible: Boolean,
+    physicalGamepadConnected: Boolean,
+    callbacks: EmulationMenuCallbacks
+) {
     if (touchSettingsShown()) MenuSection(
         title = stringResource(R.string.emulation_menu_section_touch),
         subtitle = stringResource(R.string.emulation_menu_section_touch_desc),
@@ -753,7 +745,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
         val throughChoices = listOf(null, true, false)
         MenuChipRow(
             label = stringResource(R.string.controls_touch_through),
-            help = stringResource(R.string.controls_touch_through_desc),
+            help = helpWithAuto(R.string.controls_touch_through_desc),
             selected = throughChoices.indexOf(callbacks.touchThroughOverride),
             options = throughChoices.mapIndexed { index, choice -> index to stringResource(touchThroughLabel(choice)) },
             onSelected = { callbacks.onTouchThrough(throughChoices[it]) }
@@ -777,6 +769,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
             onValueChange = { callbacks.onOverlayOpacity(it.roundToInt()) }
         )
     }
+    GamepadSection(config, physicalGamepadConnected, callbacks)
     MenuSection(
         title = stringResource(R.string.settings_keyboard_mouse_section),
         subtitle = stringResource(R.string.settings_keyboard_mouse_game_desc),
@@ -792,7 +785,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
 }
 
 @Composable
-private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks) {
+private fun DisplayTab(gameId: String, config: VitaCoreConfig, callbacks: EmulationMenuCallbacks) {
     rememberSecondaryDisplay()?.let { SecondaryDisplaySettingsRows(it) }
     // Only options the running session can apply immediately are offered (see LiveGraphicsSettings).
     val live = remember(callbacks.liveResolutionLimit) {
@@ -809,9 +802,7 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
                 help = stringResource(R.string.settings_help_resolution),
                 selected = LiveGraphicsSettings.resolutionIndex(LiveGraphicsSettings.displayedResolution(
                     config.resolutionMultiplier, callbacks.liveResolution, callbacks.liveResolutionLimit)),
-                options = LiveGraphicsSettings.resolutionChoices(callbacks.liveResolutionLimit).map {
-                    LiveGraphicsSettings.resolutionIndex(it) to LiveGraphicsSettings.formatResolution(it)
-                },
+                options = LiveGraphicsSettings.resolutionBadges(callbacks.liveResolutionLimit),
                 enabled = !callbacks.resolutionApplying,
                 onSelected = { callbacks.onResolutionMultiplier(LiveGraphicsSettings.resolutionAtIndex(it)) }
             )
@@ -840,18 +831,21 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
             val modes = listOf<String?>(null) + LiveGraphicsSettings.frameGenerationModes
             MenuChipRow(
                 label = stringResource(R.string.settings_frame_generation),
-                help = stringResource(R.string.settings_help_frame_generation),
+                help = helpWithAuto(R.string.settings_help_frame_generation),
                 selected = modes.indexOf(callbacks.frameGenerationOverride),
                 options = modes.mapIndexed { index, mode -> index to stringResource(frameGenerationLabel(mode)) },
                 onSelected = { callbacks.onFrameGeneration(modes[it]) }
             )
         }
-        MenuToggleRow(
-            label = stringResource(R.string.settings_stretch_display_area),
-            help = stringResource(R.string.settings_help_stretch_display),
-            checked = config.stretchDisplayArea,
-            onCheckedChange = callbacks.onStretchDisplay
-        )
+        if (LiveGraphicsSettings.Option.ASPECT_RATIO in live) {
+            MenuChipRow(
+                label = stringResource(R.string.settings_aspect_ratio),
+                help = stringResource(R.string.settings_help_aspect_ratio),
+                selected = config.aspectRatio,
+                options = aspectRatioBadges(),
+                onSelected = callbacks.onAspectRatio
+            )
+        }
     }
 
     MenuSection(
@@ -881,27 +875,16 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
             onCheckedChange = callbacks.onShowShaderNotice
         )
     }
-}
-
-@Composable
-private fun SystemTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks) {
-    MenuSection(
-        title = stringResource(R.string.emulation_menu_section_system),
-        subtitle = "",
-        badge = null
-    ) {
-        MenuToggleRow(
-            label = stringResource(R.string.settings_pstv_mode),
-            help = stringResource(R.string.settings_help_pstv_mode),
-            subtitle = stringResource(R.string.emulation_menu_next_launch),
-            checked = config.pstvMode,
-            onCheckedChange = callbacks.onPstvMode
-        )
+    MenuSection(title = stringResource(R.string.stats_title), subtitle = "", badge = null) {
+        com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(compact = true, showTitle = false, titleId = gameId,
+            scrollBleed = LocalMenuScrollInset.current,
+            textPrimary = emulationMenuPalette().textPrimary, textSecondary = emulationMenuPalette().textSecondary,
+            rowBackground = emulationMenuPalette().row)
     }
 }
 
 @Composable
-private fun SaveStatesTab(
+private fun SaveStatesSection(
     gameId: String,
     saveStates: SaveStateMenuState,
     callbacks: EmulationMenuCallbacks,
@@ -1169,7 +1152,7 @@ private fun formatSaveStateSize(bytes: Long): String {
 }
 
 @Composable
-private fun GamepadTab(
+private fun GamepadSection(
     config: VitaCoreConfig,
     physicalGamepadConnected: Boolean,
     callbacks: EmulationMenuCallbacks
@@ -1818,25 +1801,8 @@ private data class EmulationMenuTabItem(
 )
 
 @Composable
-private fun emulationMenuTabs(): List<EmulationMenuTabItem> = listOf(
-    EmulationMenuTabItem(EmulationMenuTab.Game, stringResource(R.string.emulation_tab_game), Icons.Rounded.Menu),
-    EmulationMenuTabItem(EmulationMenuTab.SaveStates, stringResource(R.string.emulation_tab_savestates), Icons.Rounded.Save),
-    EmulationMenuTabItem(EmulationMenuTab.Controls, stringResource(R.string.emulation_tab_controls), Icons.Rounded.TouchApp),
-    EmulationMenuTabItem(EmulationMenuTab.Display, stringResource(R.string.emulation_tab_display), Icons.Rounded.Fullscreen),
-    EmulationMenuTabItem(EmulationMenuTab.Shaders, stringResource(R.string.shader_scope_ingame), Icons.Rounded.Gradient),
-    EmulationMenuTabItem(EmulationMenuTab.Cheats, stringResource(R.string.emulation_tab_cheats), Icons.Rounded.AutoFixHigh),
-    EmulationMenuTabItem(EmulationMenuTab.System, stringResource(R.string.emulation_tab_system), Icons.Rounded.SettingsSuggest),
-    EmulationMenuTabItem(
-        EmulationMenuTab.Achievements,
-        stringResource(R.string.emulation_tab_achievements),
-        Icons.Rounded.EmojiEvents
-    ),
-    EmulationMenuTabItem(
-        EmulationMenuTab.Gamepad,
-        stringResource(R.string.emulation_tab_gamepad),
-        Icons.Rounded.SportsEsports
-    )
-).filter { it.tab != EmulationMenuTab.Cheats || CHEATS_ENABLED }
+private fun emulationMenuTabs(): List<EmulationMenuTabItem> =
+    EmulationMenuTab.shown.map { EmulationMenuTabItem(it, stringResource(it.title), it.icon) }
 
 /** Callbacks bag вЂ” keeps `EmulationGameMenu` signature compact and testable. */
 data class EmulationMenuCallbacks(
@@ -1864,13 +1830,12 @@ data class EmulationMenuCallbacks(
     val resolutionApplying: Boolean = false,
     /** Resolution the session renders right now (0 = unknown); the chip shows this, not the stored profile value. */
     val liveResolution: Float = 0f,
-    val onStretchDisplay: (Boolean) -> Unit,
+    val onAspectRatio: (String) -> Unit,
     val onFrameLimit: (Int) -> Unit,
     /** The running game's frame-rate mode (game default / 30 / 60), switched live. */
     val frameRate: GameFrameRateMenuState = GameFrameRateMenuState(),
     val onFrameRateMode: (GameFrameRateMode) -> Unit = {},
     val onShowShaderNotice: (Boolean) -> Unit,
-    val onPstvMode: (Boolean) -> Unit,
     val onGamepadDeadzone: (Float) -> Unit,
     val onGamepadAnalogMultiplier: (Float) -> Unit,
     val onGamepadTriggerThreshold: (Float) -> Unit,
@@ -2282,15 +2247,16 @@ private fun MenuFrameRateRow(state: GameFrameRateMenuState, onSelected: (GameFra
 }
 
 @Composable
-private fun MenuChipRow(
+private fun <T> MenuChipRow(
     label: String,
     help: String?,
-    selected: Int,
-    options: List<Pair<Int, String>>,
+    selected: T,
+    options: List<Pair<T, String>>,
     enabled: Boolean = true,
-    onSelected: (Int) -> Unit
+    onSelected: (T) -> Unit
 ) {
     val palette = emulationMenuPalette()
+    val scroll = rememberScrollState()
     NameAndChoices(10.dp) {
         TitleWithHelp(
             text = label,
@@ -2304,21 +2270,11 @@ private fun MenuChipRow(
                 .fillMaxWidth()
                 .tvFocusGroup()
                 .horizontalBleed(LocalMenuScrollInset.current)
-                .fadingHorizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(scroll)
                 .padding(horizontal = LocalMenuScrollInset.current),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            options.forEach { (value, text) ->
-                FilterChip(
-                    modifier = Modifier.tvChosen(selected == value),
-                    colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                    shape = neonChipShape(),
-                    selected = selected == value,
-                    onClick = { onSelected(value) },
-                    enabled = enabled,
-                    label = { Text(text) }
-                )
-            }
+            Badges(options, selected, scroll, enabled, onSelected)
         }
     }
 }

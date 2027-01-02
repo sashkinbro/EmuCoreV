@@ -21,7 +21,7 @@ internal val vitaKindPreviews: List<KindPreview> = listOf(
         labelText = previewTexts("Nearest", "Bilinear")),
     KindPreview(R.string.settings_help_vsync, HelpPreviewKind.VSync, OFF_ON),
     KindPreview(R.string.settings_help_frame_generation, HelpPreviewKind.FrameLimiter, labelText = previewTexts("30", "60")),
-    KindPreview(R.string.settings_help_stretch_display, HelpPreviewKind.AspectRatio, OFF_ON),
+    KindPreview(R.string.settings_help_aspect_ratio, HelpPreviewKind.AspectRatio),
     KindPreview(R.string.settings_help_frame_limit, HelpPreviewKind.FrameLimiter, labelText = PreviewLabelText {
         it.getString(R.string.settings_frame_limit_auto) to "30"
     }),
@@ -123,6 +123,7 @@ private val vitaAppEntries: List<Pair<Int, CustomPreview>> by lazy {
     listOf(
         R.string.cheat_manager_enable_desc to side(aaCheats, scene = true),
         R.string.settings_show_recent_games_desc to side(aaRecentGames),
+        R.string.settings_help_home_swipes to side(vaHomeSwipes),
         R.string.settings_help_theme_mode to side(xuTheme, labelText = PreviewLabelText {
             it.getString(R.string.settings_theme_system) to listOf(
                 R.string.settings_theme_light, R.string.settings_theme_dark, R.string.settings_theme_neon, R.string.settings_theme_pro

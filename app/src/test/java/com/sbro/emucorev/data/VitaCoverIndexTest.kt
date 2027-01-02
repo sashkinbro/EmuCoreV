@@ -62,6 +62,12 @@ class VitaCoverIndexTest {
         val shipped = VitaCoverIndex.fromJson(java.io.File("src/main/assets/catalog/vita_covers.json").readText())
         listOf("PCSA00098", "PCSF00271", "PCSD00069").forEach { assertEquals(it, 222127L, shipped.find(it)?.igdbId) }
         VitaCoverStyle.entries.forEach { assertEquals("PKGJ00000", shipped.find("PKGJ00000", style = it)?.name) }
+        // Editions of a game, named by the edition only: they had no cover, and a Japanese one was in the top of games.
+        mapOf(27920L to "PCSG01126 PCSH10059 PCSH10079 PCSE01171", 6363L to "PCSD00077 PCSF00463", 1869L to "PCSF00387",
+            11774L to "PCSG01161", 88895L to "PCSC00020").forEach { (game, serials) ->
+            serials.split(' ').forEach { assertEquals(it, game, shipped.find(it)?.igdbId) }
+        }
+        assertNull("an application without artwork of its own", shipped.find("PCSA00062"))
         assertTrue(shipped.serialsForIgdbId(222127).containsAll(listOf("PCSA00098", "PCSF00271", "PCSD00069")))
     }
     @Test fun exactIdentityAndStyles() {

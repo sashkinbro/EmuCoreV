@@ -13,7 +13,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.requestFocus
 import com.sbro.emucorev.tv.TvPageStart
 import com.sbro.emucorev.ui.common.tvReadable
-import androidx.compose.material.icons.rounded.Circle
 import com.sbro.emucorev.tv.TvVideoPlayer
 import com.sbro.emucorev.tv.TvImageViewer
 import com.sbro.emucorev.ui.common.FadingLazyRow
@@ -49,7 +48,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +66,6 @@ import androidx.compose.foundation.shape.CircleShape
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -90,7 +87,6 @@ import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
-import com.sbro.emucorev.ui.theme.style.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -142,6 +138,7 @@ import com.sbro.emucorev.core.VitaLaunchBridge.LaunchResult
 import com.sbro.emucorev.data.EcvCompatibilityUiRun
 import com.sbro.emucorev.ui.common.EcvCompatibilitySummaryChip
 import com.sbro.emucorev.ui.common.EcvCompatibilityResults
+import com.sbro.emucorev.ui.common.CatalogCoverArt
 import com.sbro.emucorev.ui.common.GameCoverArt
 import com.sbro.emucorev.ui.common.GameCoverAspectRatio
 import com.sbro.emucorev.ui.common.ImmersiveMode
@@ -340,10 +337,10 @@ fun GameDetailScreen(
                                     .aspectRatio(GameCoverAspectRatio)
                                     .background(if (is3dCover) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                             ) {
-                                GameCoverArt(
-                                    titleId = game?.titleId,
-                                    igdbId = if (game == null) catalog?.igdbId else null,
-                                    fallbackIconPath = game?.iconPath,
+                                if (game == null) CatalogCoverArt(catalog?.coverUrl, displayTitle, Modifier.fillMaxSize())
+                                else GameCoverArt(
+                                    titleId = game.titleId,
+                                    fallbackIconPath = game.iconPath,
                                     fallbackTitle = displayTitle,
                                     onPresentationChanged = { is3dCover = it },
                                     modifier = Modifier.fillMaxSize()
@@ -412,10 +409,10 @@ fun GameDetailScreen(
                                     .aspectRatio(GameCoverAspectRatio)
                                     .background(if (is3dCover) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                             ) {
-                                GameCoverArt(
-                                    titleId = game?.titleId,
-                                    igdbId = if (game == null) catalog?.igdbId else null,
-                                    fallbackIconPath = game?.iconPath,
+                                if (game == null) CatalogCoverArt(catalog?.coverUrl, displayTitle, Modifier.fillMaxSize())
+                                else GameCoverArt(
+                                    titleId = game.titleId,
+                                    fallbackIconPath = game.iconPath,
                                     fallbackTitle = displayTitle,
                                     onPresentationChanged = { is3dCover = it },
                                     modifier = Modifier.fillMaxSize()

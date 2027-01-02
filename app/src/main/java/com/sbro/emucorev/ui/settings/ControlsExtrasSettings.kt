@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.data.ControlFeelOverride
+import com.sbro.emucorev.ui.common.helpWithAuto
 import com.sbro.emucorev.ui.common.touchThroughLabel
 import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.InputRemapProfile
@@ -342,7 +343,7 @@ internal fun PerGameTouchThroughItem(gameKey: String) {
     }
     SettingChoiceRow(
         title = stringResource(R.string.controls_touch_through),
-        description = stringResource(R.string.controls_touch_through_desc),
+        description = helpWithAuto(R.string.controls_touch_through_desc),
         onResetDefault = { set(null) }
     ) {
         for (value in listOf(null, true, false)) {

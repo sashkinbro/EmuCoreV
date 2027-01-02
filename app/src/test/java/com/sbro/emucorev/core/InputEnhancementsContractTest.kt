@@ -14,7 +14,7 @@ class InputEnhancementsContractTest {
     fun defaultsAndPresetRangesMatchTheRuntimeContract() {
         val defaults = VitaCoreConfig()
 
-        assertTrue(defaults.touchHaptics)
+        org.junit.Assert.assertFalse(defaults.touchHaptics)
         assertEquals(VitaCoreConfig.TOUCH_HAPTICS_PRESET_BALANCED, defaults.touchHapticsPreset)
         assertEquals(60, defaults.touchHapticsStrength)
         assertEquals(VitaCoreConfig.GYRO_MODE_OFF, defaults.gyroMode)

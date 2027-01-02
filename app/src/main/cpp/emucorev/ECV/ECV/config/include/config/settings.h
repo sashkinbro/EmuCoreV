@@ -19,37 +19,11 @@
 
 #include <config/state.h>
 
-#include <cstdint>
 #include <string>
-#include <utility>
-#include <vector>
 
 namespace config {
 
-enum class RestartRequiredSetting : uint8_t {
-    CpuOpt = 0,
-    GraphicsDevice = 2,
-    CustomDriver = 3,
-    HighAccuracy = 4,
-    ResolutionMultiplier = 5,
-    MemoryMapping = 6,
-    ValidationLayer = 8,
-};
-
-std::vector<RestartRequiredSetting> get_restart_required_settings(
-    const Config::CurrentConfig &before,
-    const Config::CurrentConfig &after);
-
-bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path);
-bool save_custom_config(const Config::CurrentConfig &cc, const Config::CurrentConfig &global, const fs::path &config_path, const std::string &app_path);
-bool delete_custom_config(const fs::path &config_path, const std::string &app_path);
-int delete_all_custom_configs(const fs::path &config_path);
 bool has_custom_config(const fs::path &config_path, const std::string &app_path);
 void set_current_config(Config &cfg, const fs::path &config_path, const std::string &app_path);
-void copy_current_config_to_global(Config &cfg);
-void save_current_config(Config &cfg, const fs::path &config_path, const std::string &app_path, bool create_custom_if_missing = false);
-std::vector<std::pair<std::string, bool>> get_modules_list(
-    const fs::path &vita_fs_path,
-    const std::vector<std::string> &lle_modules);
 
 } // namespace config

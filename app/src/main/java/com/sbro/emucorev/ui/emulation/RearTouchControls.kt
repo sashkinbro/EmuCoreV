@@ -7,7 +7,6 @@ package com.sbro.emucorev.ui.emulation
 import androidx.compose.runtime.CompositionLocalProvider
 import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.core.ownSizeDensity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -403,6 +402,6 @@ private fun rearBindingLabel(binding: RearTouchBinding): String = when (binding.
 private fun zonePosition(event: MotionEvent, index: Int, origin: Offset, width: Float, height: Float, input: RearTouchInput, zone: RearZone): Pair<Float, Float>? {
     val rawX = event.getX(index) + event.rawX - event.x
     val rawY = event.getY(index) + event.rawY - event.y
-    val p = rearPointerPosition(rawX - origin.x, rawY - origin.y, width.roundToInt(), height.roundToInt(), input.stretchDisplay) ?: return null
+    val p = rearPointerPosition(rawX - origin.x, rawY - origin.y, width.roundToInt(), height.roundToInt(), input.aspectRatio) ?: return null
     return zone.map(p.first, p.second)
 }

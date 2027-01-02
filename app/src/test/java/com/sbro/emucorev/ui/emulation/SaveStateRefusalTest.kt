@@ -59,7 +59,7 @@ class SaveStateRefusalTest {
             if (body[i] == '}') { depth--; if (depth == 0) { close = i; break } }
         }
         assertTrue("action bar is inside the scrolling column", close in 0 until barAt)
-        val tab = src.substring(src.indexOf("private fun SaveStatesTab("), src.indexOf("private fun SaveStateActionBar("))
-        assertTrue("SaveStatesTab must not render the actions", !tab.contains("SaveStateActionButton("))
+        val tab = src.substring(src.indexOf("private fun SaveStatesSection("), src.indexOf("private fun SaveStateActionBar("))
+        assertTrue("SaveStatesSection must not render the actions", !tab.contains("SaveStateActionButton("))
     }
 }

@@ -19,7 +19,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,7 +29,6 @@ import androidx.compose.runtime.key
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.BorderStroke
 import com.sbro.emucorev.ui.theme.style.Button
@@ -74,7 +72,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.sbro.emucorev.R
 import com.sbro.emucorev.ui.common.SectionCard
@@ -86,7 +83,6 @@ import com.sbro.emucorev.data.RetroArchShaderRepository
 import com.sbro.emucorev.data.RetroArchShaderSelectionRepository
 import com.sbro.emucorev.data.RetroArchShaderSessionController
 import com.sbro.emucorev.data.RetroArchShaderSelectionScope
-import com.sbro.emucorev.data.RetroArchShaderSelection
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonCornerAccent
@@ -720,7 +716,7 @@ fun RetroArchShaderFeaturePanel(
         gameScope = stringResource(R.string.shader_scope_game),
         inGameScope = stringResource(R.string.shader_scope_ingame),
         inherited = stringResource(R.string.shader_inherited),
-        useGlobal = stringResource(R.string.shader_use_global),
+        useGlobal = stringResource(R.string.settings_frame_limit_auto),
         enabled = stringResource(R.string.shader_enabled),
         unsupported = stringResource(R.string.shader_unsupported),
         choosePreset = stringResource(R.string.shader_choose_preset),

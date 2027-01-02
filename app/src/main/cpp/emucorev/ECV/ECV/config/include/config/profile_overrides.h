@@ -49,7 +49,7 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("sysButton", "system", "sys-button", outs.sys_button...);
     fn("sysLang", "system", "sys-lang", outs.sys_lang...);
     fn("fileLoadingDelay", "emulator", "file-loading-delay", outs.file_loading_delay...);
-    fn("stretchDisplayArea", "emulator", "stretch-the-display-area", outs.stretch_the_display_area...);
+    fn("aspectRatio", "emulator", "aspect-ratio", outs.aspect_ratio...);
     fn("logActiveShaders", "debug", "log-active-shaders", outs.log_active_shaders...);
     fn("validationLayer", "debug", "validation-layer", outs.validation_layer...);
     fn("psnSignedIn", "network", "psn-signed-in", outs.psn_signed_in...);
@@ -86,16 +86,6 @@ inline std::set<std::string> decode(std::string_view raw) {
     return names;
 }
 
-inline std::string encode(const std::set<std::string> &names) {
-    std::string out;
-    for (const auto &name : names) {
-        if (!out.empty())
-            out += ',';
-        out += name;
-    }
-    return out;
-}
-
 // The names a profile document pins: its user-overrides list, or legacy_pinned for a legacy profile.
 inline std::set<std::string> pinned_names(pugi::xml_node config_root) {
     const auto attribute = config_root.child(OWN_SECTION).attribute(ATTRIBUTE);
@@ -109,10 +99,6 @@ inline void read(pugi::xml_attribute a, bool &v) { v = a.as_bool(v); }
 inline void read(pugi::xml_attribute a, int &v) { v = a.as_int(v); }
 inline void read(pugi::xml_attribute a, float &v) { v = a.as_float(v); }
 inline void read(pugi::xml_attribute a, std::string &v) { v = a.as_string(v.c_str()); }
-inline void write(pugi::xml_node n, const char *attr, bool v) { n.append_attribute(attr) = v; }
-inline void write(pugi::xml_node n, const char *attr, int v) { n.append_attribute(attr) = v; }
-inline void write(pugi::xml_node n, const char *attr, float v) { n.append_attribute(attr) = v; }
-inline void write(pugi::xml_node n, const char *attr, const std::string &v) { n.append_attribute(attr) = v.c_str(); }
 } // namespace detail
 
 // Applies the pinned fields of a profile document over out (which holds the global settings).
@@ -128,6 +114,9 @@ void apply(Out &out, pugi::xml_node config_root) {
     };
     visit_shared_fields(apply_field, out);
     visit_native_fields(apply_field, out);
+    // a profile written before the proportions had names knows only "stretched or not"
+    if (pinned("stretchDisplayArea") && !pinned("aspectRatio"))
+        out.aspect_ratio = config_root.child("emulator").attribute("stretch-the-display-area").as_bool() ? "stretch" : "auto";
 
     if (pinned(LLE_MODULES)) {
         out.lle_modules.clear();
@@ -141,43 +130,6 @@ void apply(Out &out, pugi::xml_node config_root) {
         if (!langs.empty())
             out.ime_langs = std::move(langs);
     }
-}
-
-// Names of the fields whose values differ between before and after.
-template <typename Out>
-std::set<std::string> changed(const Out &before, const Out &after) {
-    std::set<std::string> names;
-    const auto compare = [&](const char *name, const char *, const char *, const auto &a, const auto &b) {
-        if (!(a == b))
-            names.emplace(name);
-    };
-    visit_shared_fields(compare, before, after);
-    visit_native_fields(compare, before, after);
-    if (before.lle_modules != after.lle_modules)
-        names.emplace(LLE_MODULES);
-    if (before.ime_langs != after.ime_langs)
-        names.emplace(IME_LANGS);
-    return names;
-}
-
-// Writes every table field of cc into its section of config_root (sections are created on demand).
-template <typename Out>
-void write_fields(pugi::xml_node config_root, const Out &cc) {
-    const auto section = [&](const char *name) {
-        auto node = config_root.child(name);
-        return node ? node : config_root.append_child(name);
-    };
-    const auto write_field = [&](const char *, const char *sec, const char *attr, const auto &member) {
-        detail::write(section(sec), attr, member);
-    };
-    visit_shared_fields(write_field, cc);
-    visit_native_fields(write_field, cc);
-    auto lle = section("core").append_child("lle-modules");
-    for (const auto &m : cc.lle_modules)
-        lle.append_child("module").append_child(pugi::node_pcdata).set_value(m.c_str());
-    auto ime = section("system").append_child("ime-langs");
-    for (const auto &lang : cc.ime_langs)
-        ime.append_child("lang").append_child(pugi::node_pcdata).set_value(std::to_string(lang).c_str());
 }
 
 } // namespace config::profile_overrides

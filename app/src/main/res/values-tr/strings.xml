@@ -144,14 +144,14 @@
     <string name="settings_tab_overlay">Ekran tuşları</string>
     <string name="settings_tab_controls">Kontroller</string>
     <string name="settings_tab_system">Sistem</string>
-    <string name="settings_tab_advanced">Gelişmiş</string>
-    <string name="settings_tab_storage">Depolama</string>
     <string name="settings_tab_about">Hakkında</string>
     <string name="settings_core_graphics_title">Grafikler</string>
     <string name="settings_core_input_title">Ekran üstü kontroller</string>
     <string name="settings_core_audio_title">Ses</string>
     <string name="settings_core_pstv_mode">PSTV modu</string>
-    <string name="settings_core_stretch_display">Görüntüyü tüm ekrana uzat</string>
+    <string name="settings_aspect_ratio">En boy oranı</string>
+    <string name="settings_aspect_ratio_auto">Oto</string>
+    <string name="settings_aspect_ratio_stretch">Doldur</string>
     <string name="settings_frame_limit">FPS sınırı</string>
     <string name="settings_frame_limit_auto">Otomatik</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -187,7 +187,7 @@
     <string name="settings_help_dialog_label">Ayar rehberi</string>
     <string name="settings_help_dialog_tip">Her seferinde yalnızca bir seçeneği değiştirin ve gerçekten neyin iyileştiğini görmek için aynı oyun sahnesini test edin.</string>
     <string name="settings_help_pstv_mode">Oyunlara PlayStation TV\'de çalıştıklarını bildirir. Yalnızca buna ihtiyaç duyan oyunlar için açın: diğerleri daha kötü çalışabilir veya açılmayabilir.</string>
-    <string name="settings_help_stretch_display">Oyunu tüm ekranda gösterir. Siyah çubuklar kaybolur ama oranı değiştiği için görüntü uzamış görünebilir.</string>
+    <string name="settings_help_aspect_ratio">Oyun görüntüsünün ekrana nasıl yerleşeceği. Oto, oyunun yapıldığı PS Vita oranını korur. Diğerlerinde görüntü olması gerekenden geniş ya da dar görünür, Doldur ise siyah çubuklar olmadan tüm ekranı kullanır.</string>
     <string name="settings_help_frame_limit">Kaç kare gösterileceğini sınırlar (10-60 FPS). “Oto” hiçbir sınır koymaz, kareler oyunun kendi temposunda gelir. Oyun hızı değişmez: düşük sınır yalnızca pil tasarrufu sağlar ve ısınmayı azaltır.</string>
     <string name="settings_help_vsync">Görüntü yırtılmasın diye kareleri ekranla aynı tempoda gösterir. Bazı oyunlarda performansı düşürebilir: kare hızı düşüyorsa kapatın.</string>
     <string name="settings_help_high_accuracy">Daha doğru çizer ve grafik hatalarını düzeltebilir ama genellikle performansı düşürür. Oyun yavaşsa ve bu mod olmadan da doğru görünüyorsa kapatın.</string>
@@ -207,8 +207,6 @@
     <string name="settings_reset_toast">%1$s: varsayılan değer geri yüklendi</string>
     <string name="settings_packages_not_selected">Hiçbir klasör seçilmedi</string>
     <string name="settings_packages_selected">Seçilen: %1$s</string>
-    <string name="settings_show_live_area_screen">LiveArea ekranını göster</string>
-    <string name="settings_help_show_live_area_screen">Gerektiğinde oyun başlamadan önce LiveArea ekranını gösterir.\n\nEmülatör arayüzünü veya oyun içi sistem görünümünü tercihinize uydurmak istediğinizde kullanın. Ek bilgiye veya görsel değişikliğe ihtiyacınız yoksa varsayılanda bırakın.</string>
     <string name="settings_app_language">Uygulama dili</string>
     <string name="settings_help_app_language">EmuCoreV arayüzünün dili. “Sistem varsayılanı”, cihazınızın dilidir. Oyunların kendi dili değişmez.</string>
     <string name="settings_app_language_system">Sistem varsayılanı</string>
@@ -319,8 +317,6 @@
     <string name="settings_help_archive_install_log">Oyun veya arşiv yüklenirken daha ayrıntılı günlük tutar. Yalnızca yükleme başarısız oluyorsa ve nedenini bulmak istiyorsanız açın.</string>
     <string name="settings_discord_rich_presence">Discord zengin varlık (Rich presence)</string>
     <string name="settings_help_discord_rich_presence">Mevcut olduğunda Discord durum entegrasyonuna izin verir.\n\nEmülatör arayüzünü veya oyun içi sistem görünümünü tercihinize uydurmak istediğinizde kullanın. Ek bilgiye veya görsel değişikliğe ihtiyacınız yoksa varsayılanda bırakın.</string>
-    <string name="settings_check_for_updates">Güncellemeleri kontrol et</string>
-    <string name="settings_help_check_for_updates">Güncelleme kontrollerini etkin tutar.\n\nEmülatör arayüzünü veya oyun içi sistem görünümünü tercihinize uydurmak istediğinizde kullanın. Ek bilgiye veya görsel değişikliğe ihtiyacınız yoksa varsayılanda bırakın.</string>
     <string name="settings_about_emucorev">EmuCoreV Hakkında</string>
     <string name="settings_emulation_core">Emülasyon çekirdeği</string>
     <string name="settings_developer">Geliştirici</string>
@@ -423,7 +419,6 @@
     <string name="emulation_tab_session">Oturum</string>
     <string name="emulation_tab_overlay">Arayüz</string>
     <string name="emulation_tab_graphics">Grafikler</string>
-    <string name="emulation_tab_system">Sistem</string>
     <string name="emulation_menu_pause_desc">Oynadığınız oyundan çıkmadan mevcut oyunu duraklatın veya devam ettirin.</string>
     <string name="emulation_menu_controls_desc">Ekran tuşlarını gösterir veya gizler.</string>
     <string name="emulation_menu_hide_controls">Kontrolleri gizle</string>
@@ -460,10 +455,7 @@
     <string name="emulation_exit_confirm_action">Çıkış</string>
     <string name="emulation_exit_cancel_action">İptal</string>
     <string name="emulation_menu_overlay_live">Bu değişiklikler hemen uygulanır.</string>
-    <string name="emulation_menu_next_launch">Bu değişiklikler oyunun bir sonraki açılışında geçerli olur.</string>
     <string name="settings_resolution_multiplier">Çözünürlük çarpanı</string>
-    <string name="settings_stretch_display_area">Görüntüyü tüm ekrana uzat</string>
-    <string name="settings_pstv_mode">PSTV modu</string>
     <string name="settings_app_language_turkish">Türkçe</string>
     <string name="save_manager_title">Kayıtlar</string>
     <string name="save_manager_subtitle">PS Vita kayıt verilerini içe aktarın, dışa aktarın ve silin.</string>
@@ -621,8 +613,6 @@
     <string name="emulation_menu_section_display">Ekran</string>
     <string name="emulation_menu_section_performance">Performans</string>
     <string name="emulation_menu_section_performance_desc">Hız ve doğruluk ödünleşimleri. Sonraki başlatmada etkili olur.</string>
-    <string name="emulation_menu_section_system">Sistem</string>
-    <string name="emulation_menu_section_system_desc">Önyükleme davranışı ve platform bayrakları. Sonraki başlatmada etkili olur.</string>
     <string name="emulation_menu_section_session">Oturum</string>
     <string name="emulation_menu_section_session_desc">Geçerli oyunu duraklatın ve çıkın.</string>
     <string name="emulation_tab_game">Oyun</string>
@@ -648,7 +638,6 @@
     <string name="settings_help_gamepad_vibration">Titreşim destekli oyun kollarının oyun sırasında titremesini sağlar.</string>
     <string name="settings_help_gamepad_swap_sticks">Sol ve sağ çubuğun yerini değiştirir. Çubukların alışılmadık çalıştığı oyunlar veya kollar için kullanışlıdır.</string>
     <string name="settings_help_gamepad_invert_y">Çubuğun dikey hareketini ters çevirir; örneğin kamera veya nişan için.</string>
-    <string name="emulation_tab_gamepad">Oyun kolu</string>
     <string name="emulation_menu_section_gamepad">Fiziksel oyun kolu</string>
     <string name="emulation_menu_section_gamepad_desc">Bağlı oyun kolunun ölü bölgesi, yeniden atama, titreşim ve çubuklar.</string>
     <string name="emulation_menu_section_gamepad_disconnected">Bu ayarları değiştirmek için fiziksel bir oyun kolu bağlayın.</string>
@@ -664,7 +653,6 @@
     <string name="game_manager_global_profile">Siz bir ayarı değiştirene kadar genel varsayılanlar kullanılıyor.</string>
     <string name="game_manager_reset_global">Genel ayarları kullan</string>
     <string name="game_manager_reset_short">Sıfırla</string>
-    <string name="game_manager_system_performance">Sistem ve performans</string>
     <string name="game_manager_psn_signed_in">PSN\'e giriş yapılmış gibi göster</string>
     <string name="game_manager_invert_left_x">Sol çubuğun X eksenini ters çevir</string>
     <string name="game_manager_invert_right_x">Sağ çubuğun X eksenini ters çevir</string>
@@ -1462,7 +1450,6 @@
     <string name="core_update_reset_action">Ayarları sıfırla</string>
     <string name="core_update_reset_keep">Ayarları koru</string>
     <string name="core_update_reset_done">Ayarlar sıfırlandı</string>
-    <string name="emulation_tab_savestates">Kayıtlar</string>
     <string name="emulation_menu_section_savestates">Kayıtlar</string>
     <string name="emulation_menu_section_savestates_desc">Emülatör anlık görüntüleri oyun içi kayıtlardan bağımsızdır. Hızlı kaydetme ve yükleme her zaman hızlı çubukta.</string>
     <string name="emulation_savestate_slot_picker">Yuva</string>
@@ -1736,7 +1723,6 @@
     <string name="shader_scope_game">Oyuna özel shader</string>
     <string name="shader_scope_ingame">Oyundaki shader</string>
     <string name="shader_inherited">Genel shader kullanılıyor</string>
-    <string name="shader_use_global">Genel ayarlardaki gibi</string>
     <string name="shader_enabled">Shader zinciri</string>
     <string name="shader_unsupported">RetroArch shader\'ları için Vulkan ve onları destekleyen bir cihaz gerekir.</string>
     <string name="shader_choose_preset">Ön ayar</string>
@@ -2758,15 +2744,14 @@
     <string name="settings_look_tabs">Sekmeler olarak göster</string>
     <string name="settings_look_sections">Bölümler olarak göster</string>
     <string name="settings_sections_hint">Bir bölüm seçin</string>
-    <string name="settings_section_general_desc">Diller, onay tuşu, PS TV modu ve diğer temel seçenekler</string>
-    <string name="settings_section_customization_desc">Tema, kitaplık görünümü, ana ekran arka planı ve yazı tipleri</string>
+    <string name="settings_section_general_desc">Diller, tema, PS TV modu ve diğer temel seçenekler</string>
+    <string name="settings_section_customization_desc">Kitaplık görünümü, ana ekran arka planı, animasyonlar ve yazı tipleri</string>
     <string name="settings_section_graphics_desc">GPU sürücüsü, çözünürlük, filtreler, dokular ve shader’lar</string>
     <string name="settings_section_audio_desc">Ses düzeyi, ses işleme, kupa sesi ve mikrofon</string>
-    <string name="settings_section_overlay_desc">Performans istatistikleri ve ekrandaki oyun kolu</string>
+    <string name="settings_section_statistics_desc">Oyunun üzerinde kare hızı, yük ve diğer değerler</string>
     <string name="settings_section_controls_desc">Ekrandaki tuşlar, oyun kolu ve tuş atamaları</string>
     <string name="settings_section_camera_desc">Konsolun ön ve arka kameralarının gördükleri</string>
-    <string name="settings_section_system_desc">Aygıt yazılımı, kare sınırı, ağ özellikleri ve PSN</string>
-    <string name="settings_section_advanced_desc">Ekran görüntüsü biçimi ve geliştirici seçenekleri</string>
+    <string name="settings_section_system_desc">Aygıt yazılımı, kare sınırı, ağ, PSN ve ekran görüntüleri</string>
     <string name="settings_section_storage_desc">Veri klasörü, yedekler, Google Drive ve önbellek</string>
     <string name="settings_section_dual_screen_desc">İkinci ekranda ne gösterileceği</string>
     <string name="settings_section_updates_desc">Uygulama sürümü ve güncelleme denetimi</string>
@@ -2810,6 +2795,10 @@
     <string name="settings_frame_generation_off">Kapalı</string>
     <string name="settings_frame_generation_performance">Performans</string>
     <string name="settings_frame_generation_quality">Kalite</string>
-    <string name="settings_frame_generation_global">Genel ayarlardaki gibi</string>
     <string name="settings_help_frame_generation">Oyunun kareleri arasına yeni kareler ekler, böylece hareket daha akıcı görünür: 30 fps 60 gibi. 60 fps çalışan bir oyun için 120 Hz ekran gerekir.\n\nPerformans: grafik yongasını daha az yorar, daha zayıf cihazlar içindir. Hızlı sahnelerde izler daha belirgindir.\nKalite: hareketi daha doğru izler, görüntü daha temizdir ama yük daha fazladır.\n\nKüçük bir gecikme ekler (yaklaşık bir kare) ve V-Sync gerektirir. Grafik yongası yetişemezse oyun yavaşlamasın diye kendiliğinden duraklar.\n\nFPS sayacı 30 → 60: oyunun verdiği ve ekranda görünen kare sayısı.</string>
+    <string name="setting_auto_is_general">“Otomatik”: genel ayarlarda seçildiği gibi.</string>
+    <string name="settings_home_swipes">Ana ekranda kaydırma</string>
+    <string name="settings_help_home_swipes">Ana ekranda sola veya sağa kaydırınca seçtiğiniz ekranı açar. Yan menü yine kendi kenarından kaydırılarak açılır, son oyunlar sırası da eskisi gibi kayar.</string>
+    <string name="settings_home_swipe_left">Sola kaydırma</string>
+    <string name="settings_home_swipe_right">Sağa kaydırma</string>
 </resources>

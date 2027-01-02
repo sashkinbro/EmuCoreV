@@ -61,6 +61,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -91,13 +92,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -109,18 +108,16 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SettingsSuggest
-import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Vibration
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
 import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import com.sbro.emucorev.ui.theme.style.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
@@ -172,15 +169,14 @@ private val SettingsRowInnerVerticalPadding = 10.dp
 
 enum class SettingsTab(@param:StringRes val titleRes: Int, val icon: ImageVector) {
     General(R.string.settings_tab_general, Icons.Rounded.Tune),
-    Customization(R.string.settings_tab_customization, Icons.Rounded.Palette),
     Graphics(R.string.settings_tab_graphics, Icons.Rounded.GraphicEq),
     Audio(R.string.settings_tab_audio, Icons.AutoMirrored.Rounded.VolumeUp),
-    Overlay(R.string.settings_tab_overlay, Icons.Rounded.Vibration),
+    Statistics(R.string.stats_title, Icons.Rounded.Speed),
     Controls(R.string.settings_tab_controls, Icons.Rounded.Gamepad),
+    Customization(R.string.settings_tab_customization, Icons.Rounded.Palette),
     Camera(R.string.settings_tab_camera, Icons.Rounded.CameraAlt),
     System(R.string.settings_tab_system, Icons.Rounded.Memory),
-    Advanced(R.string.settings_tab_advanced, Icons.Rounded.SettingsSuggest),
-    Storage(R.string.settings_tab_storage, Icons.Rounded.Storage),
+    Storage(R.string.nav_library, Icons.Rounded.FolderOpen),
     DualScreen(R.string.settings_dual_screen_tab, Icons.Rounded.OndemandVideo),
     Updates(R.string.settings_tab_updates, Icons.Rounded.SystemUpdateAlt),
     Pro(R.string.settings_pro_tab, Icons.Rounded.Star),
@@ -338,7 +334,6 @@ fun SettingsScreen(
                 onLookChange = { chosen ->
                     // From the tabs to the list of sections, and back to the tab that was open in it.
                     pages.sectionOpen = false
-                    pages.bar.show()
                     preferences.settingsLook = chosen.preferenceValue
                 }
             )
@@ -658,13 +653,15 @@ private fun SettingsCompactTopBar(
             if (look != null) {
                 val other = if (look == SettingsLook.TABS) SettingsLook.SECTIONS else SettingsLook.TABS
                 SettingsHeaderIconButton(onClick = { onLookChange(other) }) {
-                    Icon(
-                        imageVector = if (other == SettingsLook.SECTIONS) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewCarousel,
-                        contentDescription = stringResource(
-                            if (other == SettingsLook.SECTIONS) R.string.settings_look_sections else R.string.settings_look_tabs
-                        ),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Crossfade(other, animationSpec = tween(LOOK_CHANGE_MS), label = "settings-look") { next ->
+                        Icon(
+                            imageVector = if (next == SettingsLook.SECTIONS) Icons.Rounded.ViewAgenda else Icons.Rounded.ViewCarousel,
+                            contentDescription = stringResource(
+                                if (next == SettingsLook.SECTIONS) R.string.settings_look_sections else R.string.settings_look_tabs
+                            ),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
             Box {
@@ -938,6 +935,7 @@ fun SettingChoiceRow(
     title: String,
     description: String,
     onResetDefault: () -> Unit,
+    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -975,7 +973,7 @@ fun SettingChoiceRow(
                 .fillMaxWidth()
                 .tvFocusGroup()
                 .horizontalBleed(CardContentPadding)
-                .fadingHorizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(scroll)
                 .padding(horizontal = CardContentPadding + SettingsRowHorizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = content

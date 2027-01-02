@@ -4,6 +4,7 @@
 package com.sbro.emucorev.ui.gamemanager
 
 import com.sbro.emucorev.ui.common.frameGenerationLabel
+import com.sbro.emucorev.ui.common.helpWithAuto
 import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
 import com.sbro.emucorev.ui.settings.settingsBlocks
 import com.sbro.emucorev.ui.settings.SettingsBlocksColumn
@@ -69,7 +70,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -79,7 +79,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SportsEsports
 import com.sbro.emucorev.ui.theme.style.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,6 +112,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sbro.emucorev.R
+import com.sbro.emucorev.ui.common.Badges
+import com.sbro.emucorev.ui.common.aspectRatioBadges
+import com.sbro.emucorev.ui.settings.anisotropicBadges
 import com.sbro.emucorev.core.FrameLimit
 import com.sbro.emucorev.core.DeviceGpuInfoProvider
 import com.sbro.emucorev.core.DeviceGpuSnapshot
@@ -121,7 +123,6 @@ import com.sbro.emucorev.ui.settings.gpuDriverSelectionSummary
 import com.sbro.emucorev.core.InstalledGpuDriver
 import com.sbro.emucorev.core.VitaCoreConfig
 import com.sbro.emucorev.data.InstalledVitaGame
-import com.sbro.emucorev.ui.common.LocalImage
 import com.sbro.emucorev.ui.common.GameCoverArt
 import com.sbro.emucorev.ui.common.PremiumLoadingAnimation
 import com.sbro.emucorev.ui.common.ScreenTopBar
@@ -172,10 +173,8 @@ fun GameManagerScreen(
     val screenListState = rememberLazyListState()
     val tabsPinned = rememberStickyTabHeaderPinned(screenListState, "pinned-tabs")
     val tvUi = LocalTvUiEnvironment.current.enabled
-    val touch = touchSettingsShown()
-    val tabs = remember(touch) { GameManagerTab.entries.filter { touch || it != GameManagerTab.Controls } }
+    val tabs = GameManagerTab.entries
     val tabbed = rememberTabbedScreen(tabs, GameManagerTab.Graphics)
-    remember(tabbed, tabs) { tabbed.tabs.update(tabs) }
 
     androidx.compose.runtime.LaunchedEffect(initialTitleId) {
         initialTitleId?.takeIf(String::isNotBlank)?.let(viewModel::selectGame)
@@ -196,66 +195,20 @@ fun GameManagerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    /** What [tab] holds; its cards are lists of rows. */
     val profileBlocks: @Composable (GameManagerTab) -> List<SettingsBlock> = { tab ->
-        when (tab) {
-            GameManagerTab.Graphics -> graphicsProfileBlocks(
-                titleId = uiState.selectedTitleId,
-                config = uiState.config,
-                device = device,
-                defaults = uiState.defaults,
-                installedGpuDrivers = uiState.installedGpuDrivers,
-                customDriverOverride = uiState.customDriverOverride,
-                onOpenGpuDriverManager = { onOpenGpuDriverManager(uiState.selectedTitleId) },
-                onUpdate = viewModel::updateSelected,
-                onDriverOverrideSelected = viewModel::selectCustomDriverOverride,
-                frameGenerationOverride = uiState.frameGenerationOverride,
-                onFrameGenerationSelected = viewModel::selectFrameGeneration
-            )
-            GameManagerTab.Performance -> performanceProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected)
-            GameManagerTab.Audio -> audioProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected)
-            GameManagerTab.Overlay -> overlayProfileBlocks(uiState.selectedTitleId, uiState.config, uiState.defaults, viewModel::updateSelected)
-            GameManagerTab.Gamepad -> gamepadProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected) + settingsBlocks {
-                block("gm-mapping") {
-                    key(uiState.selectedTitleId) {
-                        PerGameGamepadMappingSection(uiState.config, uiState.defaults.gamepadBindings) { bindings ->
-                            viewModel.updateSelected { it.copy(gamepadBindings = bindings) }
-                        }
-                    }
-                }
-                block("gm-keyboard") {
-                    PerGameKeyboardMouseSettingsSection(
-                        override = uiState.keyboardMouse,
-                        globalSettings = uiState.globalKeyboardMouse,
-                        onOverrideChange = viewModel::updateSelectedKeyboardMouse
-                    )
-                }
-            }
-            GameManagerTab.Controls -> settingsBlocks {
-                block("gm-touch-layout") {
-                    GameManagerTouchLayoutSection(
-                        hasOverride = hasTouchLayoutOverride,
-                        onEdit = { onOpenTouchLayoutEditor(uiState.selectedTitleId) },
-                        onUseGlobal = {
-                            uiState.selectedTitleId?.let(touchLayoutRepository::clearForGame)
-                            hasTouchLayoutOverride = false
-                        }
-                    )
-                }
-                uiState.selectedTitleId?.takeIf { it.isNotBlank() }?.let { titleId ->
-                    block("gm-remap") {
-                        // The game's own button remap and on-screen stick feel (input-remap.json).
-                        SectionCard(title = stringResource(R.string.controls_remap_section)) {
-                            key(titleId) {
-                                PerGameInputRemapItem(titleId)
-                                PerGameControlFeelItem(titleId)
-                                PerGameTouchThroughItem(titleId)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        gameManagerBlocks(
+            tab = tab,
+            uiState = uiState,
+            viewModel = viewModel,
+            device = device,
+            hasTouchLayoutOverride = hasTouchLayoutOverride,
+            onUseGlobalTouchLayout = {
+                uiState.selectedTitleId?.let(touchLayoutRepository::clearForGame)
+                hasTouchLayoutOverride = false
+            },
+            onOpenGpuDriverManager = onOpenGpuDriverManager,
+            onOpenTouchLayoutEditor = onOpenTouchLayoutEditor
+        )
     }
 
     // A phone or a tablet: the bar with the chosen game scrolls away, the tabs stay and their pages are swiped.
@@ -303,7 +256,7 @@ fun GameManagerScreen(
                             onSelected = { viewModel.selectGame(it.titleId) },
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = viewModel::resetSelectedToGlobal, enabled = uiState.hasCustomProfile) {
+                        IconButton(onClick = viewModel::resetSelectedToGlobal, enabled = uiState.selectedTitleId != null) {
                             Icon(
                                 imageVector = Icons.Rounded.RestartAlt,
                                 contentDescription = stringResource(R.string.game_manager_reset_global)
@@ -378,7 +331,6 @@ fun GameManagerScreen(
                     games = uiState.games,
                     selectedTitleId = uiState.selectedTitleId,
                     selectedGame = uiState.selectedGame,
-                    hasCustomProfile = uiState.hasCustomProfile,
                     onReset = viewModel::resetSelectedToGlobal,
                     onSelect = viewModel::selectGame
                 )
@@ -390,7 +342,7 @@ fun GameManagerScreen(
             }
             item {
                 val selectedTab = tabbed.tabs.current
-                if (selectedTab == GameManagerTab.Gamepad || selectedTab == GameManagerTab.Controls) {
+                if (selectedTab == GameManagerTab.Controls) {
                     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { SettingsBlocksColumn(profileBlocks(selectedTab)) }
                 } else {
                     SettingsBlocksColumn(profileBlocks(selectedTab))
@@ -400,13 +352,87 @@ fun GameManagerScreen(
     }
 }
 
-private enum class GameManagerTab(@param:StringRes val title: Int) {
+/** What [tab] holds; its cards are lists of rows. */
+@Composable
+internal fun gameManagerBlocks(
+    tab: GameManagerTab,
+    uiState: GameManagerUiState,
+    viewModel: GameManagerViewModel,
+    device: DeviceGpuSnapshot,
+    hasTouchLayoutOverride: Boolean,
+    onUseGlobalTouchLayout: () -> Unit,
+    onOpenGpuDriverManager: (String?) -> Unit,
+    onOpenTouchLayoutEditor: (String?) -> Unit
+): List<SettingsBlock> {
+    val touch = touchSettingsShown()
+    return when (tab) {
+        GameManagerTab.Graphics -> graphicsProfileBlocks(
+            titleId = uiState.selectedTitleId,
+            config = uiState.config,
+            device = device,
+            defaults = uiState.defaults,
+            installedGpuDrivers = uiState.installedGpuDrivers,
+            customDriverOverride = uiState.customDriverOverride,
+            onOpenGpuDriverManager = { onOpenGpuDriverManager(uiState.selectedTitleId) },
+            onUpdate = viewModel::updateSelected,
+            onDriverOverrideSelected = viewModel::selectCustomDriverOverride,
+            frameGenerationOverride = uiState.frameGenerationOverride,
+            onFrameGenerationSelected = viewModel::selectFrameGeneration
+        )
+        GameManagerTab.System -> performanceProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected)
+        GameManagerTab.Audio -> audioProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected)
+        GameManagerTab.Statistics -> settingsBlocks {
+            block("gm-stats") {
+                com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(extraRowPadding = 0.dp, gameManagerStyle = true, titleId = uiState.selectedTitleId)
+            }
+        }
+        GameManagerTab.Controls -> (if (touch) overlayProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected) + settingsBlocks {
+            block("gm-touch-layout") {
+                GameManagerTouchLayoutSection(
+                    hasOverride = hasTouchLayoutOverride,
+                    onEdit = { onOpenTouchLayoutEditor(uiState.selectedTitleId) },
+                    onUseGlobal = onUseGlobalTouchLayout
+                )
+            }
+        } else emptyList()) + gamepadProfileBlocks(uiState.config, uiState.defaults, viewModel::updateSelected) + settingsBlocks {
+            block("gm-mapping") {
+                key(uiState.selectedTitleId) {
+                    PerGameGamepadMappingSection(uiState.config, uiState.defaults.gamepadBindings) { bindings ->
+                        viewModel.updateSelected { it.copy(gamepadBindings = bindings) }
+                    }
+                }
+            }
+            uiState.selectedTitleId?.takeIf { it.isNotBlank() }?.let { titleId ->
+                block("gm-remap") {
+                    // The game's own button remap and on-screen stick feel (input-remap.json).
+                    SectionCard(title = stringResource(R.string.controls_remap_section)) {
+                        key(titleId, uiState.resets) {
+                            PerGameInputRemapItem(titleId)
+                            if (touch) {
+                                PerGameControlFeelItem(titleId)
+                                PerGameTouchThroughItem(titleId)
+                            }
+                        }
+                    }
+                }
+            }
+            block("gm-keyboard") {
+                PerGameKeyboardMouseSettingsSection(
+                    override = uiState.keyboardMouse,
+                    globalSettings = uiState.globalKeyboardMouse,
+                    onOverrideChange = viewModel::updateSelectedKeyboardMouse
+                )
+            }
+        }
+    }
+}
+
+internal enum class GameManagerTab(@param:StringRes val title: Int) {
     Graphics(R.string.settings_tab_graphics),
-    Performance(R.string.game_manager_system_performance),
+    System(R.string.settings_tab_system),
     Audio(R.string.settings_core_audio_title),
-    Overlay(R.string.settings_tab_overlay),
-    Gamepad(R.string.settings_gamepad_section),
-    Controls(R.string.touch_layout_settings_title)
+    Statistics(R.string.stats_title),
+    Controls(R.string.settings_tab_controls)
 }
 
 @Composable
@@ -518,7 +544,6 @@ private fun GamePicker(
     games: List<InstalledVitaGame>,
     selectedTitleId: String?,
     selectedGame: InstalledVitaGame?,
-    hasCustomProfile: Boolean,
     onReset: () -> Unit,
     onSelect: (String) -> Unit
 ) {
@@ -564,7 +589,7 @@ private fun GamePicker(
             }
             IconButton(
                 onClick = onReset,
-                enabled = hasCustomProfile
+                enabled = selectedTitleId != null
             ) {
                 Icon(
                     imageVector = Icons.Rounded.RestartAlt,
@@ -661,16 +686,22 @@ private fun graphicsProfileBlocks(
                 )
             }
             row("resolution") {
-                SliderRow(
+                IntChoiceRow(
                     title = stringResource(R.string.settings_core_resolution_label),
                     description = stringResource(R.string.settings_help_resolution),
-                    valueText = LiveGraphicsSettings.formatResolution(config.resolutionMultiplier),
-                    value = config.resolutionMultiplier,
-                    valueRange = LiveGraphicsSettings.resolutionRange,
-                    steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS,
-                    onReset = { onUpdate { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } },
-                    onChange = { value -> onUpdate { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }
-                )
+                    selected = LiveGraphicsSettings.resolutionIndex(config.resolutionMultiplier),
+                    options = LiveGraphicsSettings.resolutionBadges,
+                    onReset = { onUpdate { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }
+                ) { index -> onUpdate { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(index)) } }
+            }
+            row("aspect-ratio") {
+                BadgeRow(
+                    title = stringResource(R.string.settings_aspect_ratio),
+                    description = stringResource(R.string.settings_help_aspect_ratio),
+                    selected = config.aspectRatio,
+                    options = aspectRatioBadges(),
+                    onReset = { onUpdate { it.copy(aspectRatio = defaults.aspectRatio) } }
+                ) { value -> onUpdate { it.copy(aspectRatio = value) } }
             }
             row("msaa") {
                 IntChoiceRow(
@@ -682,16 +713,13 @@ private fun graphicsProfileBlocks(
                 ) { samples -> onUpdate { it.copy(msaaSamples = samples) } }
             }
             row("anisotropic") {
-                SliderRow(
+                IntChoiceRow(
                     title = stringResource(R.string.settings_core_anisotropic_label),
                     description = stringResource(R.string.settings_help_anisotropic),
-                    valueText = stringResource(R.string.settings_core_anisotropic_value, config.anisotropicFiltering),
-                    value = listOf(1, 2, 4, 8, 16).indexOf(config.anisotropicFiltering).coerceAtLeast(0).toFloat(),
-                    valueRange = 0f..4f,
-                    steps = 3,
-                    onReset = { onUpdate { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } },
-                    onChange = { value -> onUpdate { cfg -> cfg.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16)[value.roundToInt().coerceIn(0, 4)]) } }
-                )
+                    selected = config.anisotropicFiltering,
+                    options = anisotropicBadges(),
+                    onReset = { onUpdate { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } }
+                ) { value -> onUpdate { it.copy(anisotropicFiltering = value) } }
             }
             row("screen-filter") {
                 ChoiceRow(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), config.screenFilter, LiveGraphicsSettings.screenFilters, { onUpdate { it.copy(screenFilter = defaults.screenFilter) } }) {
@@ -701,7 +729,7 @@ private fun graphicsProfileBlocks(
             row("frame-generation") {
                 ChoiceContainer(
                     stringResource(R.string.settings_frame_generation),
-                    stringResource(R.string.settings_help_frame_generation),
+                    helpWithAuto(R.string.settings_help_frame_generation),
                     onReset = { onFrameGenerationSelected(null) }
                 ) {
                     for (mode in listOf<String?>(null) + LiveGraphicsSettings.frameGenerationModes) {
@@ -737,9 +765,6 @@ private fun graphicsProfileBlocks(
             }
             row("vsync") {
                 ToggleRow(stringResource(R.string.settings_core_vsync), config.vSync, stringResource(R.string.settings_help_vsync), { onUpdate { it.copy(vSync = defaults.vSync) } }) { onUpdate { cfg -> cfg.copy(vSync = it) } }
-            }
-            row("stretch") {
-                ToggleRow(stringResource(R.string.settings_core_stretch_display), config.stretchDisplayArea, stringResource(R.string.settings_help_stretch_display), { onUpdate { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } }) { onUpdate { cfg -> cfg.copy(stretchDisplayArea = it) } }
             }
             row("frame-limit") {
                 SliderRow(
@@ -848,7 +873,7 @@ private fun performanceProfileBlocks(
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
 
 ): List<SettingsBlock> {
-    val title = stringResource(R.string.game_manager_system_performance)
+    val title = stringResource(R.string.settings_tab_system)
     return settingsBlocks {
         section("gm-performance", title, padding = CardContentPadding) {
             row("loading-delay") {
@@ -934,7 +959,6 @@ private fun audioProfileBlocks(
 
 @Composable
 private fun overlayProfileBlocks(
-    titleId: String?,
     config: VitaCoreConfig,
     defaults: VitaCoreConfig,
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
@@ -942,9 +966,6 @@ private fun overlayProfileBlocks(
 ): List<SettingsBlock> {
     val title = stringResource(R.string.settings_tab_overlay)
     return settingsBlocks {
-        block("gm-stats") {
-            com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(extraRowPadding = 0.dp, gameManagerStyle = true, titleId = titleId)
-        }
         section("gm-overlay", title, padding = CardContentPadding) {
             row("gamepad-overlay") {
                 ToggleRow(stringResource(R.string.settings_core_gamepad_overlay), config.enableGamepadOverlay, stringResource(R.string.settings_help_gamepad_overlay), { onUpdate { it.copy(enableGamepadOverlay = defaults.enableGamepadOverlay) } }) { onUpdate { cfg -> cfg.copy(enableGamepadOverlay = it) } }
@@ -1218,7 +1239,19 @@ private fun IntChoiceRow(
     enabled: Boolean = true,
     onReset: (() -> Unit)? = null,
     onSelected: (Int) -> Unit
+) = BadgeRow(title, description, selected, options, enabled, onReset, onSelected)
+
+@Composable
+private fun <T> BadgeRow(
+    title: String,
+    description: String,
+    selected: T,
+    options: List<Pair<T, String>>,
+    enabled: Boolean = true,
+    onReset: (() -> Unit)? = null,
+    onSelected: (T) -> Unit
 ) {
+    val scroll = rememberScrollState()
     SettingContainer(
         title = title,
         description = description,
@@ -1229,20 +1262,11 @@ private fun IntChoiceRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
+                .tvFocusGroup().fadingHorizontalScroll(scroll)
                 .padding(horizontal = CardContentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            options.forEach { (value, label) ->
-                FilterChip(
-                    shape = neonChipShape(),
-                    selected = selected == value,
-                    enabled = enabled,
-                    onClick = { onSelected(value) },
-                    colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                    label = { Text(label) }
-                )
-            }
+            Badges(options, selected, scroll, enabled, onSelected)
         }
     }
 }

@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.core
 
+import com.sbro.emucorev.data.HomeSwipes
 import android.content.Context
 import android.net.Uri
 import com.sbro.emucorev.data.AppPreferences
@@ -48,6 +49,9 @@ class SettingsBackupRepository(
                     .put("confirmSaveStateActions", preferences.confirmSaveStateActions)
                     .put("liveThemeBackgrounds", preferences.liveThemeBackgrounds)
                     .put("settingsLook", preferences.settingsLook)
+                    .put("homeSwipes", preferences.homeSwipes.on)
+                    .put("homeSwipeLeft", preferences.homeSwipes.left?.name ?: HomeSwipes.NOTHING)
+                    .put("homeSwipeRight", preferences.homeSwipes.right?.name ?: HomeSwipes.NOTHING)
             )
             .put("core", config.toUserSetJson())
             .put("keyboardMouse", KeyboardMouseSettingsCodec.encode(preferences.keyboardMouseSettings))
@@ -132,6 +136,12 @@ class SettingsBackupRepository(
             (app.opt("confirmSaveStateActions") as? Boolean)?.let { preferences.confirmSaveStateActions = it }
             (app.opt("liveThemeBackgrounds") as? Boolean)?.let { preferences.liveThemeBackgrounds = it }
             (app.opt("settingsLook") as? Number)?.let { preferences.settingsLook = it.toInt() }
+            val swipes = preferences.homeSwipes
+            preferences.homeSwipes = HomeSwipes(
+                on = app.opt("homeSwipes") as? Boolean ?: swipes.on,
+                left = HomeSwipes.target(app.opt("homeSwipeLeft") as? String, swipes.left),
+                right = HomeSwipes.target(app.opt("homeSwipeRight") as? String, swipes.right)
+            )
         }
         if (applyApp) root.optJsonString(CONTROLS_JSON_FIELD)?.let { ControlPreferences(context).importJson(it) }
         if (applyApp) root.optJsonString(COMPANION_JSON_FIELD)?.let { preferences.importCompanionJson(it.toString()) }
@@ -308,7 +318,6 @@ class SettingsBackupRepository(
         .put("logActiveShaders", logActiveShaders)
         .put("logCompatWarn", logCompatWarn)
         .put("pstvMode", pstvMode)
-        .put("showLiveAreaScreen", showLiveAreaScreen)
         .put("customDriverName", customDriverName)
         .put("resolutionMultiplier", resolutionMultiplier.toDouble())
         .put("msaaSamples", msaaSamples)
@@ -354,7 +363,7 @@ class SettingsBackupRepository(
         .put("gamepadRightStickAntiDeadzone", gamepadRightStickAntiDeadzone)
         .put("gamepadLeftStickCurve", gamepadLeftStickCurve)
         .put("gamepadRightStickCurve", gamepadRightStickCurve)
-        .put("stretchDisplayArea", stretchDisplayArea)
+        .put("aspectRatio", aspectRatio)
         .put("frameLimit", frameLimit)
         .put("vSync", vSync)
         .put("audioVolume", audioVolume)
@@ -366,7 +375,6 @@ class SettingsBackupRepository(
         .put("sysLang", sysLang)
         .put("archiveLog", archiveLog)
         .put("logLevel", logLevel)
-        .put("checkForUpdates", checkForUpdates)
         .put("fileLoadingDelay", fileLoadingDelay)
         .put("shaderCache", shaderCache)
         .put("psnSignedIn", psnSignedIn)
@@ -387,7 +395,6 @@ class SettingsBackupRepository(
         logActiveShaders = optBoolean("logActiveShaders", defaults.logActiveShaders),
         logCompatWarn = optBoolean("logCompatWarn", defaults.logCompatWarn),
         pstvMode = optBoolean("pstvMode", defaults.pstvMode),
-        showLiveAreaScreen = optBoolean("showLiveAreaScreen", defaults.showLiveAreaScreen),
         customDriverName = optString("customDriverName", defaults.customDriverName),
         resolutionMultiplier = optFloat("resolutionMultiplier", defaults.resolutionMultiplier),
         msaaSamples = optInt("msaaSamples", defaults.msaaSamples),
@@ -438,7 +445,12 @@ class SettingsBackupRepository(
         gamepadRightStickAntiDeadzone = optInt("gamepadRightStickAntiDeadzone", defaults.gamepadRightStickAntiDeadzone).coerceIn(0, 50),
         gamepadLeftStickCurve = optInt("gamepadLeftStickCurve", defaults.gamepadLeftStickCurve).coerceIn(50, 200),
         gamepadRightStickCurve = optInt("gamepadRightStickCurve", defaults.gamepadRightStickCurve).coerceIn(50, 200),
-        stretchDisplayArea = optBoolean("stretchDisplayArea", defaults.stretchDisplayArea),
+        aspectRatio = when {
+            has("aspectRatio") -> optString("aspectRatio", defaults.aspectRatio)
+            // a backup of a version that only knew "stretched or not"
+            has("stretchDisplayArea") -> AspectRatio.ofStretched(optBoolean("stretchDisplayArea", false)).key
+            else -> defaults.aspectRatio
+        },
         frameLimit = FrameLimit.normalize(optInt("frameLimit", defaults.frameLimit)),
         vSync = optBoolean("vSync", defaults.vSync),
         audioVolume = optInt("audioVolume", defaults.audioVolume),
@@ -450,7 +462,6 @@ class SettingsBackupRepository(
         sysLang = optInt("sysLang", defaults.sysLang),
         archiveLog = optBoolean("archiveLog", defaults.archiveLog),
         logLevel = optInt("logLevel", defaults.logLevel),
-        checkForUpdates = optBoolean("checkForUpdates", defaults.checkForUpdates),
         fileLoadingDelay = optInt("fileLoadingDelay", defaults.fileLoadingDelay),
         shaderCache = optBoolean("shaderCache", defaults.shaderCache),
         psnSignedIn = optBoolean("psnSignedIn", defaults.psnSignedIn),

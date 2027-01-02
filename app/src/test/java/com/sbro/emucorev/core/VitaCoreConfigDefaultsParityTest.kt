@@ -35,7 +35,7 @@ class VitaCoreConfigDefaultsParityTest {
         (enumValues("SceSystemParamLang") + enumValues("SceSystemParamEnterButtonAssign") +
             enumValues("SceSystemParamDateFormat") + enumValues("SceSystemParamTimeFormat"))
             .mapValues { it.value.toString() } + mapOf(
-            "JPEG" to "1", "UPDATE_STARTUP_OFF" to "0",
+            "JPEG" to "1",
             "CONFIG_DEFAULT_LOG_LEVEL" to (if (BuildConfig.DEBUG) "3" else "6")
         )
     }

@@ -76,10 +76,6 @@ class VitaGameSettingsRepository(private val context: Context) {
     }
 
     fun save(titleId: String, config: VitaCoreConfig) {
-        savePreservingDriverOverride(titleId, config)
-    }
-
-    fun savePreservingDriverOverride(titleId: String, config: VitaCoreConfig) {
         if (!isUsableTitleId(titleId)) return
         val override = loadProfile(titleId).customDriverOverride
         saveProfile(titleId, config, override)
@@ -93,16 +89,23 @@ class VitaGameSettingsRepository(private val context: Context) {
         titleId: String,
         config: VitaCoreConfig,
         customDriverOverride: String?,
-        keyboardMouse: KeyboardMouseSettings?
+        keyboardMouse: KeyboardMouseSettings?,
+        changed: Set<String>? = null
     ) {
         if (!isUsableTitleId(titleId)) return
         synchronized(CONFIG_IO_LOCK) {
-            // Full-config editors: pin what differs from the stored effective config, keep what was pinned before.
+            // [changed]: what the user touched; without it everything that differs from the stored effective config.
+            // Nothing else is taken from [config]: the general settings may have changed since the editor read them.
             val current = loadProfile(titleId)
-            val overrides = current.overrides.orEmpty() + ConfigOverrides.changed(current.config, config)
-            saveProfileInternal(titleId, config, customDriverOverride, keyboardMouse, overrides)
+            val edited = changed ?: ConfigOverrides.changed(current.config, config)
+            val overrides = ConfigOverrides.ownAfter(current.overrides.orEmpty(), edited, config, generalFor(titleId))
+            saveProfileInternal(titleId, ConfigOverrides.merge(current.config, config, edited), customDriverOverride, keyboardMouse, overrides)
         }
     }
+
+    /** What the game runs with as long as it has nothing of its own. */
+    private fun generalFor(titleId: String): VitaCoreConfig =
+        TitleDefaults.applyTo(titleId, globalRepository.ensureDefaultsPersisted().copy(gamepadBindings = emptyMap())).clampedToUiRanges()
 
     private fun saveProfileInternal(
         titleId: String,
@@ -139,7 +142,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             val stored = if (file.isFile) runCatching { readCustomConfig(file, base) }.getOrNull() else null
             val launchOnly = file.isFile && isLaunchOnlyConfig(file)
             val existing = if (launchOnly) emptySet() else stored?.overrides.orEmpty()
-            val overrides = existing + changed - released
+            val overrides = ConfigOverrides.ownAfter(existing, changed, config, generalFor(titleId)) - released
             val driverOverride = if (launchOnly) null else stored?.customDriverOverride
             val updated = if (stored != null) ConfigOverrides.merge(config, stored.config, existing - changed - released) else config
             val effectiveConfig = updated.copy(customDriverName = driverOverride ?: base.customDriverName).clampedToUiRanges()
@@ -173,21 +176,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             saveProfileInternal(titleId, profile.config, profile.customDriverOverride, keyboardMouse,
                 profile.overrides.orEmpty())
         }
-    }
-
-    /**
-     * Persists the supplied game state together with a keyboard/mouse override. Clearing the
-     * override on a game without a custom profile is a no-op instead of creating one.
-     */
-    fun updateKeyboardMouse(
-        titleId: String,
-        config: VitaCoreConfig,
-        customDriverOverride: String?,
-        keyboardMouse: KeyboardMouseSettings?
-    ) {
-        if (!isUsableTitleId(titleId)) return
-        if (keyboardMouse == null && !hasCustomConfig(titleId)) return
-        saveProfile(titleId, config, customDriverOverride, keyboardMouse)
     }
 
     /** Existing launch callers run on Dispatchers.IO or the session thread; never starts an EGL probe. */
@@ -318,7 +306,12 @@ class VitaGameSettingsRepository(private val context: Context) {
         root.childElement("emulator")?.let { emulator ->
             config = config.copy(
                 fileLoadingDelay = emulator.intAttr("file-loading-delay", config.fileLoadingDelay),
-                stretchDisplayArea = emulator.boolAttr("stretch-the-display-area", config.stretchDisplayArea),
+                aspectRatio = when {
+                    emulator.hasAttribute("aspect-ratio") -> AspectRatio.of(emulator.getAttribute("aspect-ratio")).key
+                    // a profile of a version that only knew "stretched or not"
+                    emulator.hasAttribute("stretch-the-display-area") -> AspectRatio.ofStretched(emulator.boolAttr("stretch-the-display-area", false)).key
+                    else -> config.aspectRatio
+                },
             )
         }
         root.childElement("debug")?.let { debug ->
@@ -442,7 +435,7 @@ class VitaGameSettingsRepository(private val context: Context) {
         })
         root.appendChild(doc.createElement("emulator").apply {
             setAttribute("file-loading-delay", config.fileLoadingDelay.toString())
-            setAttribute("stretch-the-display-area", config.stretchDisplayArea.toString())
+            setAttribute("aspect-ratio", config.aspectRatio)
         })
         root.appendChild(doc.createElement("debug").apply {
             setAttribute("log-active-shaders", config.logActiveShaders.toString())

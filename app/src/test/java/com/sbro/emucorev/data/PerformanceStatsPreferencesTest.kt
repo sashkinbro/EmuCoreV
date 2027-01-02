@@ -139,7 +139,7 @@ class PerformanceStatsPreferencesTest {
         }
     }
 
-    @Test fun firstGameEditFreezesEffectiveSnapshotWithoutChangingOtherGames() {
+    @Test fun aGameKeepsOnlyWhatWasChangedForItAndFollowsTheRest() {
         PerformanceStatsPreferences(context).use { global ->
             global.update { it.copy(mode = StatsMode.DETAILED, position = StatsPosition.BOTTOM_LEFT,
                 scalePercent = 150, metricMask = StatsMetric.CPU.selectionMask) }
@@ -150,11 +150,35 @@ class PerformanceStatsPreferencesTest {
                     assertEquals(expected, resident.settings.value)
                     assertEquals(global.settings.value, ridge.settings.value)
                     global.update { it.copy(mode = StatsMode.FPS, position = StatsPosition.TOP_RIGHT, metricMask = 0) }
-                    assertEquals(expected, resident.settings.value)
+                    assertEquals(global.settings.value.copy(scalePercent = 125), resident.settings.value)
                     assertEquals(global.settings.value, ridge.settings.value)
                     ridge.setEnabled(false)
                     assertTrue(resident.settings.value.enabled)
                     assertTrue(global.settings.value.enabled)
+                }
+            }
+        }
+    }
+
+    /** Switched on for a game and off again: the general switch works there as before. */
+    @Test fun whatIsSetBackInAGameFollowsTheGeneralSettingsAgain() {
+        PerformanceStatsPreferences(context).use { global ->
+            PerformanceStatsPreferences(context, "PCSE00333").use { game ->
+                val usual = global.settings.value
+                val edits = listOf<Pair<(PerformanceStatsSettings) -> PerformanceStatsSettings, (PerformanceStatsSettings) -> Any>>(
+                    { s: PerformanceStatsSettings -> s.copy(mode = StatsMode.entries.first { it != usual.mode }) } to { it.mode },
+                    { s: PerformanceStatsSettings -> s.copy(position = StatsPosition.entries.first { it != usual.position }) } to { it.position },
+                    { s: PerformanceStatsSettings -> s.copy(scalePercent = 175) } to { it.scalePercent },
+                    { s: PerformanceStatsSettings -> s.copy(metricMask = StatsMetric.CPU.selectionMask) } to { it.metricMask }
+                )
+                for ((edit, value) in edits) {
+                    game.update(edit)
+                    assertEquals(usual, global.settings.value)
+                    game.update { usual }
+                    global.update(edit)
+                    assertEquals(value(global.settings.value), value(game.settings.value))
+                    global.update { usual }
+                    assertEquals(usual, game.settings.value)
                 }
             }
         }
@@ -179,7 +203,7 @@ class PerformanceStatsPreferencesTest {
         }
     }
 
-    @Test fun twoGameRepositoriesMergeEditsAndGlobalResetKeepsGameOverride() {
+    @Test fun twoGameRepositoriesMergeEditsAndAGlobalResetKeepsWhatTheGameChanged() {
         PerformanceStatsPreferences(context).use { global ->
             global.setEnabled(true)
             PerformanceStatsPreferences(context, "PCSE00333").use { first ->
@@ -190,14 +214,14 @@ class PerformanceStatsPreferencesTest {
                     assertEquals(StatsPosition.BOTTOM_LEFT, first.settings.value.position)
                     global.reset()
                     assertEquals(PerformanceStatsSettings(), global.settings.value)
-                    assertTrue(first.settings.value.enabled)
+                    assertFalse(first.settings.value.enabled)
                     assertEquals(second.settings.value, first.settings.value)
                 }
             }
             PerformanceStatsPreferences(context, "PCSE00333").use { reopened ->
                 assertEquals(150, reopened.settings.value.scalePercent)
                 assertEquals(StatsPosition.BOTTOM_LEFT, reopened.settings.value.position)
-                assertTrue(reopened.settings.value.enabled)
+                assertFalse(reopened.settings.value.enabled)
             }
         }
     }

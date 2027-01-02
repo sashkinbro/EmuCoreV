@@ -142,14 +142,14 @@
     <string name="settings_tab_overlay">स्क्रीन के बटन</string>
     <string name="settings_tab_controls">कंट्रोल</string>
     <string name="settings_tab_system">सिस्टम</string>
-    <string name="settings_tab_advanced">उन्नत</string>
-    <string name="settings_tab_storage">स्टोरेज</string>
     <string name="settings_tab_about">ऐप के बारे में</string>
     <string name="settings_core_graphics_title">ग्राफ़िक्स</string>
     <string name="settings_core_input_title">ऑन-स्क्रीन कंट्रोल</string>
     <string name="settings_core_audio_title">आवाज़</string>
     <string name="settings_core_pstv_mode">PSTV मोड</string>
-    <string name="settings_core_stretch_display">तस्वीर पूरी स्क्रीन पर फैलाएँ</string>
+    <string name="settings_aspect_ratio">आस्पेक्ट रेशियो</string>
+    <string name="settings_aspect_ratio_auto">ऑटो</string>
+    <string name="settings_aspect_ratio_stretch">स्क्रीन भरें</string>
     <string name="settings_frame_limit">फ़्रेम रेट की सीमा</string>
     <string name="settings_frame_limit_auto">ऑटो</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -185,7 +185,7 @@
     <string name="settings_help_dialog_label">सेटिंग गाइड</string>
     <string name="settings_help_dialog_tip">एक बार में केवल एक विकल्प बदलें, फिर उसी गेम सीन को टेस्ट करें ताकि असली सुधार साफ दिखे।</string>
     <string name="settings_help_pstv_mode">गेम को बताता है कि वे PlayStation TV पर चल रहे हैं। सिर्फ़ उन गेम के लिए चालू करें जिन्हें यह चाहिए: बाकी खराब चल सकते हैं या शुरू ही न हों।</string>
-    <string name="settings_help_stretch_display">तस्वीर पूरी स्क्रीन पर दिखाता है। काली पट्टियाँ हट जाती हैं, लेकिन तस्वीर खिंची हुई लग सकती है, क्योंकि उसका अनुपात बदलता है।</string>
+    <string name="settings_help_aspect_ratio">गेम की तस्वीर स्क्रीन पर कैसे दिखेगी। ऑटो PS Vita का अनुपात रखता है, जिसके लिए गेम बना है। बाकी विकल्पों में तस्वीर असल से चौड़ी या पतली दिखती है, और स्क्रीन भरें काली पट्टियों के बिना पूरी स्क्रीन लेता है।</string>
     <string name="settings_help_frame_limit">कितने फ़्रेम दिखें, इसकी सीमा (10 से 60 FPS)। “ऑटो” कोई सीमा नहीं लगाता और फ़्रेम गेम की अपनी चाल से आते हैं। गेम की रफ़्तार नहीं बदलती; कम सीमा सिर्फ़ बैटरी बचाती है और गर्मी घटाती है।</string>
     <string name="settings_help_vsync">फ़्रेम स्क्रीन के तालमेल में दिखाता है, ताकि तस्वीर कटी हुई न दिखे। कुछ गेम में परफ़ॉर्मेंस घट सकती है: वहाँ फ़्रेम रेट गिरे तो बंद करें।</string>
     <string name="settings_help_high_accuracy">तस्वीर ज़्यादा सटीक बनाता है और ग्राफ़िक्स की गड़बड़ी ठीक कर सकता है, लेकिन आम तौर पर परफ़ॉर्मेंस घटाता है। गेम धीमा हो और इसके बिना भी ठीक दिखता हो तो बंद करें।</string>
@@ -205,8 +205,6 @@
     <string name="settings_reset_toast">%1$s: डिफ़ॉल्ट मान वापस लगाया गया</string>
     <string name="settings_packages_not_selected">कोई फ़ोल्डर नहीं चुना गया</string>
     <string name="settings_packages_selected">चुना गया: %1$s</string>
-    <string name="settings_show_live_area_screen">लाइव एरिया स्क्रीन दिखाएँ</string>
-    <string name="settings_help_show_live_area_screen">आवश्यकता होने पर गेम शुरू होने से पहले LiveArea स्क्रीन दिखाता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_app_language">ऐप की भाषा</string>
     <string name="settings_help_app_language">EmuCoreV के इंटरफ़ेस की भाषा। “सिस्टम डिफ़ॉल्ट” आपके डिवाइस की भाषा लेता है। गेम की अपनी भाषा नहीं बदलती।</string>
     <string name="settings_app_language_system">सिस्टम डिफ़ॉल्ट</string>
@@ -283,8 +281,6 @@
     <string name="settings_help_archive_install_log">गेम या आर्काइव इंस्टॉल होते समय लॉग में ज़्यादा ब्योरा लिखता है। तभी चालू करें जब इंस्टॉल न हो पा रहा हो और कारण जानना हो।</string>
     <string name="settings_discord_rich_presence">Discord रिच प्रेजेंस</string>
     <string name="settings_help_discord_rich_presence">उपलब्ध होने पर Discord स्टेटस एकीकरण की अनुमति देता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
-    <string name="settings_check_for_updates">अपडेट के लिए जाँच करें</string>
-    <string name="settings_help_check_for_updates">अपडेट जाँच सक्षम रखता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_about_emucorev">EmuCoreV के बारे में</string>
     <string name="settings_emulation_core">एमुलेशन कोर</string>
     <string name="settings_developer">डेवलपर</string>
@@ -387,7 +383,6 @@
     <string name="emulation_tab_session">सत्र</string>
     <string name="emulation_tab_overlay">ओवरले</string>
     <string name="emulation_tab_graphics">ग्राफ़िक्स</string>
-    <string name="emulation_tab_system">सिस्टम</string>
     <string name="emulation_menu_pause_desc">वर्तमान गेम को छोड़े बिना रोकें या फिर से शुरू करें।</string>
     <string name="emulation_menu_controls_desc">स्क्रीन के बटन दिखाएँ या छिपाएँ।</string>
     <string name="emulation_menu_hide_controls">स्क्रीन के बटन छिपाएँ</string>
@@ -424,10 +419,7 @@
     <string name="emulation_exit_confirm_action">बाहर निकलें</string>
     <string name="emulation_exit_cancel_action">रद्द करें</string>
     <string name="emulation_menu_overlay_live">ये परिवर्तन तुरंत लागू होते हैं।</string>
-    <string name="emulation_menu_next_launch">ये बदलाव अगली बार गेम चलाने पर लागू होंगे।</string>
     <string name="settings_resolution_multiplier">रिज़ॉल्यूशन मल्टीप्लायर</string>
-    <string name="settings_stretch_display_area">तस्वीर पूरी स्क्रीन पर फैलाएँ</string>
-    <string name="settings_pstv_mode">PSTV मोड</string>
     <string name="settings_app_language_spanish">स्पेनिश</string>
     <string name="settings_app_language_french">फ़्रेंच</string>
     <string name="settings_app_language_german">जर्मन</string>
@@ -621,8 +613,6 @@
     <string name="emulation_menu_section_display">डिस्प्ले</string>
     <string name="emulation_menu_section_performance">परफ़ॉर्मेंस</string>
     <string name="emulation_menu_section_performance_desc">गति और सटीकता के बीच समझौता। अगले लॉन्च पर प्रभावी होंगे।</string>
-    <string name="emulation_menu_section_system">सिस्टम</string>
-    <string name="emulation_menu_section_system_desc">बूट व्यवहार और प्लेटफ़ॉर्म फ़्लैग। अगले लॉन्च पर प्रभावी होंगे।</string>
     <string name="emulation_menu_section_session">सत्र</string>
     <string name="emulation_menu_section_session_desc">वर्तमान गेम को रोकें और बाहर निकलें।</string>
     <string name="emulation_tab_game">गेम</string>
@@ -648,7 +638,6 @@
     <string name="settings_help_gamepad_vibration">वाइब्रेशन सपोर्ट करने वाले कंट्रोलर को गेम के दौरान वाइब्रेट करने देता है।</string>
     <string name="settings_help_gamepad_swap_sticks">बाईं और दाईं स्टिक की अदला-बदली करता है। उन गेम या कंट्रोलर के लिए अच्छा है जिनमें स्टिक अलग ढंग से चलती हैं।</string>
     <string name="settings_help_gamepad_invert_y">स्टिक की ऊपर-नीचे की हरकत उलटता है, जैसे कैमरे या निशाने के लिए।</string>
-    <string name="emulation_tab_gamepad">गेमपैड</string>
     <string name="emulation_menu_section_gamepad">बाहरी गेमपैड</string>
     <string name="emulation_menu_section_gamepad_desc">जुड़े हुए कंट्रोलर का डेड ज़ोन, बटन, वाइब्रेशन और स्टिक।</string>
     <string name="emulation_menu_section_gamepad_disconnected">ये सेटिंग्स बदलने के लिए बाहरी गेमपैड जोड़ें।</string>
@@ -664,7 +653,6 @@
     <string name="game_manager_global_profile">जब तक आप कोई सेटिंग नहीं बदलते, तब तक वैश्विक डिफ़ॉल्ट का उपयोग किया जा रहा है।</string>
     <string name="game_manager_reset_global">सामान्य सेटिंग्स इस्तेमाल करें</string>
     <string name="game_manager_reset_short">रीसेट करें</string>
-    <string name="game_manager_system_performance">सिस्टम और परफ़ॉर्मेंस</string>
     <string name="game_manager_psn_signed_in">PSN में साइन इन दिखाएँ</string>
     <string name="game_manager_invert_left_x">बाईं स्टिक का X अक्ष उलटें</string>
     <string name="game_manager_invert_right_x">दाईं स्टिक का X अक्ष उलटें</string>
@@ -1462,7 +1450,6 @@
     <string name="core_update_reset_action">सेटिंग्स रीसेट करें</string>
     <string name="core_update_reset_keep">सेटिंग्स रखें</string>
     <string name="core_update_reset_done">सेटिंग्स रीसेट हो गईं</string>
-    <string name="emulation_tab_savestates">सेव</string>
     <string name="emulation_menu_section_savestates">सेव</string>
     <string name="emulation_menu_section_savestates_desc">एमुलेटर स्नैपशॉट गेम सेव से अलग हैं। क्विक सेव/लोड क्विक बार से हमेशा उपलब्ध है।</string>
     <string name="emulation_savestate_slot_picker">स्लॉट</string>
@@ -1736,7 +1723,6 @@
     <string name="shader_scope_game">इस गेम का शेडर</string>
     <string name="shader_scope_ingame">गेम के दौरान शेडर</string>
     <string name="shader_inherited">सामान्य शेडर चल रहा है</string>
-    <string name="shader_use_global">सामान्य सेटिंग इस्तेमाल करें</string>
     <string name="shader_enabled">शेडर चेन</string>
     <string name="shader_unsupported">RetroArch शेडर के लिए Vulkan और उन्हें सपोर्ट करने वाला डिवाइस चाहिए।</string>
     <string name="shader_choose_preset">प्रीसेट</string>
@@ -2758,15 +2744,14 @@
     <string name="settings_look_tabs">टैब में दिखाएँ</string>
     <string name="settings_look_sections">सेक्शन में दिखाएँ</string>
     <string name="settings_sections_hint">कोई सेक्शन चुनें</string>
-    <string name="settings_section_general_desc">भाषाएँ, पुष्टि बटन, PS TV मोड और बाकी बुनियादी विकल्प</string>
-    <string name="settings_section_customization_desc">थीम, लाइब्रेरी का रूप, होम का बैकग्राउंड और फ़ॉन्ट</string>
+    <string name="settings_section_general_desc">भाषाएँ, थीम, PS TV मोड और बाकी बुनियादी विकल्प</string>
+    <string name="settings_section_customization_desc">लाइब्रेरी का रूप, होम का बैकग्राउंड, एनिमेशन और फ़ॉन्ट</string>
     <string name="settings_section_graphics_desc">GPU ड्राइवर, रिज़ॉल्यूशन, फ़िल्टर, टेक्सचर और शेडर</string>
     <string name="settings_section_audio_desc">वॉल्यूम, साउंड प्रोसेसिंग, ट्रॉफ़ी की ध्वनि और माइक्रोफ़ोन</string>
-    <string name="settings_section_overlay_desc">परफ़ॉर्मेंस के आँकड़े और स्क्रीन वाला गेमपैड</string>
+    <string name="settings_section_statistics_desc">गेम के ऊपर फ़्रेम रेट, लोड और बाकी आँकड़े</string>
     <string name="settings_section_controls_desc">स्क्रीन के बटन, गेमपैड और बटन मैपिंग</string>
     <string name="settings_section_camera_desc">कंसोल के आगे और पीछे के कैमरे क्या देखते हैं</string>
-    <string name="settings_section_system_desc">फ़र्मवेयर, फ़्रेम सीमा, नेटवर्क सुविधाएँ और PSN</string>
-    <string name="settings_section_advanced_desc">स्क्रीनशॉट का फ़ॉर्मैट और डेवलपर विकल्प</string>
+    <string name="settings_section_system_desc">फ़र्मवेयर, फ़्रेम सीमा, नेटवर्क, PSN और स्क्रीनशॉट</string>
     <string name="settings_section_storage_desc">डेटा फ़ोल्डर, बैकअप, Google Drive और कैश</string>
     <string name="settings_section_dual_screen_desc">दूसरी स्क्रीन पर क्या दिखाना है</string>
     <string name="settings_section_updates_desc">ऐप का वर्शन और अपडेट की जाँच</string>
@@ -2810,6 +2795,10 @@
     <string name="settings_frame_generation_off">बंद</string>
     <string name="settings_frame_generation_performance">परफ़ॉर्मेंस</string>
     <string name="settings_frame_generation_quality">क्वालिटी</string>
-    <string name="settings_frame_generation_global">सामान्य सेटिंग्स जैसा</string>
     <string name="settings_help_frame_generation">गेम के फ़्रेमों के बीच अतिरिक्त फ़्रेम जोड़ता है, जिससे हलचल ज़्यादा स्मूद दिखती है: 30 fps 60 जैसा। 60 fps वाले गेम के लिए 120 Hz की स्क्रीन चाहिए।\n\nपरफ़ॉर्मेंस: ग्राफ़िक्स चिप पर कम भार, कमज़ोर डिवाइसों के लिए। तेज़ दृश्यों में धब्बे ज़्यादा दिखते हैं।\nक्वालिटी: हलचल को ज़्यादा सटीकता से पकड़ती है और तस्वीर ज़्यादा साफ़ होती है, लेकिन भार ज़्यादा होता है।\n\nथोड़ी देरी (लगभग एक फ़्रेम) जुड़ती है और V-Sync ज़रूरी है। ग्राफ़िक्स चिप पीछे रह जाए तो यह खुद रुक जाता है ताकि गेम धीमा न हो।\n\nFPS काउंटर 30 → 60: गेम कितने फ़्रेम देता है और स्क्रीन पर कितने दिखते हैं।</string>
+    <string name="setting_auto_is_general">“ऑटो”: जैसा सामान्य सेटिंग्स में चुना गया है।</string>
+    <string name="settings_home_swipes">होम स्क्रीन पर स्वाइप</string>
+    <string name="settings_help_home_swipes">होम स्क्रीन पर बाएँ या दाएँ स्वाइप करने से चुनी हुई स्क्रीन खुलती है। साइड मेन्यू पहले की तरह अपने किनारे से स्वाइप करने पर खुलता है और हाल के गेम की पंक्ति पहले की तरह चलती है।</string>
+    <string name="settings_home_swipe_left">बाएँ स्वाइप</string>
+    <string name="settings_home_swipe_right">दाएँ स्वाइप</string>
 </resources>

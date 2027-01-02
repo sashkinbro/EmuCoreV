@@ -20,6 +20,8 @@
 #include <util/exit_code.h>
 #include <util/fs.h>
 
+#include <string>
+
 struct Config;
 class Root;
 
@@ -32,6 +34,19 @@ namespace config {
  * \return Success on saving the config file, otherwise Error.
  */
 ExitCode serialize_config(Config &cfg, const fs::path &output_path);
+
+/**
+ * \brief Read the settings of the user again. The app owns config.yml and writes it whenever a setting changes, while the
+ *        core lives as long as the process: every launch of a game calls this, or the game gets the settings of the app's start.
+ *        What belongs to the running core (active user, data folder, gamepad table) stays.
+ * \param cfg The settings in memory, updated from cfg.config_path. Left as they are when the file cannot be read.
+ */
+ExitCode reload_config(Config &cfg);
+
+/**
+ * \brief Make a user the active one and store only that: every other key keeps what stands in the file now.
+ */
+ExitCode store_active_user(Config &cfg, const std::string &user_id);
 
 /**
  * \brief Reset all keyboard bindings to the current default physical key values.

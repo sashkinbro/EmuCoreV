@@ -5,11 +5,14 @@ package com.sbro.emucorev.ui.settings
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
@@ -134,6 +137,9 @@ internal fun rememberSettingsPagesState(shown: List<SettingsTab>, open: Settings
         SettingsPagesState(shown, open, scroll = null, barGone = 0f, sectionOpen = direct, openedDirectly = direct)
     }
 
+/** How long the change between tabs and sections takes. */
+internal const val LOOK_CHANGE_MS = 280
+
 private enum class SettingsView { Pages, Sections }
 
 /**
@@ -173,7 +179,12 @@ internal fun SettingsPages(
         keepBar = look == SettingsLook.SECTIONS,
         bar = topBar,
         strip = {
-            if (look == SettingsLook.TABS) {
+            // Without its own way out the strip would be gone at once and everything below would jump up.
+            AnimatedVisibility(
+                visible = look == SettingsLook.TABS,
+                enter = expandVertically(tween(LOOK_CHANGE_MS)) + fadeIn(tween(LOOK_CHANGE_MS)),
+                exit = shrinkVertically(tween(LOOK_CHANGE_MS)) + fadeOut(tween(120))
+            ) {
                 StickyTabHeader(showDivider = state.bar.pinned) {
                     PagedTabStrip(
                         state = tabs,
@@ -191,7 +202,7 @@ internal fun SettingsPages(
                 targetState = view,
                 transitionSpec = {
                     val deeper = targetState == SettingsView.Pages
-                    (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(280), if (deeper) 0.95f else 1.04f)) togetherWith
+                    (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(LOOK_CHANGE_MS), if (deeper) 0.95f else 1.04f)) togetherWith
                         (fadeOut(tween(120)) + scaleOut(tween(200), if (deeper) 1.04f else 0.95f))
                 },
                 label = "settings-view"
@@ -313,11 +324,10 @@ private val SettingsTab.about: Int
         SettingsTab.Customization -> R.string.settings_section_customization_desc
         SettingsTab.Graphics -> R.string.settings_section_graphics_desc
         SettingsTab.Audio -> R.string.settings_section_audio_desc
-        SettingsTab.Overlay -> R.string.settings_section_overlay_desc
+        SettingsTab.Statistics -> R.string.settings_section_statistics_desc
         SettingsTab.Controls -> R.string.settings_section_controls_desc
         SettingsTab.Camera -> R.string.settings_section_camera_desc
         SettingsTab.System -> R.string.settings_section_system_desc
-        SettingsTab.Advanced -> R.string.settings_section_advanced_desc
         SettingsTab.Storage -> R.string.settings_section_storage_desc
         SettingsTab.DualScreen -> R.string.settings_section_dual_screen_desc
         SettingsTab.Updates -> R.string.settings_section_updates_desc

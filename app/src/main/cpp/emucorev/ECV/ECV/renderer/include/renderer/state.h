@@ -23,6 +23,7 @@
 #include <renderer/frame_host.h>
 #include <renderer/performance_stats.h>
 #include <renderer/repeat_pace.h>
+#include <renderer/screen_area.h>
 #include <renderer/free_picture.h>
 #include <renderer/snapshot_gate.h>
 #include <renderer/finish.h>
@@ -93,7 +94,8 @@ struct State {
     float res_multiplier;
     // see CurrentConfig::msaa_samples_override
     int msaa_samples_override = 1;
-    bool stretch_the_display_area;
+    // the proportions of the picture on the screen (screen_area.h); the settings change it in the middle of a game
+    std::atomic<float> picture_ratio{ screen_area::VITA };
     bool fullscreen = false;
 
     Context *context = nullptr;
@@ -292,9 +294,6 @@ struct State {
     virtual void set_async_compilation(bool enable) {}
     void set_vsync_state(bool enable) {
         pending_vsync.store(enable ? 1 : 0, std::memory_order_relaxed);
-    }
-    void set_stretch_display(bool enable) {
-        stretch_the_display_area = enable;
     }
     void set_fullscreen(bool enable) {
         fullscreen = enable;

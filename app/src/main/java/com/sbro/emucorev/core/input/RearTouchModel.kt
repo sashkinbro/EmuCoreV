@@ -116,12 +116,10 @@ fun rearAxisValue(value: Float, minimum: Float?, maximum: Float?, trigger: Boole
 }
 
 /** Pointer coordinates use the visible Vita viewport, excluding letterbox/pillarbox bars. */
-fun rearPointerPosition(x: Float, y: Float, width: Int, height: Int, stretch: Boolean): Pair<Float, Float>? {
+fun rearPointerPosition(x: Float, y: Float, width: Int, height: Int, aspect: com.sbro.emucorev.core.AspectRatio): Pair<Float, Float>? {
     if (width <= 0 || height <= 0 || !x.isFinite() || !y.isFinite()) return null
-    val viewportWidth = if (stretch) width.toFloat() else minOf(width.toFloat(), height * (960f / 544f))
-    val viewportHeight = if (stretch) height.toFloat() else minOf(height.toFloat(), width * (544f / 960f))
-    return ((x - (width - viewportWidth) / 2) / viewportWidth).coerceIn(0f, 1f) to
-        ((y - (height - viewportHeight) / 2) / viewportHeight).coerceIn(0f, 1f)
+    val picture = aspect.areaOf(width.toFloat(), height.toFloat())
+    return ((x - picture.x) / picture.width).coerceIn(0f, 1f) to ((y - picture.y) / picture.height).coerceIn(0f, 1f)
 }
 
 /** Trigger/stick-direction hysteresis with neutral rearming after pause or profile changes. */

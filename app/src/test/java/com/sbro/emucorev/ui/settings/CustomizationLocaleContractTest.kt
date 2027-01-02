@@ -46,6 +46,8 @@ class CustomizationLocaleContractTest {
                     name.startsWith("settings_customization_") ||
                     name.startsWith("settings_drawer_style_") ||
                     name.startsWith("settings_game_menu_") ||
+                    name.startsWith("settings_section_") ||
+                    "aspect_ratio" in name ||
                     name == "settings_tab_customization"
                 ) {
                     keys += name

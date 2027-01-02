@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.settings
 
+import androidx.compose.material.icons.rounded.DeleteOutline
 import com.sbro.emucorev.ui.common.frameGenerationLabel
 import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.common.helpAside
@@ -10,6 +11,10 @@ import com.sbro.emucorev.ui.common.HelpAside
 import com.sbro.emucorev.ui.common.focusText
 import com.sbro.emucorev.ui.common.tvChosen
 import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.data.DrawerItemId
+import com.sbro.emucorev.data.HomeSwipes
+import com.sbro.emucorev.navigation.LocalOpenVitaMode
+import com.sbro.emucorev.navigation.drawerItemLabel
 import com.sbro.emucorev.core.TvInterfaceMode
 import com.sbro.emucorev.core.GameFrameRate
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,7 +40,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +74,6 @@ import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.common.SyncedSlider
@@ -101,6 +104,8 @@ import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.widget.Toast
 import com.sbro.emucorev.R
+import com.sbro.emucorev.ui.common.Badges
+import com.sbro.emucorev.ui.common.aspectRatioBadges
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.BuildConfig
 import com.sbro.emucorev.core.AndroidGyroscopeInput
@@ -229,7 +234,7 @@ internal fun settingsTabBlocks(
     libraryContentWidthDp: Float,
     onOpenProTab: () -> Unit = {}
 ): List<SettingsBlock> = when (selectedTab) {
-    SettingsTab.General -> generalBlocks(uiState, defaults, viewModel, onOpenLanguageSettings, onOpenVitaLanguageSettings)
+    SettingsTab.General -> generalBlocks(uiState, defaults, viewModel, onOpenLanguageSettings, onOpenVitaLanguageSettings, onOpenProTab)
     SettingsTab.Customization -> customizationBlocks(uiState.customization, viewModel, libraryContentWidthDp, onOpenProTab)
     SettingsTab.Pro -> settingsBlocks {
         block(
@@ -251,11 +256,10 @@ internal fun settingsTabBlocks(
     }
     SettingsTab.Graphics -> graphicsBlocks(uiState, defaults, viewModel, onOpenGpuDriverSettings)
     SettingsTab.Audio -> audioBlocks(uiState, defaults, viewModel, onOpenTrophySoundPicker)
-    SettingsTab.Overlay -> overlayBlocks(uiState, defaults, viewModel)
+    SettingsTab.Statistics -> statisticsBlocks()
     SettingsTab.Controls -> controlsBlocks(uiState, defaults, viewModel, onOpenTouchLayoutEditor)
     SettingsTab.Camera -> cameraBlocks(uiState, defaults, viewModel)
     SettingsTab.System -> systemBlocks(uiState, defaults, viewModel)
-    SettingsTab.Advanced -> advancedBlocks(uiState, defaults, viewModel)
     SettingsTab.Storage -> storageBlocks(
         uiState = uiState,
         viewModel = viewModel,
@@ -322,15 +326,27 @@ private fun TvInterfaceRow() {
     }
 }
 
+/** The places a swipe on the home screen can open, by the names the side menu gives them. */
+@Composable
+private fun homeSwipeChoices(): List<Pair<DrawerItemId?, String>> =
+    HomeSwipes.TARGETS.filter { it != DrawerItemId.VITA_MODE || LocalOpenVitaMode.current != null }.map { it to drawerItemLabel(it) } +
+        (null to stringResource(R.string.settings_frame_generation_off))
+
 @Composable
 private fun generalBlocks(
     uiState: SettingsUiState,
     defaults: VitaCoreConfig,
     viewModel: SettingsViewModel,
     onOpenLanguageSettings: () -> Unit,
-    onOpenVitaLanguageSettings: () -> Unit
+    onOpenVitaLanguageSettings: () -> Unit,
+    onOpenProTab: () -> Unit
 ): List<SettingsBlock> {
     val title = stringResource(R.string.settings_tab_general)
+    val themeTerms = themeSearchTerms()
+    val tv = LocalTvUiEnvironment.current.enabled
+    val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    val swipes by remember(preferences) { preferences.homeSwipesFlow }.collectAsState(initial = preferences.homeSwipes)
     // Two taps on the game screen show the quick bar.
     val touch = touchSettingsShown()
     return settingsBlocks {
@@ -352,6 +368,34 @@ private fun generalBlocks(
                 searchAs(R.string.settings_tv_interface, R.string.settings_help_tv_interface, R.string.settings_tv_interface_auto, R.string.settings_tv_interface_standard, R.string.settings_tv_interface_tv)
             ) {
                 TvInterfaceRow()
+            }
+            row("theme", *themeTerms) { ThemeRow(viewModel, onOpenProTab) }
+            if (!tv) {
+                val wayTerms = arrayOf(searchAs(R.string.settings_home_swipe_left), searchAs(R.string.settings_home_swipe_right))
+                if (!swipes.on) hidden("home-swipes", *wayTerms)
+                row("home-swipes", searchAs(R.string.settings_home_swipes, R.string.settings_help_home_swipes)) {
+                    Toggle(
+                        title = stringResource(R.string.settings_home_swipes),
+                        description = stringResource(R.string.settings_help_home_swipes),
+                        checked = swipes.on,
+                        onCheckedChange = { preferences.homeSwipes = swipes.copy(on = it) },
+                        onResetDefault = { preferences.homeSwipes = HomeSwipes() }
+                    )
+                }
+                if (swipes.on) {
+                    row("home-swipe-left", searchAs(R.string.settings_home_swipe_left)) {
+                        BadgeRow(
+                            stringResource(R.string.settings_home_swipe_left), stringResource(R.string.settings_help_home_swipes),
+                            homeSwipeChoices(), swipes.left, { preferences.homeSwipes = swipes.copy(left = HomeSwipes().left) }
+                        ) { preferences.homeSwipes = swipes.copy(left = it) }
+                    }
+                    row("home-swipe-right", searchAs(R.string.settings_home_swipe_right)) {
+                        BadgeRow(
+                            stringResource(R.string.settings_home_swipe_right), stringResource(R.string.settings_help_home_swipes),
+                            homeSwipeChoices(), swipes.right, { preferences.homeSwipes = swipes.copy(right = HomeSwipes().right) }
+                        ) { preferences.homeSwipes = swipes.copy(right = it) }
+                    }
+                }
             }
             if (touch) {
                 row("quick-bar", searchAs(R.string.settings_show_quick_bar, R.string.settings_help_show_quick_bar)) {
@@ -375,18 +419,6 @@ private fun generalBlocks(
                     onCheckedChange = viewModel::updateConfirmSaveStateActions,
                     onResetDefault = { viewModel.updateConfirmSaveStateActions(true) }
                 )
-            }
-            row("pstv", searchAs(R.string.settings_core_pstv_mode, R.string.settings_help_pstv_mode)) {
-                Toggle(title = stringResource(R.string.settings_core_pstv_mode), description = stringResource(R.string.settings_help_pstv_mode), checked = uiState.coreConfig.pstvMode, onCheckedChange = { enabled -> viewModel.updateCoreSettings { it.copy(pstvMode = enabled) } }, onResetDefault = { viewModel.updateCoreSettings { it.copy(pstvMode = defaults.pstvMode) } })
-            }
-            row(
-                "confirm",
-                searchAs(R.string.settings_confirm_button, R.string.settings_help_confirm_button, R.string.settings_confirm_cross, R.string.settings_confirm_circle)
-            ) {
-                Chips(title = stringResource(R.string.settings_confirm_button), description = stringResource(R.string.settings_help_confirm_button), onResetDefault = { viewModel.updateCoreSettings { it.copy(sysButton = defaults.sysButton) } }) {
-                    ButtonChip(1, stringResource(R.string.settings_confirm_cross), uiState, viewModel)
-                    ButtonChip(0, stringResource(R.string.settings_confirm_circle), uiState, viewModel)
-                }
             }
         }
     }
@@ -452,9 +484,18 @@ private fun graphicsBlocks(
                 }
             }
             row("resolution", searchAs(R.string.settings_core_resolution_label, R.string.settings_help_resolution)) {
-                SliderRow(stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution), LiveGraphicsSettings.formatResolution(uiState.coreConfig.resolutionMultiplier), { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }) {
-                    SyncedSlider(value = uiState.coreConfig.resolutionMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }, valueRange = LiveGraphicsSettings.resolutionRange, steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS)
-                }
+                BadgeRow(
+                    stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution),
+                    LiveGraphicsSettings.resolutionBadges, LiveGraphicsSettings.resolutionIndex(uiState.coreConfig.resolutionMultiplier),
+                    { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }
+                ) { index -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(index)) } }
+            }
+            row("aspect-ratio", searchAs(R.string.settings_aspect_ratio, R.string.settings_help_aspect_ratio, R.string.settings_aspect_ratio_stretch)) {
+                BadgeRow(
+                    stringResource(R.string.settings_aspect_ratio), stringResource(R.string.settings_help_aspect_ratio),
+                    aspectRatioBadges(), uiState.coreConfig.aspectRatio,
+                    { viewModel.updateCoreSettings { it.copy(aspectRatio = defaults.aspectRatio) } }
+                ) { value -> viewModel.updateCoreSettings { it.copy(aspectRatio = value) } }
             }
             row("msaa", searchAs(R.string.settings_core_msaa, R.string.settings_help_msaa)) {
                 Chips(stringResource(R.string.settings_core_msaa), stringResource(R.string.settings_help_msaa), {
@@ -493,9 +534,11 @@ private fun graphicsBlocks(
                 }
             }
             row("anisotropic", searchAs(R.string.settings_core_anisotropic_label, R.string.settings_help_anisotropic)) {
-                SliderRow(stringResource(R.string.settings_core_anisotropic_label), stringResource(R.string.settings_help_anisotropic), stringResource(R.string.settings_core_anisotropic_value, uiState.coreConfig.anisotropicFiltering), { viewModel.updateCoreSettings { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } }) {
-                    SyncedSlider(value = listOf(1, 2, 4, 8, 16).indexOf(uiState.coreConfig.anisotropicFiltering).coerceAtLeast(0).toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { config -> config.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16)[value.roundToInt().coerceIn(0, 4)]) } }, valueRange = 0f..4f, steps = 3)
-                }
+                BadgeRow(
+                    stringResource(R.string.settings_core_anisotropic_label), stringResource(R.string.settings_help_anisotropic),
+                    anisotropicBadges(), uiState.coreConfig.anisotropicFiltering,
+                    { viewModel.updateCoreSettings { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } }
+                ) { value -> viewModel.updateCoreSettings { it.copy(anisotropicFiltering = value) } }
             }
             row("async-pipeline", searchAs(R.string.settings_core_async_pipeline, R.string.settings_help_async_pipeline)) {
                 Toggle(stringResource(R.string.settings_core_async_pipeline), stringResource(R.string.settings_help_async_pipeline), uiState.coreConfig.asyncPipelineCompilation, { enabled -> viewModel.updateCoreSettings { it.copy(asyncPipelineCompilation = enabled) } }, { viewModel.updateCoreSettings { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } })
@@ -515,8 +558,24 @@ private fun graphicsBlocks(
             row("vsync", searchAs(R.string.settings_core_vsync, R.string.settings_help_vsync)) {
                 Toggle(stringResource(R.string.settings_core_vsync), stringResource(R.string.settings_help_vsync), uiState.coreConfig.vSync, { enabled -> viewModel.updateCoreSettings { it.copy(vSync = enabled) } }, { viewModel.updateCoreSettings { it.copy(vSync = defaults.vSync) } })
             }
-            row("stretch", searchAs(R.string.settings_core_stretch_display, R.string.settings_help_stretch_display)) {
-                Toggle(stringResource(R.string.settings_core_stretch_display), stringResource(R.string.settings_help_stretch_display), uiState.coreConfig.stretchDisplayArea, { enabled -> viewModel.updateCoreSettings { it.copy(stretchDisplayArea = enabled) } }, { viewModel.updateCoreSettings { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } })
+            row("frame-limit", searchAs(R.string.settings_frame_limit, R.string.settings_help_frame_limit)) {
+                SliderRow(
+                    stringResource(R.string.settings_frame_limit),
+                    stringResource(R.string.settings_help_frame_limit),
+                    if (uiState.coreConfig.frameLimit == FrameLimit.AUTO) {
+                        stringResource(R.string.settings_frame_limit_auto)
+                    } else {
+                        stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(uiState.coreConfig.frameLimit))
+                    },
+                    { viewModel.updateCoreSettings { it.copy(frameLimit = defaults.frameLimit) } }
+                ) {
+                    SyncedSlider(
+                        value = FrameLimit.toSlider(uiState.coreConfig.frameLimit),
+                        onValueChange = { value -> viewModel.updateCoreSettings { it.copy(frameLimit = FrameLimit.fromSlider(value)) } },
+                        valueRange = FrameLimit.sliderRange,
+                        steps = FrameLimit.SLIDER_STEPS
+                    )
+                }
             }
             row("import-textures", searchAs(R.string.settings_import_textures, R.string.settings_help_import_textures)) {
                 Toggle(stringResource(R.string.settings_import_textures), stringResource(R.string.settings_help_import_textures), uiState.coreConfig.importTextures, { enabled -> viewModel.updateCoreSettings { it.copy(importTextures = enabled) } }, { viewModel.updateCoreSettings { it.copy(importTextures = defaults.importTextures) } })
@@ -671,9 +730,7 @@ private fun audioBlocks(
 }
 
 @Composable
-private fun overlayBlocks(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel): List<SettingsBlock> {
-    val touch = touchSettingsShown()
-    val title = stringResource(R.string.settings_tab_overlay)
+private fun statisticsBlocks(): List<SettingsBlock> {
     return settingsBlocks {
         block(
             "stats",
@@ -685,24 +742,6 @@ private fun overlayBlocks(uiState: SettingsUiState, defaults: VitaCoreConfig, vi
             searchAs(R.string.stats_metrics, R.string.stats_help),
             name = R.string.stats_title
         ) { PerformanceStatsSettingsSection() }
-        if (touch) section("overlay", title, name = R.string.settings_tab_overlay) {
-            row("gamepad-overlay", searchAs(R.string.settings_core_gamepad_overlay, R.string.settings_help_gamepad_overlay)) {
-                Toggle(stringResource(R.string.settings_core_gamepad_overlay), stringResource(R.string.settings_help_gamepad_overlay), uiState.coreConfig.enableGamepadOverlay, { enabled -> viewModel.updateCoreSettings { it.copy(enableGamepadOverlay = enabled) } }, { viewModel.updateCoreSettings { it.copy(enableGamepadOverlay = defaults.enableGamepadOverlay) } })
-            }
-            row("touch-switch", searchAs(R.string.settings_show_touch_switch, R.string.settings_help_show_touch_switch)) {
-                Toggle(stringResource(R.string.settings_show_touch_switch), stringResource(R.string.settings_help_show_touch_switch), uiState.coreConfig.overlayShowTouchSwitch, { enabled -> viewModel.updateCoreSettings { it.copy(overlayShowTouchSwitch = enabled) } }, { viewModel.updateCoreSettings { it.copy(overlayShowTouchSwitch = defaults.overlayShowTouchSwitch) } })
-            }
-            row("scale", searchAs(R.string.settings_core_overlay_scale_label, R.string.settings_help_overlay_scale)) {
-                SliderRow(stringResource(R.string.settings_core_overlay_scale_label), stringResource(R.string.settings_help_overlay_scale), stringResource(R.string.settings_core_overlay_scale_value, uiState.coreConfig.overlayScale), { viewModel.updateCoreSettings { it.copy(overlayScale = defaults.overlayScale) } }) {
-                    SyncedSlider(value = uiState.coreConfig.overlayScale, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(overlayScale = (value * 10).roundToInt() / 10f) } }, valueRange = 0.5f..2f, steps = 14)
-                }
-            }
-            row("opacity", searchAs(R.string.settings_core_overlay_opacity_label, R.string.settings_help_overlay_opacity)) {
-                SliderRow(stringResource(R.string.settings_core_overlay_opacity_label), stringResource(R.string.settings_help_overlay_opacity), stringResource(R.string.settings_core_overlay_opacity_value, uiState.coreConfig.overlayOpacity), { viewModel.updateCoreSettings { it.copy(overlayOpacity = defaults.overlayOpacity) } }) {
-                    SyncedSlider(value = uiState.coreConfig.overlayOpacity.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { it.copy(overlayOpacity = value.roundToInt()) } }, valueRange = 10f..100f, steps = 8)
-                }
-            }
-        }
     }
 }
 
@@ -722,6 +761,7 @@ private fun controlsBlocks(
     val gyroUnavailable = gyro && gyroOn && !AndroidGyroscopeInput.isModeAvailable(context, gyroMode)
     val title = stringResource(R.string.settings_tab_controls)
     val remap = stringResource(R.string.controls_remap_section)
+    val overlay = stringResource(R.string.settings_tab_overlay)
     val touchLayout = stringResource(R.string.touch_layout_settings_title)
     val touchControls = stringResource(R.string.settings_touch_controls_section)
     val gyroTitle = stringResource(R.string.settings_gyro_mode)
@@ -752,18 +792,35 @@ private fun controlsBlocks(
     val gyroAimRow = searchAs(R.string.settings_gyro_invert_y, R.string.settings_gyro_invert_y_desc)
     return settingsBlocks {
         section("controls", title, name = R.string.settings_tab_controls) {
+            row(
+                "confirm",
+                searchAs(R.string.settings_confirm_button, R.string.settings_help_confirm_button, R.string.settings_confirm_cross, R.string.settings_confirm_circle)
+            ) {
+                Chips(title = stringResource(R.string.settings_confirm_button), description = stringResource(R.string.settings_help_confirm_button), onResetDefault = { viewModel.updateCoreSettings { it.copy(sysButton = defaults.sysButton) } }) {
+                    ButtonChip(1, stringResource(R.string.settings_confirm_cross), uiState, viewModel)
+                    ButtonChip(0, stringResource(R.string.settings_confirm_circle), uiState, viewModel)
+                }
+            }
             row("motion", searchAs(R.string.settings_core_disable_motion, R.string.settings_help_disable_motion)) {
                 Toggle(stringResource(R.string.settings_core_disable_motion), stringResource(R.string.settings_help_disable_motion), uiState.coreConfig.disableMotion, { enabled -> viewModel.updateCoreSettings { it.copy(disableMotion = enabled) } }, { viewModel.updateCoreSettings { it.copy(disableMotion = defaults.disableMotion) } })
             }
-            row("analog", searchAs(R.string.settings_core_analog_multiplier_label, R.string.settings_help_analog_multiplier)) {
-                SliderRow(stringResource(R.string.settings_core_analog_multiplier_label), stringResource(R.string.settings_help_analog_multiplier), stringResource(R.string.settings_core_analog_multiplier_value, uiState.coreConfig.analogMultiplier), { viewModel.updateCoreSettings { it.copy(analogMultiplier = defaults.analogMultiplier) } }) {
-                    SyncedSlider(value = uiState.coreConfig.analogMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }, valueRange = 0.5f..2f, steps = 14)
+        }
+        if (touch) section("overlay", overlay, name = R.string.settings_tab_overlay) {
+            row("gamepad-overlay", searchAs(R.string.settings_core_gamepad_overlay, R.string.settings_help_gamepad_overlay)) {
+                Toggle(stringResource(R.string.settings_core_gamepad_overlay), stringResource(R.string.settings_help_gamepad_overlay), uiState.coreConfig.enableGamepadOverlay, { enabled -> viewModel.updateCoreSettings { it.copy(enableGamepadOverlay = enabled) } }, { viewModel.updateCoreSettings { it.copy(enableGamepadOverlay = defaults.enableGamepadOverlay) } })
+            }
+            row("touch-switch", searchAs(R.string.settings_show_touch_switch, R.string.settings_help_show_touch_switch)) {
+                Toggle(stringResource(R.string.settings_show_touch_switch), stringResource(R.string.settings_help_show_touch_switch), uiState.coreConfig.overlayShowTouchSwitch, { enabled -> viewModel.updateCoreSettings { it.copy(overlayShowTouchSwitch = enabled) } }, { viewModel.updateCoreSettings { it.copy(overlayShowTouchSwitch = defaults.overlayShowTouchSwitch) } })
+            }
+            row("scale", searchAs(R.string.settings_core_overlay_scale_label, R.string.settings_help_overlay_scale)) {
+                SliderRow(stringResource(R.string.settings_core_overlay_scale_label), stringResource(R.string.settings_help_overlay_scale), stringResource(R.string.settings_core_overlay_scale_value, uiState.coreConfig.overlayScale), { viewModel.updateCoreSettings { it.copy(overlayScale = defaults.overlayScale) } }) {
+                    SyncedSlider(value = uiState.coreConfig.overlayScale, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(overlayScale = (value * 10).roundToInt() / 10f) } }, valueRange = 0.5f..2f, steps = 14)
                 }
             }
-        }
-        section("remap", remap, name = R.string.controls_remap_section) {
-            row("remap", *remapTerms) {
-                ControlsRemapSettingsContent()
+            row("opacity", searchAs(R.string.settings_core_overlay_opacity_label, R.string.settings_help_overlay_opacity)) {
+                SliderRow(stringResource(R.string.settings_core_overlay_opacity_label), stringResource(R.string.settings_help_overlay_opacity), stringResource(R.string.settings_core_overlay_opacity_value, uiState.coreConfig.overlayOpacity), { viewModel.updateCoreSettings { it.copy(overlayOpacity = defaults.overlayOpacity) } }) {
+                    SyncedSlider(value = uiState.coreConfig.overlayOpacity.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { it.copy(overlayOpacity = value.roundToInt()) } }, valueRange = 10f..100f, steps = 8)
+                }
             }
         }
         if (touch) {
@@ -893,6 +950,72 @@ private fun controlsBlocks(
                 }
             }
         }
+        section("gamepad", gamepad, name = R.string.settings_gamepad_section) {
+            row("state") {
+                Text(
+                    text = stringResource(
+                        if (gamepadConnected) R.string.settings_gamepad_connected
+                        else R.string.settings_gamepad_disconnected
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
+                )
+            }
+            row("deadzone", searchAs(R.string.settings_gamepad_deadzone, R.string.settings_help_gamepad_deadzone)) {
+                SliderRow(stringResource(R.string.settings_gamepad_deadzone), stringResource(R.string.settings_help_gamepad_deadzone), stringResource(R.string.settings_gamepad_percent_value, (uiState.coreConfig.gamepadDeadzone * 100f).toInt()), { viewModel.updateCoreSettings { it.copy(gamepadDeadzone = defaults.gamepadDeadzone) } }) {
+                    SyncedSlider(enabled = gamepadConnected, value = uiState.coreConfig.gamepadDeadzone, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(gamepadDeadzone = (value * 100).roundToInt() / 100f) } }, valueRange = 0f..0.45f, steps = 8)
+                }
+            }
+            row("analog", searchAs(R.string.settings_core_analog_multiplier_label, R.string.settings_help_analog_multiplier)) {
+                SliderRow(stringResource(R.string.settings_core_analog_multiplier_label), stringResource(R.string.settings_help_analog_multiplier), stringResource(R.string.settings_core_analog_multiplier_value, uiState.coreConfig.analogMultiplier), { viewModel.updateCoreSettings { it.copy(analogMultiplier = defaults.analogMultiplier) } }) {
+                    SyncedSlider(value = uiState.coreConfig.analogMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }, valueRange = 0.5f..2f, steps = 14)
+                }
+            }
+            row(
+                "trigger",
+                searchAs(R.string.settings_gamepad_trigger_threshold, R.string.settings_help_gamepad_trigger_threshold)
+            ) {
+                SliderRow(stringResource(R.string.settings_gamepad_trigger_threshold), stringResource(R.string.settings_help_gamepad_trigger_threshold), stringResource(R.string.settings_gamepad_percent_value, (uiState.coreConfig.gamepadTriggerThreshold * 100f).toInt()), { viewModel.updateCoreSettings { it.copy(gamepadTriggerThreshold = defaults.gamepadTriggerThreshold) } }) {
+                    SyncedSlider(enabled = gamepadConnected, value = uiState.coreConfig.gamepadTriggerThreshold, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(gamepadTriggerThreshold = (value * 100).roundToInt() / 100f) } }, valueRange = 0f..0.9f, steps = 8)
+                }
+            }
+            row(
+                "profile",
+                searchAs(R.string.settings_gamepad_button_profile, R.string.settings_help_gamepad_button_profile, R.string.settings_gamepad_profile_standard, R.string.settings_gamepad_profile_swap_cross_circle, R.string.settings_gamepad_profile_nintendo_face)
+            ) {
+                Chips(stringResource(R.string.settings_gamepad_button_profile), stringResource(R.string.settings_help_gamepad_button_profile), { viewModel.updateCoreSettings { it.copy(gamepadButtonProfile = defaults.gamepadButtonProfile) } }) {
+                    TextChip(VitaCoreConfig.GAMEPAD_PROFILE_STANDARD, stringResource(R.string.settings_gamepad_profile_standard), uiState.coreConfig.gamepadButtonProfile, viewModel, enabled = gamepadConnected) { config, value -> config.copy(gamepadButtonProfile = value) }
+                    TextChip(VitaCoreConfig.GAMEPAD_PROFILE_SWAP_CROSS_CIRCLE, stringResource(R.string.settings_gamepad_profile_swap_cross_circle), uiState.coreConfig.gamepadButtonProfile, viewModel, enabled = gamepadConnected) { config, value -> config.copy(gamepadButtonProfile = value) }
+                    TextChip(VitaCoreConfig.GAMEPAD_PROFILE_NINTENDO_FACE, stringResource(R.string.settings_gamepad_profile_nintendo_face), uiState.coreConfig.gamepadButtonProfile, viewModel, enabled = gamepadConnected) { config, value -> config.copy(gamepadButtonProfile = value) }
+                }
+            }
+            row("swap-sticks", searchAs(R.string.settings_gamepad_swap_sticks, R.string.settings_help_gamepad_swap_sticks)) {
+                Toggle(stringResource(R.string.settings_gamepad_swap_sticks), stringResource(R.string.settings_help_gamepad_swap_sticks), uiState.coreConfig.gamepadSwapSticks, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = defaults.gamepadSwapSticks) } }, enabled = gamepadConnected)
+            }
+            row("invert-left", searchAs(R.string.settings_gamepad_invert_left_y, R.string.settings_help_gamepad_invert_y)) {
+                Toggle(stringResource(R.string.settings_gamepad_invert_left_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertLeftY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }, enabled = gamepadConnected)
+            }
+            row("invert-right", searchAs(R.string.settings_gamepad_invert_right_y, R.string.settings_help_gamepad_invert_y)) {
+                Toggle(stringResource(R.string.settings_gamepad_invert_right_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertRightY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }, enabled = gamepadConnected)
+            }
+            row(
+                "sticks",
+                searchAs(R.string.settings_gamepad_left_stick_negative_deadzone, R.string.settings_help_gamepad_stick_negative_deadzone),
+                searchAs(R.string.settings_gamepad_right_stick_negative_deadzone, R.string.settings_help_gamepad_stick_negative_deadzone),
+                searchAs(R.string.settings_gamepad_left_stick_anti_deadzone, R.string.settings_help_gamepad_stick_anti_deadzone),
+                searchAs(R.string.settings_gamepad_right_stick_anti_deadzone, R.string.settings_help_gamepad_stick_anti_deadzone),
+                searchAs(R.string.settings_gamepad_left_stick_curve, R.string.settings_help_gamepad_stick_curve),
+                searchAs(R.string.settings_gamepad_right_stick_curve, R.string.settings_help_gamepad_stick_curve)
+            ) {
+                GamepadStickTuningRows(
+                    config = uiState.coreConfig,
+                    defaults = defaults,
+                    enabled = gamepadConnected,
+                    onChange = { transform -> viewModel.updateCoreSettings(transform) }
+                )
+            }
+        }
         section("vibration", vibration, name = R.string.settings_vibration_section) {
             row("enable", searchAs(R.string.settings_vibration_enable, R.string.settings_help_vibration_enable)) {
                 Toggle(
@@ -942,70 +1065,14 @@ private fun controlsBlocks(
                 )
             }
         }
-        section("gamepad", gamepad, name = R.string.settings_gamepad_section) {
-            row("state") {
-                Text(
-                    text = stringResource(
-                        if (gamepadConnected) R.string.settings_gamepad_connected
-                        else R.string.settings_gamepad_disconnected
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
-                )
-            }
-            row("deadzone", searchAs(R.string.settings_gamepad_deadzone, R.string.settings_help_gamepad_deadzone)) {
-                SliderRow(stringResource(R.string.settings_gamepad_deadzone), stringResource(R.string.settings_help_gamepad_deadzone), stringResource(R.string.settings_gamepad_percent_value, (uiState.coreConfig.gamepadDeadzone * 100f).toInt()), { viewModel.updateCoreSettings { it.copy(gamepadDeadzone = defaults.gamepadDeadzone) } }) {
-                    SyncedSlider(enabled = gamepadConnected, value = uiState.coreConfig.gamepadDeadzone, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(gamepadDeadzone = (value * 100).roundToInt() / 100f) } }, valueRange = 0f..0.45f, steps = 8)
-                }
-            }
-            row(
-                "trigger",
-                searchAs(R.string.settings_gamepad_trigger_threshold, R.string.settings_help_gamepad_trigger_threshold)
-            ) {
-                SliderRow(stringResource(R.string.settings_gamepad_trigger_threshold), stringResource(R.string.settings_help_gamepad_trigger_threshold), stringResource(R.string.settings_gamepad_percent_value, (uiState.coreConfig.gamepadTriggerThreshold * 100f).toInt()), { viewModel.updateCoreSettings { it.copy(gamepadTriggerThreshold = defaults.gamepadTriggerThreshold) } }) {
-                    SyncedSlider(enabled = gamepadConnected, value = uiState.coreConfig.gamepadTriggerThreshold, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(gamepadTriggerThreshold = (value * 100).roundToInt() / 100f) } }, valueRange = 0f..0.9f, steps = 8)
-                }
-            }
-            row(
-                "profile",
-                searchAs(R.string.settings_gamepad_button_profile, R.string.settings_help_gamepad_button_profile, R.string.settings_gamepad_profile_standard, R.string.settings_gamepad_profile_swap_cross_circle, R.string.settings_gamepad_profile_nintendo_face)
-            ) {
-                Chips(stringResource(R.string.settings_gamepad_button_profile), stringResource(R.string.settings_help_gamepad_button_profile), { viewModel.updateCoreSettings { it.copy(gamepadButtonProfile = defaults.gamepadButtonProfile) } }) {
-                    TextChip(VitaCoreConfig.GAMEPAD_PROFILE_STANDARD, stringResource(R.string.settings_gamepad_profile_standard), uiState.coreConfig.gamepadButtonProfile, viewModel, enabled = gamepadConnected) { config, value -> config.copy(gamepadButtonProfile = value) }
-                    TextChip(VitaCoreConfig.GAMEPAD_PROFILE_SWAP_CROSS_CIRCLE, stringResource(R.string.settings_gamepad_profile_swap_cross_circle), uiState.coreConfig.gamepadButtonProfile, viewModel, enabled = gamepadConnected) { config, value -> config.copy(gamepadButtonProfile = value) }
-                    TextChip(VitaCoreConfig.GAMEPAD_PROFILE_NINTENDO_FACE, stringResource(R.string.settings_gamepad_profile_nintendo_face), uiState.coreConfig.gamepadButtonProfile, viewModel, enabled = gamepadConnected) { config, value -> config.copy(gamepadButtonProfile = value) }
-                }
-            }
-            row("swap-sticks", searchAs(R.string.settings_gamepad_swap_sticks, R.string.settings_help_gamepad_swap_sticks)) {
-                Toggle(stringResource(R.string.settings_gamepad_swap_sticks), stringResource(R.string.settings_help_gamepad_swap_sticks), uiState.coreConfig.gamepadSwapSticks, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = defaults.gamepadSwapSticks) } }, enabled = gamepadConnected)
-            }
-            row("invert-left", searchAs(R.string.settings_gamepad_invert_left_y, R.string.settings_help_gamepad_invert_y)) {
-                Toggle(stringResource(R.string.settings_gamepad_invert_left_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertLeftY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }, enabled = gamepadConnected)
-            }
-            row("invert-right", searchAs(R.string.settings_gamepad_invert_right_y, R.string.settings_help_gamepad_invert_y)) {
-                Toggle(stringResource(R.string.settings_gamepad_invert_right_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertRightY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }, enabled = gamepadConnected)
-            }
-            row(
-                "sticks",
-                searchAs(R.string.settings_gamepad_left_stick_negative_deadzone, R.string.settings_help_gamepad_stick_negative_deadzone),
-                searchAs(R.string.settings_gamepad_right_stick_negative_deadzone, R.string.settings_help_gamepad_stick_negative_deadzone),
-                searchAs(R.string.settings_gamepad_left_stick_anti_deadzone, R.string.settings_help_gamepad_stick_anti_deadzone),
-                searchAs(R.string.settings_gamepad_right_stick_anti_deadzone, R.string.settings_help_gamepad_stick_anti_deadzone),
-                searchAs(R.string.settings_gamepad_left_stick_curve, R.string.settings_help_gamepad_stick_curve),
-                searchAs(R.string.settings_gamepad_right_stick_curve, R.string.settings_help_gamepad_stick_curve)
-            ) {
-                GamepadStickTuningRows(
-                    config = uiState.coreConfig,
-                    defaults = defaults,
-                    enabled = gamepadConnected,
-                    onChange = { transform -> viewModel.updateCoreSettings(transform) }
-                )
-            }
-        }
         block("gamepad-mapping", searchAs(R.string.settings_gamepad_mapping_title, R.string.settings_gamepad_mapping_configure)) {
             GlobalGamepadMappingSection(uiState.coreConfig) { bindings ->
                 viewModel.updateCoreSettings { it.copy(gamepadBindings = bindings) }
+            }
+        }
+        section("remap", remap, name = R.string.controls_remap_section) {
+            row("remap", *remapTerms) {
+                ControlsRemapSettingsContent()
             }
         }
         block(
@@ -1328,24 +1395,8 @@ private fun systemBlocks(uiState: SettingsUiState, defaults: VitaCoreConfig, vie
     return settingsBlocks {
         block("firmware", *firmwareTerms, name = R.string.setup_pill_firmware) { FirmwareSection(uiState.storagePath) }
         section("system", title, name = R.string.settings_tab_system) {
-            row("frame-limit", searchAs(R.string.settings_frame_limit, R.string.settings_help_frame_limit)) {
-                SliderRow(
-                    stringResource(R.string.settings_frame_limit),
-                    stringResource(R.string.settings_help_frame_limit),
-                    if (uiState.coreConfig.frameLimit == FrameLimit.AUTO) {
-                        stringResource(R.string.settings_frame_limit_auto)
-                    } else {
-                        stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(uiState.coreConfig.frameLimit))
-                    },
-                    { viewModel.updateCoreSettings { it.copy(frameLimit = defaults.frameLimit) } }
-                ) {
-                    SyncedSlider(
-                        value = FrameLimit.toSlider(uiState.coreConfig.frameLimit),
-                        onValueChange = { value -> viewModel.updateCoreSettings { it.copy(frameLimit = FrameLimit.fromSlider(value)) } },
-                        valueRange = FrameLimit.sliderRange,
-                        steps = FrameLimit.SLIDER_STEPS
-                    )
-                }
+            row("pstv", searchAs(R.string.settings_core_pstv_mode, R.string.settings_help_pstv_mode)) {
+                Toggle(title = stringResource(R.string.settings_core_pstv_mode), description = stringResource(R.string.settings_help_pstv_mode), checked = uiState.coreConfig.pstvMode, onCheckedChange = { enabled -> viewModel.updateCoreSettings { it.copy(pstvMode = enabled) } }, onResetDefault = { viewModel.updateCoreSettings { it.copy(pstvMode = defaults.pstvMode) } })
             }
             row("http", searchAs(R.string.settings_http_features, R.string.settings_help_http_features)) {
                 Toggle(stringResource(R.string.settings_http_features), stringResource(R.string.settings_help_http_features), uiState.coreConfig.httpEnable, { enabled -> viewModel.updateCoreSettings { it.copy(httpEnable = enabled) } }, { viewModel.updateCoreSettings { it.copy(httpEnable = defaults.httpEnable) } })
@@ -1363,15 +1414,6 @@ private fun systemBlocks(uiState: SettingsUiState, defaults: VitaCoreConfig, vie
                     SyncedSlider(value = uiState.coreConfig.fileLoadingDelay.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { it.copy(fileLoadingDelay = value.roundToInt().coerceIn(0, 500)) } }, valueRange = 0f..500f, steps = 0)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun advancedBlocks(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel): List<SettingsBlock> {
-    val title = stringResource(R.string.settings_tab_advanced)
-    return settingsBlocks {
-        section("advanced", title, name = R.string.settings_tab_advanced) {
             if (BuildConfig.DEBUG) {
                 row("validation-layer", searchAs(R.string.settings_validation_layer, R.string.settings_help_validation_layer)) {
                     Toggle(stringResource(R.string.settings_validation_layer), stringResource(R.string.settings_help_validation_layer), uiState.coreConfig.validationLayer, { enabled -> viewModel.updateCoreSettings { it.copy(validationLayer = enabled) } }, { viewModel.updateCoreSettings { it.copy(validationLayer = defaults.validationLayer) } })
@@ -1525,6 +1567,60 @@ private fun storageBlocks(
         block("cache", searchAs(R.string.settings_clear_cache_title, R.string.settings_clear_cache_body, R.string.settings_clear_cache_action)) {
             ClearCacheSection(cacheSizeBytes = uiState.cacheSizeBytes, viewModel = viewModel)
         }
+        block("cover-cache", searchAs(R.string.settings_clear_cover_cache, R.string.settings_clear_cover_cache_desc)) {
+            ClearCoverCacheRow(viewModel)
+        }
+    }
+}
+
+@Composable
+private fun ClearCoverCacheRow(viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    val clearingCoverCache by viewModel.coverCacheClearInProgress.collectAsState()
+    var showClearCoverCacheDialog by rememberSaveable { mutableStateOf(false) }
+    val coverCacheClearedMessage = stringResource(R.string.settings_clear_cover_cache_success)
+    val coverCachePartiallyClearedMessage = stringResource(R.string.settings_clear_cover_cache_partial)
+    SettingsActionRow(
+        icon = Icons.Rounded.DeleteOutline,
+        title = stringResource(R.string.settings_clear_cover_cache),
+        subtitle = stringResource(if (clearingCoverCache) R.string.common_loading else R.string.settings_clear_cover_cache_desc),
+        onClick = { if (!clearingCoverCache) showClearCoverCacheDialog = true }
+    )
+    if (showClearCoverCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCoverCacheDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(stringResource(R.string.settings_clear_cover_cache_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_clear_cover_cache_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !clearingCoverCache,
+                    onClick = {
+                        showClearCoverCacheDialog = false
+                        viewModel.clearCoverCache { result ->
+                            Toast.makeText(
+                                context,
+                                if (result.fullyCleared) coverCacheClearedMessage else coverCachePartiallyClearedMessage,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_clear_cover_cache_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCoverCacheDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
     }
 }
 
@@ -2069,6 +2165,16 @@ private fun Toggle(title: String, description: String, checked: Boolean, onCheck
 @Composable
 private fun Chips(title: String, description: String, onResetDefault: () -> Unit, content: @Composable RowScope.() -> Unit) =
     SettingChoiceRow(title = title, description = description, onResetDefault = onResetDefault, content = content)
+
+@Composable
+private fun <T> BadgeRow(title: String, description: String, options: List<Pair<T, String>>, selected: T, onResetDefault: () -> Unit, onSelected: (T) -> Unit) {
+    val scroll = rememberScrollState()
+    SettingChoiceRow(title = title, description = description, onResetDefault = onResetDefault, scroll = scroll) { Badges(options, selected, scroll, onSelected = onSelected) }
+}
+
+@Composable
+internal fun anisotropicBadges(): List<Pair<Int, String>> =
+    LiveGraphicsSettings.anisotropicChoices.map { it to stringResource(R.string.settings_core_anisotropic_value, it) }
 
 @Composable
 private fun SliderRow(title: String, description: String, valueText: String, onResetDefault: () -> Unit, content: @Composable () -> Unit) =

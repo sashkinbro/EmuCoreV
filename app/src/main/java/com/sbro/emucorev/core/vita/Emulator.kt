@@ -63,7 +63,6 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.sbro.emucorev.MainActivity
 import com.sbro.emucorev.core.CoreMaintenanceRepository
 import com.sbro.emucorev.core.BackupSessionGate
 import com.sbro.emucorev.core.KeyboardMouseManager
@@ -1072,16 +1071,6 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
         }
     }
 
-    fun setControllerOverlayState(overlayMask: Int, edit: Boolean, reset: Boolean) {
-        runOnUiThread {
-            getmOverlay().setState(overlayMask)
-            getmOverlay().setIsInEditMode(edit)
-            if (reset) {
-                getmOverlay().resetButtonPlacement()
-            }
-        }
-    }
-
     /** The guest starts text input; Android owns retries, visibility and the fallback UI. */
     fun setKeyboardActive(active: Boolean) {
         runOnUiThread {
@@ -1187,18 +1176,6 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
     /** action: 0 insert text, 1 backspace, 2 left, 3 right. */
     external fun editNativeIme(text: String, action: Int): Boolean
     external fun submitNativeIme(): Boolean
-
-    fun setControllerOverlayScale(scale: Float) {
-        runOnUiThread {
-            getmOverlay().setScale(scale)
-        }
-    }
-
-    fun setControllerOverlayOpacity(opacity: Int) {
-        runOnUiThread {
-            getmOverlay().setOpacity(opacity)
-        }
-    }
 
 
     /** Push UI-driven audio volume (0..100) into the running emulator state. */
@@ -1396,10 +1373,9 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener, com.sbro
     /** Apply runtime-safe menu settings to the active ECV session. */
     external fun applyRuntimeCoreSettings(
         vSync: Boolean,
-        stretchDisplayArea: Boolean,
+        aspectRatio: String,
         frameLimit: Int,
-        showCompileShaders: Boolean,
-        pstvMode: Boolean
+        showCompileShaders: Boolean
     )
 
     /**

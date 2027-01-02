@@ -74,8 +74,7 @@ ECV_NativeBridge_NativeLib_createUser(JNIEnv *env, jclass, jstring name_str) {
         return env->NewStringUTF("");
 
     if (emuenv->io.user_id.empty() && app::activate_user(*emuenv, new_id)) {
-        emuenv->cfg.user_id = new_id;
-        config::serialize_config(emuenv->cfg, emuenv->cfg.config_path);
+        config::store_active_user(emuenv->cfg, new_id);
     }
 
     return env->NewStringUTF(new_id.c_str());
@@ -91,8 +90,7 @@ ECV_NativeBridge_NativeLib_activateUser(JNIEnv *env, jclass, jstring user_id_str
     if (!app::activate_user(*emuenv, user_id))
         return JNI_FALSE;
 
-    emuenv->cfg.user_id = user_id;
-    config::serialize_config(emuenv->cfg, emuenv->cfg.config_path);
+    config::store_active_user(emuenv->cfg, user_id);
     return JNI_TRUE;
 }
 
@@ -113,8 +111,7 @@ ECV_NativeBridge_NativeLib_deleteUser(JNIEnv *env, jclass, jstring user_id_str) 
         if (!app::activate_user(*emuenv, first->first))
             return JNI_FALSE;
 
-        emuenv->cfg.user_id = first->first;
-        config::serialize_config(emuenv->cfg, emuenv->cfg.config_path);
+        config::store_active_user(emuenv->cfg, first->first);
     }
 
     return JNI_TRUE;

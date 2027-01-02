@@ -21,15 +21,19 @@ internal object ConfigOverrides {
     /**
      * What a legacy profile (written before `user-overrides` existed) still pins: the app's own input-mapping fields
      * (the native core's legacy_pinned holds no renderer any more). Everything else follows the global settings.
+     * touchHaptics is not among them: what is on there is a copy of the old default, which is off now.
      */
     val LEGACY_PINNED: Set<String> = setOf(
         "enableGamepadOverlay", "overlayShowTouchSwitch", "overlayScale", "overlayOpacity",
-        "touchHaptics", "touchHapticsPreset", "touchHapticsStrength",
+        "touchHapticsPreset", "touchHapticsStrength",
         "gyroMode", "gyroSensitivity", "gyroSmoothing", "gyroInvertX", "gyroInvertY",
         "analogMultiplier", "gamepadDeadzone", "gamepadTriggerThreshold", "gamepadButtonProfile",
         "gamepadVibration", "gamepadVibrationStrength", "deviceVibrationFallback", "gamepadSwapSticks",
         "gamepadInvertLeftX", "gamepadInvertLeftY", "gamepadInvertRightX", "gamepadInvertRightY"
     )
+
+    /** Names that older profiles hold for fields that are called differently now. */
+    private val renamed = mapOf("stretchDisplayArea" to "aspectRatio")
 
     private val fields: List<Field> by lazy {
         VitaCoreConfig::class.java.declaredFields
@@ -47,11 +51,21 @@ internal object ConfigOverrides {
         return result
     }
 
+    /**
+     * The fields that are the game's own after an edit: a field the user set back to what the general settings give
+     * ([general]) follows them again, as in EmuCoreX. Fields nobody touched stay as they were. Frame generation has a
+     * choice "Auto" of its own, so there even the same value is a choice.
+     */
+    fun ownAfter(existing: Set<String>, changed: Set<String>, config: VitaCoreConfig, general: VitaCoreConfig): Set<String> {
+        val back = changed - changed(general, config) - VitaCoreConfig::frameGeneration.name
+        return existing + changed - back
+    }
+
     fun encode(names: Set<String>): String = names.sorted().joinToString(",")
 
     fun decode(raw: String): Set<String> {
         val known = fields.mapTo(hashSetOf()) { it.name }
-        return raw.split(',').map { it.trim() }.filter { it in known }.toSet()
+        return raw.split(',').map { it.trim() }.map { renamed[it] ?: it }.filter { it in known }.toSet()
     }
 }
 

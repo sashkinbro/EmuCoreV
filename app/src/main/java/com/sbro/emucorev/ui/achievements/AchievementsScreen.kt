@@ -3,6 +3,23 @@
 
 package com.sbro.emucorev.ui.achievements
 
+import com.sbro.emucorev.ui.common.SwipedPages
+import com.sbro.emucorev.ui.common.SwipedPageList
+import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
+import com.sbro.emucorev.ui.common.PagedTabsState
+import com.sbro.emucorev.ui.common.PagedTabStrip
+import com.sbro.emucorev.ui.common.CollapsingHeaderState
+import com.sbro.emucorev.ui.common.CollapsingHeaderLayout
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.Stable
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.lazy.LazyListScope
 import com.sbro.emucorev.ui.theme.style.rememberWaitingClock
 import com.sbro.emucorev.core.AppMotion
 import com.sbro.emucorev.ui.common.tvFocusGroup
@@ -19,7 +36,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +48,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -118,6 +133,11 @@ fun AchievementsScreen(
         }
     }
 
+    if (uiState.sets.isNotEmpty() && !LocalTvUiEnvironment.current.enabled) {
+        AchievementPages(uiState, viewModel, onMenuClick, onBackClick)
+        return
+    }
+
     FadingLazyColumn(
         state = screenListState,
         modifier = Modifier
@@ -136,6 +156,7 @@ fun AchievementsScreen(
                 onMenuClick = onMenuClick,
                 onBackClick = onBackClick,
                 onRefreshClick = viewModel::refresh,
+                isRefreshing = uiState.isLoading,
                 modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
             )
         }
@@ -175,20 +196,128 @@ fun AchievementsScreen(
                         modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
                     )
                 }
-                set.groups.forEach { group ->
-                    item(key = "${set.communicationId}-${group.id}") {
-                        TrophyGroupCard(
-                            set = set,
-                            group = group,
-                            assistStates = uiState.trophyAssist,
-                            canTranslate = !uiState.targetLanguageTag.startsWith("en", ignoreCase = true),
-                            onTranslate = viewModel::requestTranslation,
-                            onHint = viewModel::requestHint,
-                            modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
-                        )
-                    }
+                trophyGroups(set, uiState, viewModel)
+            }
+        }
+    }
+}
+
+/** One list of trophies for each game: the trophies scroll, the games are swiped or chosen in the strip above. */
+@Composable
+internal fun AchievementPages(
+    uiState: AchievementsUiState,
+    viewModel: AchievementsViewModel,
+    onMenuClick: (() -> Unit)?,
+    onBackClick: (() -> Unit)?
+) {
+    val topInset = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    val stickyInset = stickyTabTopInset()
+    val sets = remember(uiState.sets) { uiState.sets.associateBy { it.communicationId } }
+    val pages = rememberSaveable(saver = GamePagesState.saver) {
+        GamePagesState(uiState.sets.map { it.communicationId }, uiState.selectedSet!!.communicationId)
+    }
+    val tabs = pages.tabs
+    val scope = rememberCoroutineScope()
+    val stripFocus = remember { FocusRequester() }
+    LaunchedEffect(uiState.sets) {
+        // Another list of games, or one that another screen asked for.
+        tabs.update(uiState.sets.map { it.communicationId })
+        uiState.selectedSet?.communicationId?.let { if (it != tabs.aimedAt) tabs.snapTo(it) }
+    }
+    LaunchedEffect(tabs) {
+        snapshotFlow { tabs.settled }.collect { open ->
+            tabs.rewindOthers(open)
+            viewModel.selectSet(open)
+        }
+    }
+    fun step(by: Int) {
+        val all = tabs.tabs
+        val _ = runCatching { stripFocus.requestFocus() }
+        tabs.goTo(all[(all.indexOf(tabs.aimedAt).coerceAtLeast(0) + by + all.size) % all.size], scope)
+    }
+    ProvideGamepadShoulderActions(everywhere = true, onPrevious = { step(-1) }, onNext = { step(1) })
+    CollapsingHeaderLayout(
+        state = pages.bar,
+        list = { tabs.list(tabs.current) },
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .padding(top = stickyInset),
+        bar = {
+            AchievementsTopBar(
+                onMenuClick = onMenuClick,
+                onBackClick = onBackClick,
+                onRefreshClick = viewModel::refresh,
+                isRefreshing = uiState.isLoading,
+                modifier = Modifier
+                    .padding(horizontal = ScreenHorizontalPadding)
+                    .padding(top = (topInset - stickyInset).coerceAtLeast(0.dp), bottom = 8.dp)
+            )
+        },
+        strip = {
+            StickyTabHeader(showDivider = pages.bar.pinned) {
+                PagedTabStrip(
+                    state = tabs,
+                    onSelected = { tabs.goTo(it, scope) },
+                    label = { sets[it]?.gameTitle.orEmpty() },
+                    icon = { Icons.Rounded.WorkspacePremium },
+                    selectedTabFocusRequester = stripFocus,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    maxLabelWidth = 190.dp
+                )
+            }
+        },
+        pages = {
+            SwipedPages(tabs) { id, pageModifier ->
+                SwipedPageList(
+                    list = tabs.list(id),
+                    modifier = pageModifier,
+                    contentPadding = PaddingValues(top = 8.dp, bottom = ScreenContentBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    val set = sets[id] ?: return@SwipedPageList
+                    item(key = "set") { TrophySetHeader(set, Modifier.padding(horizontal = ScreenHorizontalPadding)) }
+                    trophyGroups(set, uiState, viewModel)
                 }
             }
+        }
+    )
+}
+
+/** Which game is open and how far its list is scrolled; outlives a turn of the screen. */
+@Stable
+private class GamePagesState(ids: List<String>, open: String, scroll: IntArray? = null, barGone: Float = 0f) {
+    val tabs = PagedTabsState(ids, open, scroll)
+    val bar = CollapsingHeaderState(barGone)
+
+    companion object {
+        val saver = Saver<GamePagesState, ArrayList<Any>>(
+            save = {
+                val open = it.tabs.aimedAt
+                val list = it.tabs.list(open)
+                arrayListOf(ArrayList(it.tabs.tabs), open, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, it.bar.gone)
+            },
+            restore = { saved ->
+                val ids = (saved[0] as List<*>).filterIsInstance<String>()
+                GamePagesState(ids, saved[1] as String, intArrayOf(saved[2] as Int, saved[3] as Int), saved[4] as Float)
+            }
+        )
+    }
+}
+
+private fun LazyListScope.trophyGroups(set: VitaTrophySet, uiState: AchievementsUiState, viewModel: AchievementsViewModel) {
+    set.groups.forEach { group ->
+        item(key = "${set.communicationId}-${group.id}") {
+            TrophyGroupCard(
+                set = set,
+                group = group,
+                assistStates = uiState.trophyAssist,
+                canTranslate = !uiState.targetLanguageTag.startsWith("en", ignoreCase = true),
+                onTranslate = viewModel::requestTranslation,
+                onHint = viewModel::requestHint,
+                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
+            )
         }
     }
 }
@@ -198,6 +327,7 @@ private fun AchievementsTopBar(
     onMenuClick: (() -> Unit)?,
     onBackClick: (() -> Unit)?,
     onRefreshClick: () -> Unit,
+    isRefreshing: Boolean,
     modifier: Modifier = Modifier
 ) {
     ScreenTopBar(
@@ -207,8 +337,9 @@ private fun AchievementsTopBar(
         onMenuClick = onMenuClick,
         modifier = modifier,
         actions = {
-            IconButton(onClick = onRefreshClick) {
-                Icon(
+            IconButton(onClick = onRefreshClick, enabled = !isRefreshing) {
+                if (isRefreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.library_refresh),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant

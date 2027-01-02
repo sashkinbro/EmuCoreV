@@ -12,7 +12,6 @@ import com.sbro.emucorev.ui.common.sliderGroup
 import com.sbro.emucorev.ui.common.SliderFocus
 import com.sbro.emucorev.data.store.StoreKind
 import com.sbro.emucorev.data.store.StoreFontPacks
-import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import androidx.compose.runtime.setValue
@@ -40,25 +39,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Restore
-import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.common.SyncedSlider
-import com.sbro.emucorev.ui.theme.style.LinearProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
-import com.sbro.emucorev.ui.theme.style.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,13 +62,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -90,18 +81,90 @@ import com.sbro.emucorev.data.TouchControlVisualStyle
 import com.sbro.emucorev.ui.common.SectionCard
 import com.sbro.emucorev.ui.common.GameCoverAspectRatio
 import com.sbro.emucorev.ui.common.horizontalBleed
-import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.ThemeMode
 import com.sbro.emucorev.ui.store.StoreEntryButton
 import com.sbro.emucorev.data.theme.ThemePackageRepository
 import androidx.compose.ui.platform.LocalConfiguration
-import com.sbro.emucorev.ui.theme.neon.LocalNeonTheme
-import com.sbro.emucorev.ui.theme.neon.NeonBlack
-import com.sbro.emucorev.ui.theme.neon.NeonBlue
-import com.sbro.emucorev.ui.theme.neon.neonAccentColor
-import com.sbro.emucorev.ui.theme.neon.neonCornerAccent
 import com.sbro.emucorev.ui.library.LibraryGridSizing
 import java.io.File
+
+/** What the search finds the row of the theme by. */
+@Composable
+internal fun themeSearchTerms(): Array<SearchTerms> = listOfNotNull(
+    searchAs(
+        R.string.settings_theme, R.string.settings_help_theme_mode, R.string.settings_theme_system,
+        R.string.settings_theme_light, R.string.settings_theme_dark, R.string.settings_theme_neon,
+        R.string.settings_theme_pro
+    ),
+    searchAs(R.string.settings_live_theme_background, R.string.settings_live_theme_background_desc)
+        .takeIf { com.sbro.emucorev.ui.theme.LocalThemeExtras.current.liveBackground != null }
+).toTypedArray()
+
+/** The theme of the app, in the general settings: the built-in ones, the installed packages and the way to more of them. */
+@Composable
+internal fun ThemeRow(viewModel: SettingsViewModel, onOpenProTab: () -> Unit) {
+    val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    val themeMode by preferences.themeModeFlow.collectAsState(initial = preferences.themeMode)
+    val themePackageRepository = remember(context) { ThemePackageRepository.getInstance(context) }
+    val installedThemePackages by themePackageRepository.installed.collectAsState()
+    val appliedThemePackageId by preferences.themePackageIdFlow.collectAsState(initial = preferences.themePackageId)
+    val themeLocaleTag = LocalConfiguration.current.locales[0]?.language ?: "en"
+    SettingChoiceRow(
+        title = stringResource(R.string.settings_theme),
+        description = stringResource(R.string.settings_help_theme_mode),
+        onResetDefault = { preferences.themeMode = ThemeMode.SYSTEM }
+    ) {
+        ThemeChip(
+            selected = themeMode == ThemeMode.SYSTEM,
+            label = stringResource(R.string.settings_theme_system),
+            onClick = { preferences.themeMode = ThemeMode.SYSTEM }
+        )
+        ThemeChip(
+            selected = themeMode == ThemeMode.LIGHT,
+            label = stringResource(R.string.settings_theme_light),
+            onClick = { preferences.themeMode = ThemeMode.LIGHT }
+        )
+        ThemeChip(
+            selected = themeMode == ThemeMode.DARK,
+            label = stringResource(R.string.settings_theme_dark),
+            onClick = { preferences.themeMode = ThemeMode.DARK }
+        )
+        ThemeChip(
+            selected = themeMode == ThemeMode.NEON,
+            label = stringResource(R.string.settings_theme_neon),
+            onClick = {
+                if (themeMode != ThemeMode.NEON) {
+                    viewModel.updateTouchControlVisualStyle(TouchControlVisualStyle.MODERN)
+                    preferences.themeMode = ThemeMode.NEON
+                }
+            }
+        )
+        ThemeChip(
+            selected = themeMode == ThemeMode.PRO,
+            label = stringResource(
+                if (preferences.proUnlocked) R.string.settings_theme_pro
+                else R.string.settings_theme_pro_locked
+            ),
+            enabled = preferences.proUnlocked,
+            onClick = { preferences.themeMode = ThemeMode.PRO }
+        )
+        installedThemePackages.filter { it.isSupported }.forEach { pkg ->
+            val locked = pkg.spec.requiresPro && !preferences.proUnlocked
+            val name = pkg.spec.displayName(themeLocaleTag)
+            ThemeChip(
+                selected = themeMode == ThemeMode.PACKAGE && appliedThemePackageId == pkg.id,
+                label = if (locked) "$name (Pro)" else name,
+                onClick = {
+                    if (locked) onOpenProTab()
+                    else preferences.applyThemePackage(pkg.id, pkg.spec.requiresPro)
+                }
+            )
+        }
+    }
+    StoreEntryButton(tab = "themes", horizontalPadding = 0.dp)
+    LiveThemeBackgroundsToggle()
+}
 
 @Composable
 internal fun customizationBlocks(
@@ -114,20 +177,11 @@ internal fun customizationBlocks(
     val preferences = remember(context) { AppPreferences(context) }
     val coverArt = remember(context) { CoverArtRepository.get(context) }
     val coverStyle by coverArt.style.collectAsState()
-    val clearingCoverCache by viewModel.coverCacheClearInProgress.collectAsState()
-    val themeMode by preferences.themeModeFlow.collectAsState(initial = preferences.themeMode)
-    val themePackageRepository = remember(context) { ThemePackageRepository.getInstance(context) }
-    val installedThemePackages by themePackageRepository.installed.collectAsState()
-    val appliedThemePackageId by preferences.themePackageIdFlow.collectAsState(initial = preferences.themePackageId)
-    val themeLocaleTag = LocalConfiguration.current.locales[0]?.language ?: "en"
     val backgroundImported = stringResource(R.string.customization_background_imported)
     val backgroundFailed = stringResource(R.string.customization_background_failed)
     val fontImported = stringResource(R.string.customization_font_imported)
     val fontFailed = stringResource(R.string.customization_font_failed)
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
-    var showClearCoverCacheDialog by rememberSaveable { mutableStateOf(false) }
-    val coverCacheClearedMessage = stringResource(R.string.settings_clear_cover_cache_success)
-    val coverCachePartiallyClearedMessage = stringResource(R.string.settings_clear_cover_cache_partial)
 
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
@@ -150,43 +204,6 @@ internal fun customizationBlocks(
         }
     }
 
-    if (showClearCoverCacheDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearCoverCacheDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = { Text(stringResource(R.string.settings_clear_cover_cache_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_clear_cover_cache_confirm_body)) },
-            confirmButton = {
-                TextButton(
-                    enabled = !clearingCoverCache,
-                    onClick = {
-                        showClearCoverCacheDialog = false
-                        viewModel.clearCoverCache { result ->
-                            Toast.makeText(
-                                context,
-                                if (result.fullyCleared) coverCacheClearedMessage else coverCachePartiallyClearedMessage,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.settings_clear_cover_cache_action))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearCoverCacheDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            }
-        )
-    }
-
     if (showResetDialog) {
         com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
             title = stringResource(R.string.customization_reset_confirm_title),
@@ -203,7 +220,6 @@ internal fun customizationBlocks(
 
     val touch = touchSettingsShown()
     val libraryLayout = stringResource(R.string.customization_library_layout)
-    val theme = stringResource(R.string.settings_theme)
     val homeBackground = stringResource(R.string.customization_home_background)
     val homeBackgroundHelp = stringResource(R.string.settings_customization_background_help)
     val edgeHandle = stringResource(R.string.game_menu_edge_handle)
@@ -211,7 +227,6 @@ internal fun customizationBlocks(
     val resetTitle = stringResource(R.string.customization_reset_section)
     val animationsTitle = stringResource(R.string.settings_animations_section)
     val speeds by viewModel.animationSpeeds.collectAsState()
-    val liveBackground = com.sbro.emucorev.ui.theme.LocalThemeExtras.current.liveBackground != null
     return settingsBlocks {
         block("pro-promo") {
             com.sbro.emucorev.ui.common.ProPromoCard(
@@ -268,79 +283,6 @@ internal fun customizationBlocks(
                         CustomizationSettings.MAX_COVER_SIZE_PERCENT,
                     onValueChange = viewModel::updateCoverSizePercent
                 )
-            }
-            row("cover-cache", searchAs(R.string.settings_clear_cover_cache)) {
-                CoverCacheActionRow(
-                    busy = clearingCoverCache,
-                    onClick = { showClearCoverCacheDialog = true }
-                )
-            }
-        }
-        section("theme", theme, padding = 14.dp, name = R.string.settings_theme) {
-            val themeTerms = listOfNotNull(
-                searchAs(
-                    R.string.settings_theme, R.string.settings_help_theme_mode, R.string.settings_theme_system,
-                    R.string.settings_theme_light, R.string.settings_theme_dark, R.string.settings_theme_neon,
-                    R.string.settings_theme_pro
-                ),
-                searchAs(R.string.settings_live_theme_background, R.string.settings_live_theme_background_desc)
-                    .takeIf { liveBackground }
-            ).toTypedArray()
-            row("theme", *themeTerms) {
-                SettingChoiceRow(
-                    title = stringResource(R.string.settings_theme),
-                    description = stringResource(R.string.settings_help_theme_mode),
-                    onResetDefault = { preferences.themeMode = ThemeMode.SYSTEM }
-                ) {
-                    ThemeChip(
-                        selected = themeMode == ThemeMode.SYSTEM,
-                        label = stringResource(R.string.settings_theme_system),
-                        onClick = { preferences.themeMode = ThemeMode.SYSTEM }
-                    )
-                    ThemeChip(
-                        selected = themeMode == ThemeMode.LIGHT,
-                        label = stringResource(R.string.settings_theme_light),
-                        onClick = { preferences.themeMode = ThemeMode.LIGHT }
-                    )
-                    ThemeChip(
-                        selected = themeMode == ThemeMode.DARK,
-                        label = stringResource(R.string.settings_theme_dark),
-                        onClick = { preferences.themeMode = ThemeMode.DARK }
-                    )
-                    ThemeChip(
-                        selected = themeMode == ThemeMode.NEON,
-                        label = stringResource(R.string.settings_theme_neon),
-                        onClick = {
-                            if (themeMode != ThemeMode.NEON) {
-                                viewModel.updateTouchControlVisualStyle(TouchControlVisualStyle.MODERN)
-                                preferences.themeMode = ThemeMode.NEON
-                            }
-                        }
-                    )
-                    ThemeChip(
-                        selected = themeMode == ThemeMode.PRO,
-                        label = stringResource(
-                            if (preferences.proUnlocked) R.string.settings_theme_pro
-                            else R.string.settings_theme_pro_locked
-                        ),
-                        enabled = preferences.proUnlocked,
-                        onClick = { preferences.themeMode = ThemeMode.PRO }
-                    )
-                    installedThemePackages.filter { it.isSupported }.forEach { pkg ->
-                        val locked = pkg.spec.requiresPro && !preferences.proUnlocked
-                        val name = pkg.spec.displayName(themeLocaleTag)
-                        ThemeChip(
-                            selected = themeMode == ThemeMode.PACKAGE && appliedThemePackageId == pkg.id,
-                            label = if (locked) "$name (Pro)" else name,
-                            onClick = {
-                                if (locked) onOpenProTab()
-                                else preferences.applyThemePackage(pkg.id, pkg.spec.requiresPro)
-                            }
-                        )
-                    }
-                }
-                StoreEntryButton(tab = "themes", horizontalPadding = 0.dp)
-                LiveThemeBackgroundsToggle()
             }
         }
         section(
@@ -612,79 +554,6 @@ private fun formatTimes(value: Float): String =
     ((value * 100).roundToInt() / 100.0).toBigDecimal().stripTrailingZeros().toPlainString()
 
 /** X SettingsItem cover action, hosted in V's existing Customization section. */
-@Composable
-private fun CoverCacheActionRow(busy: Boolean, onClick: () -> Unit) {
-    val label = stringResource(R.string.settings_clear_cover_cache)
-    val busyLabel = stringResource(R.string.common_loading)
-    val enabled = !busy
-    val debouncedClick = rememberDebouncedClick(onClick = onClick)
-    val interactionSource = remember { MutableInteractionSource() }
-    val shape = neonShape(18.dp)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .settingsJumpAnchor(label)
-            .neonCornerAccent(accent = neonAccentColor(label.hashCode().mod(3)), markSize = 9.dp)
-            .gamepadFocusableCard(
-                enabled = enabled,
-                shape = shape,
-                interactionSource = interactionSource,
-                addFocusTarget = false
-            )
-            .then(if (busy) Modifier.semantics { stateDescription = busyLabel } else Modifier),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        interactionSource = interactionSource,
-        enabled = enabled,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        onClick = debouncedClick
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(neonShape(12.dp))
-                        .then(
-                            if (LocalNeonTheme.current) {
-                                Modifier
-                                    .background(if (enabled) NeonBlack else NeonBlack.copy(alpha = 0.6f))
-                                    .border(1.dp, NeonBlue.copy(alpha = if (enabled) 0.35f else 0.18f), neonShape(12.dp))
-                            } else {
-                                Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 0.1f else 0.05f))
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        tint = (if (LocalNeonTheme.current) NeonBlue else MaterialTheme.colorScheme.primary)
-                            .copy(alpha = if (enabled) 1f else 0.5f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f)
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_clear_cover_cache_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.6f)
-                    )
-                }
-            }
-            if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
-    }
-}
 
 @Composable
 private fun ThemeChip(

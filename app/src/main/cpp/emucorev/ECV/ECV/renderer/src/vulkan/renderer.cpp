@@ -2026,8 +2026,8 @@ void VKState::log_gpu_configuration(const Config &cfg) {
         (mapping_idx >= 0 && mapping_idx <= 4) ? mapping_names[mapping_idx] : "?",
         screen_renderer.filter ? screen_renderer.filter->get_name() : "<not created yet>",
         res_multiplier, cfg.current_config.high_accuracy, cfg.validation_layer);
-    LOG_INFO("  session config: fullscreen={} stretch_display_area={} swapchain={}x{} present_gui_in_own_pass={} swapchain_storage_unsupported={}",
-        fullscreen, stretch_the_display_area,
+    LOG_INFO("  session config: fullscreen={} picture_ratio={} swapchain={}x{} present_gui_in_own_pass={} swapchain_storage_unsupported={}",
+        fullscreen, picture_ratio.load(),
         screen_renderer.extent.width, screen_renderer.extent.height, present_gui_in_own_pass, swapchain_storage_unsupported);
     // shaders_path is only filled in by set_app(), which runs after this, so it is reported by the
     // pipeline failure dump instead
@@ -2276,24 +2276,11 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
         display.viewport_drawable_w = static_cast<int>(fb_w);
         display.viewport_drawable_h = static_cast<int>(fb_h);
         if (fb_h > 0.0f) {
-            const float window_aspect = fb_w / fb_h;
-            constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-            if (stretch_the_display_area) {
-                display.viewport_x = 0.0f;
-                display.viewport_y = 0.0f;
-                display.viewport_w = fb_w;
-                display.viewport_h = fb_h;
-            } else if (window_aspect > vita_aspect) {
-                display.viewport_w = fb_h * vita_aspect;
-                display.viewport_h = fb_h;
-                display.viewport_x = (fb_w - display.viewport_w) / 2.0f;
-                display.viewport_y = 0.0f;
-            } else {
-                display.viewport_w = fb_w;
-                display.viewport_h = fb_w / vita_aspect;
-                display.viewport_x = 0.0f;
-                display.viewport_y = (fb_h - display.viewport_h) / 2.0f;
-            }
+            const auto area = screen_area::area_of(fb_w, fb_h, picture_ratio);
+            display.viewport_x = area.x;
+            display.viewport_y = area.y;
+            display.viewport_w = area.width;
+            display.viewport_h = area.height;
         }
     }
 
@@ -3181,145 +3168,6 @@ std::string_view VKState::get_gpu_name() {
 }
 
 } // namespace renderer::vulkan
-
-static int get_supported_mapping_methods_mask(const vk::PhysicalDevice &gpu, const bool has_properties2, const vk::detail::DispatchLoaderDynamic &dispatch) {
-    int mask = (1 << static_cast<int>(MappingMethod::Disabled));
-
-#ifndef __APPLE__
-    if (has_properties2) {
-        bool support_buffer_device_address = false;
-        bool support_standard_layout = false;
-        bool support_external_memory = false;
-#ifdef __ANDROID__
-        bool support_android_buffer_import = false;
-        bool support_unix_fd_import = false;
-#endif
-        for (const vk::ExtensionProperties &ext : gpu.enumerateDeviceExtensionProperties(nullptr, dispatch)) {
-            const std::string_view name(ext.extensionName.data());
-            if (name == vk::KHRBufferDeviceAddressExtensionName)
-                support_buffer_device_address = true;
-            else if (name == vk::KHRUniformBufferStandardLayoutExtensionName)
-                support_standard_layout = true;
-            else if (name == vk::EXTExternalMemoryHostExtensionName)
-                support_external_memory = true;
-#ifdef __ANDROID__
-            else if (name == VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME)
-                support_android_buffer_import = true;
-            else if (name == VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME)
-                support_unix_fd_import = true;
-#endif
-        }
-
-        bool support_memory_mapping = true;
-        if (support_buffer_device_address) {
-            auto features = gpu.getFeatures2KHR<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceBufferDeviceAddressFeatures>(dispatch);
-            support_buffer_device_address = static_cast<bool>(features.get<vk::PhysicalDeviceBufferDeviceAddressFeatures>().bufferDeviceAddress);
-        }
-        support_memory_mapping &= support_buffer_device_address;
-
-        if (support_standard_layout) {
-            auto features = gpu.getFeatures2KHR<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceUniformBufferStandardLayoutFeatures>(dispatch);
-            support_standard_layout = static_cast<bool>(features.get<vk::PhysicalDeviceUniformBufferStandardLayoutFeatures>().uniformBufferStandardLayout);
-        }
-        support_memory_mapping &= support_standard_layout;
-
-#ifdef __ANDROID__
-        support_android_buffer_import &= android_get_device_api_level() >= 26;
-        support_unix_fd_import &= android_get_device_api_level() >= 26;
-#endif
-
-        if (support_memory_mapping) {
-            mask |= (1 << static_cast<int>(MappingMethod::DoubleBuffer));
-            mask |= (1 << static_cast<int>(MappingMethod::PageTable));
-
-            if (support_external_memory) {
-                auto props = gpu.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceExternalMemoryHostPropertiesEXT>(dispatch);
-                support_external_memory = (props.get<vk::PhysicalDeviceExternalMemoryHostPropertiesEXT>().minImportedHostPointerAlignment <= 4096);
-            }
-
-            if (support_external_memory)
-                mask |= (1 << static_cast<int>(MappingMethod::ExernalHost));
-
-#ifdef __ANDROID__
-            if (support_android_buffer_import || support_unix_fd_import)
-                mask |= (1 << static_cast<int>(MappingMethod::NativeBuffer));
-#endif
-        }
-    }
-#endif // !__APPLE__
-
-    return mask;
-}
-
-renderer::VulkanDeviceInfo renderer::enumerate_vulkan_devices(const std::string &custom_driver_name) {
-    VulkanDeviceInfo info;
-    info.gpu_names.emplace_back("Automatic");
-    info.custom_driver_requested = !custom_driver_name.empty();
-
-    try {
-        vk::detail::DispatchLoaderDynamic dispatch;
-#ifdef __ANDROID__
-        PFN_vkGetInstanceProcAddr vk_get_instance_proc_addr = android_driver::resolve_vk_get_instance_proc_addr(custom_driver_name);
-        if (!vk_get_instance_proc_addr)
-            return info;
-
-        dispatch.init(vk_get_instance_proc_addr);
-#else
-        dispatch.init();
-#endif
-
-        vk::ApplicationInfo app_info{
-            .apiVersion = instance_api_version(dispatch)
-        };
-
-        std::vector<const char *> instance_extensions;
-        bool has_properties2 = false;
-        for (const vk::ExtensionProperties &prop : vk::enumerateInstanceExtensionProperties(nullptr, dispatch)) {
-            const std::string_view name(prop.extensionName.data());
-            if (name == vk::KHRGetPhysicalDeviceProperties2ExtensionName) {
-                instance_extensions.push_back(vk::KHRGetPhysicalDeviceProperties2ExtensionName);
-                has_properties2 = true;
-            }
-#ifdef __APPLE__
-            else if (name == vk::KHRPortabilityEnumerationExtensionName) {
-                instance_extensions.push_back(vk::KHRPortabilityEnumerationExtensionName);
-            }
-#endif
-        }
-
-        vk::InstanceCreateInfo instance_info{
-#ifdef __APPLE__
-            .flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
-#endif
-            .pApplicationInfo = &app_info,
-        };
-        instance_info.setPEnabledExtensionNames(instance_extensions);
-
-        vk::UniqueInstance instance = vk::createInstanceUnique(instance_info, nullptr, dispatch);
-        dispatch.init(instance.get(), dispatch.vkGetInstanceProcAddr);
-        std::vector<vk::PhysicalDevice> physical_devices = instance->enumeratePhysicalDevices(dispatch);
-
-        for (const vk::PhysicalDevice &gpu : physical_devices) {
-            const vk::PhysicalDeviceProperties properties = gpu.getProperties(dispatch);
-            info.gpu_names.emplace_back(properties.deviceName.data());
-            info.mapping_method_masks.push_back(get_supported_mapping_methods_mask(gpu, has_properties2, dispatch));
-            info.vendor_ids.push_back(properties.vendorID);
-        }
-
-#ifdef __ANDROID__
-        if (info.custom_driver_requested && !physical_devices.empty())
-            info.custom_driver_loaded = android_driver::is_custom_driver_loaded(
-                custom_driver_name,
-                physical_devices.front().getProperties(dispatch).vendorID,
-                physical_devices.front().getProperties(dispatch).driverVersion,
-                physical_devices.front().getProperties(dispatch).deviceName.data());
-#endif
-    } catch (const std::exception &e) {
-        LOG_WARN("Vulkan device enumeration failed: {}", e.what());
-    }
-
-    return info;
-}
 
 namespace renderer::vulkan {
 

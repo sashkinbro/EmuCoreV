@@ -31,7 +31,6 @@
 #include <renderer/state.h>
 #include <util/fs.h>
 #include <util/log.h>
-#include <util/net_utils.h>
 
 #include <hostio/hostio.h>
 
@@ -95,60 +94,12 @@ void reset_controller_binding(EmuEnvState &emuenv) {
     config::serialize_config(emuenv.cfg, emuenv.cfg.config_path);
 }
 
-int get_supported_memory_mapping_mask(const EmuEnvState &emuenv, int gpu_idx) {
-    int mask = (1 << 0);
-
-    if (gpu_idx < 0)
-        gpu_idx = emuenv.cfg.gpu_idx;
-
-    if (emuenv.vulkan_device_info && gpu_idx > 0
-        && gpu_idx <= static_cast<int>(emuenv.vulkan_device_info->mapping_method_masks.size())) {
-        mask = emuenv.vulkan_device_info->mapping_method_masks[gpu_idx - 1];
-    } else if (emuenv.vulkan_device_info && !emuenv.vulkan_device_info->mapping_method_masks.empty()) {
-        mask = emuenv.vulkan_device_info->mapping_method_masks[0];
-    }
-
-    return mask;
-}
-
-void ensure_camera_defaults(Config &cfg) {
-    init_default_cameras(cfg);
-}
-
-std::vector<std::string> get_available_camera_names() {
-    const auto devices = ecv_camera::list_devices();
-    std::vector<std::string> camera_names;
-    camera_names.reserve(devices.size());
-    for (const auto &device : devices)
-        camera_names.push_back(device.name);
-    return camera_names;
-}
-
-std::vector<AdhocAddressOption> get_available_adhoc_address_options() {
-    const auto addrs = net_utils::get_all_assigned_addrs();
-
-    std::vector<AdhocAddressOption> options;
-    options.reserve(addrs.size());
-    for (const auto &addr : addrs) {
-        options.push_back({
-            addr.addr + " (" + addr.name + ")",
-            addr.netMask,
-        });
-    }
-
-    return options;
-}
-
 FirmwareState get_firmware_state(const EmuEnvState &emuenv) {
     return FirmwareState{
         .preinstalled_package = has_installed_firmware_content(emuenv.vita_fs_path / "pd0"),
         .main_firmware = has_installed_firmware_content(emuenv.vita_fs_path / "vs0"),
         .font_package = has_installed_firmware_content(emuenv.vita_fs_path / "sa0"),
     };
-}
-
-bool has_firmware_installed(const EmuEnvState &emuenv) {
-    return has_installed_firmware_content(emuenv.vita_fs_path / "vs0");
 }
 
 bool ensure_current_user(EmuEnvState &emuenv) {
@@ -159,8 +110,7 @@ bool ensure_current_user(EmuEnvState &emuenv) {
         if (id.empty() || !activate_user(emuenv, id))
             return false;
 
-        emuenv.cfg.user_id = id;
-        config::serialize_config(emuenv.cfg, emuenv.cfg.config_path);
+        config::store_active_user(emuenv.cfg, id);
         return true;
     }
 
@@ -171,8 +121,7 @@ bool ensure_current_user(EmuEnvState &emuenv) {
     if (!activate_user(emuenv, first->first))
         return false;
 
-    emuenv.cfg.user_id = first->first;
-    config::serialize_config(emuenv.cfg, emuenv.cfg.config_path);
+    config::store_active_user(emuenv.cfg, first->first);
     return true;
 }
 
@@ -218,6 +167,9 @@ bool switch_emulator_path(EmuEnvState &emuenv, const fs::path &vita_fs_path) {
 }
 
 bool setup_game_launch(EmuEnvState &emuenv, const std::string &app_path, const bool update_last_time_used) {
+    // the user may have changed any setting since the core was created
+    if (config::reload_config(emuenv.cfg) != Success)
+        LOG_ERROR("The settings could not be read again, this launch goes with those of the last one");
     if (!ensure_current_user(emuenv))
         return false;
 

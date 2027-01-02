@@ -5,12 +5,12 @@ package com.sbro.emucorev.ui.catalog
 
 import com.sbro.emucorev.ui.common.AppMenuItem
 import com.sbro.emucorev.ui.common.AppMenu
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.focusGroup
 import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.tv.tvBackToTop
 import com.sbro.emucorev.ui.common.tvPassedBy
 import com.sbro.emucorev.ui.common.tvHoldOk
-import androidx.compose.ui.draw.clip
 import com.sbro.emucorev.ui.common.AppAlertDialog
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
@@ -27,7 +27,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,13 +47,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -64,7 +60,6 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
-import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
@@ -95,8 +90,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.sbro.emucorev.ui.common.AppDialog as Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sbro.emucorev.R
 import com.sbro.emucorev.data.ProfileGameListRepository
@@ -104,7 +97,7 @@ import com.sbro.emucorev.data.ProfileGameStatus
 import com.sbro.emucorev.data.VitaCatalogEntry
 import com.sbro.emucorev.ui.common.PremiumLoadingAnimation
 import com.sbro.emucorev.ui.common.ScreenTopBar
-import com.sbro.emucorev.ui.common.GameCoverArt
+import com.sbro.emucorev.ui.common.CatalogCoverArt
 import com.sbro.emucorev.ui.common.GameCoverAspectRatio
 import androidx.compose.ui.graphics.RectangleShape
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
@@ -569,11 +562,10 @@ private fun CatalogGameCard(
 ) {
     val openClick = rememberDebouncedClick(onClick = onClick)
     var showProfileMenu by remember { mutableStateOf(false) }
-    var is3dCover by remember(game.igdbId) { mutableStateOf(false) }
     Surface(
         modifier = (modifier).tvHoldOk { showProfileMenu = true }.controllerFocus(shape = RectangleShape),
         shape = RectangleShape,
-        color = if (is3dCover) Color.Transparent else MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -581,19 +573,13 @@ private fun CatalogGameCard(
         onClick = openClick
     ) {
         Column {
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(GameCoverAspectRatio)
-                    .background(if (is3dCover) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
             ) {
-                GameCoverArt(
-                    igdbId = game.igdbId,
-                    contentDescription = game.name,
-                    fallbackTitle = game.name,
-                    onPresentationChanged = { is3dCover = it },
-                    modifier = Modifier.fillMaxSize()
-                )
+                CatalogCoverArt(game.coverUrl, game.name, Modifier.fillMaxSize())
                 profileStatus?.let { status ->
                     Surface(
                         modifier = Modifier
@@ -633,12 +619,7 @@ private fun CatalogGameCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                            .padding(
-                                start = 6.dp,
-                                top = 6.dp + if (is3dCover) maxHeight * 0.12f else 0.dp,
-                                end = 6.dp + if (is3dCover) maxWidth * 0.04f else 0.dp,
-                                bottom = 6.dp
-                            )
+                        .padding(6.dp)
                 ) {
                     IconButton(
                         onClick = { showProfileMenu = true },
@@ -647,7 +628,9 @@ private fun CatalogGameCard(
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
                             contentDescription = stringResource(R.string.catalog_profile_menu),
-                            tint = Color.White
+                            tint = Color.White,
+                            // The cover under it may be white.
+                            modifier = Modifier.size(26.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(3.dp)
                         )
                     }
                 }
@@ -729,11 +712,10 @@ private fun CatalogProfileDialog(
         showEyebrow = false,
         showIconContainer = false,
         icon = {
-            GameCoverArt(
-                igdbId = game.igdbId,
-                contentDescription = game.name,
-                fallbackTitle = game.name,
-                modifier = Modifier.widthIn(max = 52.dp)
+            CatalogCoverArt(
+                game.coverUrl,
+                game.name,
+                Modifier.widthIn(max = 52.dp)
                     .aspectRatio(GameCoverAspectRatio, matchHeightConstraintsFirst = true)
             )
         },

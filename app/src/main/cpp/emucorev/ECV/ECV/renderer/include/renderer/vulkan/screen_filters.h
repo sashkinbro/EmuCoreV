@@ -152,6 +152,7 @@ private:
 
     vk::Extent2D output_offset;
     vk::Extent2D output_size;
+    float used_ratio = 0.f; // the proportions the images above were made for
 
     vk::Sampler sampler;
 

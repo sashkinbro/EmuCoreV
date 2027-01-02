@@ -96,10 +96,7 @@ class SetupInstallViewModel(application: Application) : AndroidViewModel(applica
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val config = configRepository.ensureDefaultsPersisted()
-            if (config.showLiveAreaScreen) {
-                configRepository.save(config.copy(showLiveAreaScreen = false))
-            }
+            val _ = configRepository.ensureDefaultsPersisted()
         }
     }
 

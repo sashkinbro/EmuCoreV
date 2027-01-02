@@ -823,26 +823,8 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
 }
 
 vk::Viewport ScreenRenderer::display_viewport() const {
-    vk::Viewport viewport{};
-    const float window_aspect = static_cast<float>(extent.width) / extent.height;
-    constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-    if (state.stretch_the_display_area) {
-        viewport.width = static_cast<float>(extent.width);
-        viewport.height = static_cast<float>(extent.height);
-        viewport.x = 0.0f;
-        viewport.y = 0.0f;
-    } else if (window_aspect > vita_aspect) {
-        viewport.width = extent.height * vita_aspect;
-        viewport.height = static_cast<float>(extent.height);
-        viewport.x = (extent.width - viewport.width) / 2.0f;
-        viewport.y = 0.0f;
-    } else {
-        viewport.width = static_cast<float>(extent.width);
-        viewport.height = extent.width / vita_aspect;
-        viewport.x = 0.0f;
-        viewport.y = (extent.height - viewport.height) / 2.0f;
-    }
-    return viewport;
+    const auto area = screen_area::area_of(static_cast<float>(extent.width), static_cast<float>(extent.height), state.picture_ratio);
+    return { area.x, area.y, area.width, area.height };
 }
 
 bool ScreenRenderer::swap_window() {

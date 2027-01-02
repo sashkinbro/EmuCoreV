@@ -23,8 +23,8 @@ class SettingsPersistenceContractTest {
 
         assertEquals("Every VitaCoreConfig field must be decoded", fields, decodedFields.intersect(fields))
         assertEquals(
-            "Every user-controlled field must be encoded; two upstream UI flags are intentionally fixed off",
-            fields - setOf("showLiveAreaScreen", "checkForUpdates"),
+            "Every field must be encoded",
+            fields,
             encodedFields.intersect(fields)
         )
         assertEquals("MANAGED_KEYS must list exactly the encoded keys", encodedKeys, VitaCoreConfigRepository.MANAGED_KEYS)

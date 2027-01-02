@@ -15,7 +15,6 @@ data class VitaCoreConfig(
     val logActiveShaders: Boolean = false,
     val logCompatWarn: Boolean = false,
     val pstvMode: Boolean = false,
-    val showLiveAreaScreen: Boolean = false,
     val customDriverName: String = "",
     val resolutionMultiplier: Float = 1.0f,
     val msaaSamples: Int = MSAA_OFF,
@@ -35,7 +34,7 @@ data class VitaCoreConfig(
     val overlayScale: Float = 0.9f,
     val overlayOpacity: Int = 100,
     val disableMotion: Boolean = false,
-    val touchHaptics: Boolean = true,
+    val touchHaptics: Boolean = false,
     val touchHapticsPreset: Int = TOUCH_HAPTICS_PRESET_BALANCED,
     val touchHapticsStrength: Int = 60,
     val gyroMode: Int = GYRO_MODE_OFF,
@@ -63,7 +62,7 @@ data class VitaCoreConfig(
     val gamepadRightStickAntiDeadzone: Int = 0,
     val gamepadLeftStickCurve: Int = 100,
     val gamepadRightStickCurve: Int = 100,
-    val stretchDisplayArea: Boolean = false,
+    val aspectRatio: String = AspectRatio.AUTO.key,
     val frameLimit: Int = FrameLimit.AUTO,
     val vSync: Boolean = true,
     val audioVolume: Int = 100,
@@ -78,7 +77,6 @@ data class VitaCoreConfig(
     val archiveLog: Boolean = false,
     // spdlog level; the same build-dependent default as the core's CONFIG_DEFAULT_LOG_LEVEL (config.h)
     val logLevel: Int = if (BuildConfig.DEBUG) 3 else 6,
-    val checkForUpdates: Boolean = false,
     val fileLoadingDelay: Int = 0,
     val shaderCache: Boolean = true,
     val psnSignedIn: Boolean = false,
@@ -157,7 +155,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             // accuracy and debug keys, drop keys that no longer exist.
             val legacy = legacyValues(fileValues)
             PerformanceStatsPreferences(context).use { it.migrateLegacyCore(legacy) }
-            sanitize(legacy) - SCHEMA_RESET_KEYS
+            sanitize(legacy) - SCHEMA_RESET_KEYS - CHANGED_DEFAULT_KEYS
         } else {
             currentUserValues(fileValues)
         }
@@ -241,7 +239,7 @@ class VitaCoreConfigRepository(private val context: Context) {
 
     /** A restored backup goes through the same path as every load: only choices are kept, older schemas are reset. */
     fun saveRestored(restored: VitaCoreConfig, schemaVersion: Int): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
-        val config = if (schemaVersion < CONFIG_SCHEMA_VERSION) resetKeys(restored, SCHEMA_RESET_KEYS) else restored
+        val config = if (schemaVersion < CONFIG_SCHEMA_VERSION) resetKeys(restored, SCHEMA_RESET_KEYS + CHANGED_DEFAULT_KEYS) else restored
         save(config)
         load()
     }
@@ -276,7 +274,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         return values
     }
 
-    private fun sanitize(values: Map<String, String>): Map<String, String> = values.filter { (key, value) ->
+    private fun sanitize(values: Map<String, String>): Map<String, String> = withAspectRatio(values).filter { (key, value) ->
         when {
             key in RETIRED_KEYS -> false
             key in managedKeys -> true
@@ -285,6 +283,10 @@ class VitaCoreConfigRepository(private val context: Context) {
             else -> false
         }
     }
+
+    private fun withAspectRatio(values: Map<String, String>): Map<String, String> =
+        if (values[STRETCH_KEY].toBooleanLikeOrNull() != true || "aspect-ratio" in values) values
+        else values + ("aspect-ratio" to AspectRatio.STRETCH.key)
 
     private fun passthroughOf(values: Map<String, String>): Map<String, String> = values.filterKeys { it !in managedKeys }
 
@@ -337,7 +339,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             logActiveShaders = values["log-active-shaders"]?.toBooleanStrictOrNull() ?: defaults.logActiveShaders,
             logCompatWarn = values["log-compat-warn"]?.toBooleanStrictOrNull() ?: defaults.logCompatWarn,
             pstvMode = values["pstv-mode"]?.toBooleanStrictOrNull() ?: defaults.pstvMode,
-            showLiveAreaScreen = false,
             customDriverName = values["custom-driver-name"].sanitizeNullableString() ?: defaults.customDriverName,
             resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
             msaaSamples = values["msaa-samples"]?.toIntOrNull() ?: defaults.msaaSamples,
@@ -383,7 +384,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             gamepadRightStickAntiDeadzone = (values["gamepad-right-stick-anti-deadzone"]?.toIntOrNull() ?: defaults.gamepadRightStickAntiDeadzone).coerceIn(0, 50),
             gamepadLeftStickCurve = (values["gamepad-left-stick-curve"]?.toIntOrNull() ?: defaults.gamepadLeftStickCurve).coerceIn(50, 200),
             gamepadRightStickCurve = (values["gamepad-right-stick-curve"]?.toIntOrNull() ?: defaults.gamepadRightStickCurve).coerceIn(50, 200),
-            stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
+            aspectRatio = values["aspect-ratio"] ?: defaults.aspectRatio,
             frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
             vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
             audioVolume = values["audio-volume"]?.toIntOrNull() ?: defaults.audioVolume,
@@ -395,7 +396,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             sysLang = values["sys-lang"]?.toIntOrNull() ?: defaults.sysLang,
             archiveLog = values["archive-log"]?.toBooleanStrictOrNull() ?: defaults.archiveLog,
             logLevel = normalizeLogLevel(values["log-level"]?.toIntOrNull() ?: defaults.logLevel),
-            checkForUpdates = false,
             fileLoadingDelay = values["file-loading-delay"]?.toIntOrNull() ?: defaults.fileLoadingDelay,
             shaderCache = values["shader-cache"]?.toBooleanStrictOrNull() ?: defaults.shaderCache,
             psnSignedIn = values["psn-signed-in"].toBooleanLikeOrNull() ?: defaults.psnSignedIn,
@@ -419,7 +419,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["log-active-shaders"] = config.logActiveShaders.toString()
         values["log-compat-warn"] = config.logCompatWarn.toString()
         values["pstv-mode"] = config.pstvMode.toString()
-        values["show-live-area-screen"] = false.toString()
         values["custom-driver-name"] = config.customDriverName.sanitizeNullableString().orEmpty()
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
         values["msaa-samples"] = config.msaaSamples.toString()
@@ -465,7 +464,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["gamepad-right-stick-anti-deadzone"] = config.gamepadRightStickAntiDeadzone.toString()
         values["gamepad-left-stick-curve"] = config.gamepadLeftStickCurve.toString()
         values["gamepad-right-stick-curve"] = config.gamepadRightStickCurve.toString()
-        values["stretch_the_display_area"] = config.stretchDisplayArea.toString()
+        values["aspect-ratio"] = config.aspectRatio
         values["frame-limit"] = FrameLimit.normalize(config.frameLimit).toString()
         values["v-sync"] = config.vSync.toString()
         values["audio-volume"] = config.audioVolume.toString()
@@ -477,7 +476,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["sys-lang"] = config.sysLang.toString()
         values["archive-log"] = config.archiveLog.toString()
         values["log-level"] = normalizeLogLevel(config.logLevel).toString()
-        values["check-for-updates"] = false.toString()
         values["file-loading-delay"] = config.fileLoadingDelay.toString()
         values["shader-cache"] = config.shaderCache.toString()
         values["psn-signed-in"] = if (config.psnSignedIn) "1" else "0"
@@ -509,14 +507,13 @@ class VitaCoreConfigRepository(private val context: Context) {
             .associate { line ->
                 val index = line.indexOf(':')
                 val key = line.substring(0, index).trim()
-                val value = line.substring(index + 1).trim().trim('"')
-                key to value
+                key to parseYamlScalar(line.substring(index + 1).trim())
             }
             .filterValues(String::isNotEmpty)
     }
 
     private fun String?.sanitizeNullableString(): String? {
-        val normalized = this?.trim()?.trim('"')?.takeIf(String::isNotBlank)
+        val normalized = this?.trim()?.takeIf(String::isNotBlank)
         return normalized?.takeUnless { it.equals("null", ignoreCase = true) }
     }
 
@@ -533,11 +530,19 @@ class VitaCoreConfigRepository(private val context: Context) {
         return normalized
     }
 
+    /** The other way round of [formatYamlScalar]; the core writes names in either kind of quotes. */
+    private fun parseYamlScalar(text: String): String = when {
+        text.length >= 2 && text.startsWith('"') && text.endsWith('"') ->
+            Regex("""\\(.)""").replace(text.substring(1, text.length - 1)) { it.groupValues[1] }
+        text.length >= 2 && text.startsWith('\'') && text.endsWith('\'') -> text.substring(1, text.length - 1).replace("''", "'")
+        else -> text
+    }
+
     private fun formatYamlScalar(value: String): String {
         val needsQuotes = value.isEmpty() ||
             value != value.trim() ||
-            value.contains(':') ||
-            value.contains('#') ||
+            value.any { it in ":#\"\\" } ||
+            value.first() in "'`!&*%@|>?{}-," && value.toDoubleOrNull() == null ||
             value.equals("null", ignoreCase = true)
         if (!needsQuotes) return value
 
@@ -625,6 +630,8 @@ class VitaCoreConfigRepository(private val context: Context) {
          * resets [SCHEMA_RESET_KEYS].
          */
         const val CONFIG_SCHEMA_VERSION = 9
+        /** The switch before the picture had a choice of proportions; a stretched one stays stretched. */
+        private const val STRETCH_KEY = "stretch_the_display_area"
         private const val SCHEMA_VERSION_KEY = "config-schema-version"
         private const val DATE_FORMAT_KEY = "sys-date-format"
         private const val TIME_FORMAT_KEY = "sys-time-format"
@@ -635,7 +642,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(
             "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode",
-            "show-live-area-screen", "custom-driver-name", "resolution-multiplier", "msaa-samples", "high-accuracy", "memory-mapping",
+            "custom-driver-name", "resolution-multiplier", "msaa-samples", "high-accuracy", "memory-mapping",
             "screen-filter", "frame-generation", "anisotropic-filtering", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
             "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",
@@ -646,10 +653,10 @@ class VitaCoreConfigRepository(private val context: Context) {
             "gamepad-vibration", "gamepad-vibration-strength", "device-vibration-fallback", "gamepad-swap-sticks",
             "gamepad-invert-left-x", "gamepad-invert-left-y", "gamepad-invert-right-x", "gamepad-invert-right-y",
             "gamepad-left-stick-negative-deadzone", "gamepad-right-stick-negative-deadzone", "gamepad-left-stick-anti-deadzone", "gamepad-right-stick-anti-deadzone", "gamepad-left-stick-curve", "gamepad-right-stick-curve",
-            "stretch_the_display_area", "frame-limit", "v-sync", "audio-volume",
+            "aspect-ratio", "frame-limit", "v-sync", "audio-volume",
             "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable",
             "sys-button", "sys-lang", "archive-log", "log-level",
-            "check-for-updates", "file-loading-delay", "shader-cache", "psn-signed-in", "http-enable", "enable-cheats",
+            "file-loading-delay", "shader-cache", "psn-signed-in", "http-enable", "enable-cheats",
             "front-camera-type", "front-camera-id", "front-camera-image",
             "front-camera-color", "back-camera-type", "back-camera-id", "back-camera-image", "back-camera-color",
             "screenshot-format"
@@ -666,14 +673,15 @@ class VitaCoreConfigRepository(private val context: Context) {
          * (the automatic list is the only meaningful mode, a manual one disabled the libc/libSceFt2 LLE modules), and
          * show-info-bar, show-touchpad-cursor and color-surface-debug have no reader in the core or the app, and
          * discord-rich-presence drove a desktop Discord SDK block the Android core never compiled (the app has its own
-         * Discord integration with separate settings).
+         * Discord integration with separate settings). show-live-area-screen and the check for updates had no row and no
+         * reader. [STRETCH_KEY] became the key aspect-ratio.
          */
         internal val RETIRED_KEYS: Set<String> = linkedSetOf(
             "show-shader-cache-warn", "show-welcome", "warn-missing-firmware", "boot-apps-full-screen", "cpu-pool-size",
             "fullscreen_hd_res_pixel_perfect", "log-uniforms", "http-timeout-attempts", "http-timeout-sleep-ms",
             "http-read-end-attempts", "http-read-end-sleep-ms", "backend-renderer", "use-angle", "texture-cache",
             "audio-backend", "modules-mode", "show-info-bar", "show-touchpad-cursor", "color-surface-debug",
-            "discord-rich-presence"
+            "discord-rich-presence", "show-live-area-screen", "check-for-updates", "check-for-updates-mode", STRETCH_KEY
         )
 
         /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */
@@ -699,6 +707,9 @@ class VitaCoreConfigRepository(private val context: Context) {
         )
 
         internal val SCHEMA_RESET_KEYS: Set<String> = RESET_KEY_FIELDS.keys
+
+        /** Written by the versions that stored every key, with a default that is another one now: nobody chose that value. */
+        private val CHANGED_DEFAULT_KEYS = setOf("touch-haptics")
 
         /** [SCHEMA_RESET_KEYS] as VitaCoreConfig field names (per-game profiles store field names as overrides). */
         internal val SCHEMA_RESET_FIELDS: Set<String> = RESET_KEY_FIELDS.values.toSet()
@@ -733,5 +744,7 @@ internal fun VitaCoreConfig.clampedToUiRanges(): VitaCoreConfig = copy(
     overlayOpacity = overlayOpacity.coerceIn(OVERLAY_OPACITY_MIN, OVERLAY_OPACITY_MAX),
     screenFilter = LiveGraphicsSettings.normalizeScreenFilter(screenFilter),
     frameGeneration = LiveGraphicsSettings.normalizeFrameGeneration(frameGeneration),
+    aspectRatio = AspectRatio.of(aspectRatio).key,
+    anisotropicFiltering = anisotropicFiltering.takeIf { it in LiveGraphicsSettings.anisotropicChoices } ?: 1,
     resolutionMultiplier = resolutionMultiplier.clampedOr(RESOLUTION_MULTIPLIER_MIN, RESOLUTION_MULTIPLIER_MAX, 1f)
 )

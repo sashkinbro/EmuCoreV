@@ -17,11 +17,17 @@ object LiveGraphicsSettings {
     const val MIN_RESOLUTION = 0.5f
     const val MAX_RESOLUTION = 8f
     const val RESOLUTION_STEP = 0.25f
-    const val RESOLUTION_SLIDER_STEPS = 29
-    val resolutionRange = MIN_RESOLUTION..MAX_RESOLUTION
 
     fun resolutionIndex(multiplier: Float): Int = (multiplier / RESOLUTION_STEP).roundToInt()
     fun resolutionAtIndex(index: Int): Float = index * RESOLUTION_STEP
+
+    /** The badges of the settings, of the game manager and, up to the limit of the session, of the in-game menu. */
+    val resolutionBadges: List<Pair<Int, String>> get() = resolutionBadges(MAX_RESOLUTION)
+
+    fun resolutionBadges(limit: Float): List<Pair<Int, String>> =
+        resolutionChoices(limit).map { resolutionIndex(it) to formatResolution(it) }
+
+    val anisotropicChoices = listOf(1, 2, 4, 8, 16)
 
     // Indices follow renderer::Filter in renderer/state.h.
     val screenFilters = listOf("Nearest", "Bilinear", "Bicubic", "FXAA", "FSR")
@@ -46,7 +52,8 @@ object LiveGraphicsSettings {
         SCREEN_FILTER,
         /** The frame between two frames of the game: the render thread takes the mode at its next frame. */
         FRAME_GENERATION,
-        STRETCH_DISPLAY,
+        /** The renderer takes the proportions of the picture at its next frame. */
+        ASPECT_RATIO,
 
         FRAME_LIMIT,
         SHADER_NOTICE
@@ -85,7 +92,7 @@ object LiveGraphicsSettings {
         if (capabilities.resolutionLimit >= MIN_RESOLUTION) add(Option.RESOLUTION)
         add(Option.SCREEN_FILTER)
         add(Option.FRAME_GENERATION)
-        add(Option.STRETCH_DISPLAY)
+        add(Option.ASPECT_RATIO)
         add(Option.FRAME_LIMIT)
         add(Option.SHADER_NOTICE)
     }

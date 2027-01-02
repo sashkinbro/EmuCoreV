@@ -24,7 +24,7 @@ class RearTouchInput(
     private val handler by lazy(LazyThreadSafetyMode.NONE) { android.os.Handler(android.os.Looper.getMainLooper()) }
     val dispatcher = RearTouchDispatcher(emit, schedule ?: { delay, task -> handler.postDelayed(task, delay); Unit })
     var capture: ((RearTouchBinding) -> Unit)? = null
-    var stretchDisplay = false
+    var aspectRatio = com.sbro.emucorev.core.AspectRatio.AUTO
     private val axisGate = RearAxisGate()
     private var active = false
     private val ownedMouseStreams = mutableSetOf<Int>()
@@ -106,9 +106,9 @@ class RearTouchInput(
                 dispatcher.move(RearPositionMode.LEFT_STICK, (event.getAxisValue(MotionEvent.AXIS_X)+1)/2, (event.getAxisValue(MotionEvent.AXIS_Y)+1)/2)
                 dispatcher.move(RearPositionMode.RIGHT_STICK, (event.getAxisValue(MotionEvent.AXIS_Z)+1)/2, (event.getAxisValue(MotionEvent.AXIS_RZ)+1)/2)
             } else if (viewWidth > 0 && viewHeight > 0) {
-                val position = if (relativeMouse) rearPointerPosition(viewWidth/2f + event.x, viewHeight/2f + event.y, viewWidth, viewHeight, stretchDisplay)
+                val position = if (relativeMouse) rearPointerPosition(viewWidth/2f + event.x, viewHeight/2f + event.y, viewWidth, viewHeight, aspectRatio)
                     ?.let { (x,y) -> (pointerX+x-.5f).coerceIn(0f,1f) to (pointerY+y-.5f).coerceIn(0f,1f) }
-                    else rearPointerPosition(event.x, event.y, viewWidth, viewHeight, stretchDisplay)
+                    else rearPointerPosition(event.x, event.y, viewWidth, viewHeight, aspectRatio)
                 position?.let { (x,y) ->
                     pointerX=x; pointerY=y
                     dispatcher.move(RearPositionMode.POINTER, pointerX, pointerY)

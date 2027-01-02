@@ -102,6 +102,7 @@ add_executable(core_host_tests
     pkg_staging_tests.cpp
     arena_pins_tests.cpp
     command_alloc_tests.cpp
+    screen_area_tests.cpp
     gxm_texture_size_tests.cpp "${CORE_ROOT}/gxm/src/textures.cpp")
 # xxhash.c is compiled in; shader_cache_file.h only needs its declarations
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c" "${CORE_ROOT}/ngs/src/rate_converter.cpp")
@@ -337,3 +338,19 @@ target_compile_definitions(ngs_pcm_host_tests PRIVATE ${SS_DEFINES})
 set_target_properties(ngs_pcm_host_tests PROPERTIES CXX_STANDARD 23)
 target_link_libraries(ngs_pcm_host_tests PRIVATE gtest_host ss_third_party_host boost_fs_host)
 target_link_options(ngs_pcm_host_tests PRIVATE -static)
+
+# The general settings on their way from config.yml to a game: the real config.cpp and settings.cpp with real files.
+# Build and run with run-core-host-tests.ps1 -Target config_host_tests.
+file(GLOB YAML_SOURCES "${ECV_ROOT}/external/yaml-cpp/src/*.cpp")
+add_library(yaml_host STATIC ${YAML_SOURCES} "${ECV_ROOT}/external/pugixml/src/pugixml.cpp")
+target_include_directories(yaml_host PUBLIC "${ECV_ROOT}/external/yaml-cpp/include" "${ECV_ROOT}/external/pugixml/src")
+target_compile_definitions(yaml_host PUBLIC YAML_CPP_STATIC_DEFINE)
+target_compile_options(yaml_host PRIVATE -w)
+add_executable(config_host_tests EXCLUDE_FROM_ALL
+    config_reload_tests.cpp "${CORE_ROOT}/config/src/config.cpp" "${CORE_ROOT}/config/src/settings.cpp"
+    "${CORE_ROOT}/input/src/physical_key.cpp" "${CORE_ROOT}/util/src/string_utils.cpp" "${CORE_ROOT}/util/src/fs_utils.cpp")
+target_include_directories(config_host_tests PRIVATE ${SS_INCLUDES} "${ECV_ROOT}/external/cli11")
+target_compile_definitions(config_host_tests PRIVATE ${SS_DEFINES})
+set_target_properties(config_host_tests PROPERTIES CXX_STANDARD 23)
+target_link_libraries(config_host_tests PRIVATE gtest_host yaml_host boost_fs_host ss_third_party_host)
+target_link_options(config_host_tests PRIVATE -static -Wl,/force:unresolved)

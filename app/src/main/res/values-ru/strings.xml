@@ -142,14 +142,14 @@
     <string name="settings_tab_overlay">Экранные кнопки</string>
     <string name="settings_tab_controls">Управление</string>
     <string name="settings_tab_system">Система</string>
-    <string name="settings_tab_advanced">Дополнительно</string>
-    <string name="settings_tab_storage">Хранилище</string>
     <string name="settings_tab_about">О приложении</string>
     <string name="settings_core_graphics_title">Графика</string>
     <string name="settings_core_input_title">Экранное управление</string>
     <string name="settings_core_audio_title">Аудио</string>
     <string name="settings_core_pstv_mode">Режим PSTV</string>
-    <string name="settings_core_stretch_display">Растянуть изображение на весь экран</string>
+    <string name="settings_aspect_ratio">Соотношение сторон</string>
+    <string name="settings_aspect_ratio_auto">Авто</string>
+    <string name="settings_aspect_ratio_stretch">На весь экран</string>
     <string name="settings_frame_limit">Ограничение частоты кадров</string>
     <string name="settings_frame_limit_auto">Авто</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -185,7 +185,7 @@
     <string name="settings_help_dialog_label">Подсказка настройки</string>
     <string name="settings_help_dialog_tip">Меняйте по одной настройке и проверяйте тот же участок игры, чтобы точно понять, что стало лучше.</string>
     <string name="settings_help_pstv_mode">Сообщает играм, что они работают на PlayStation TV. Включайте только для игр, которым это нужно: другие могут работать хуже или не запуститься.</string>
-    <string name="settings_help_stretch_display">Показывает игру на весь экран. Чёрные полосы исчезают, но изображение может выглядеть растянутым, потому что его пропорции меняются.</string>
+    <string name="settings_help_aspect_ratio">Как изображение игры располагается на экране. «Авто» сохраняет пропорции PS Vita, под которые игра сделана. С остальными изображение шире или уже, чем должно быть, а «На весь экран» занимает весь экран без чёрных полос.</string>
     <string name="settings_help_frame_limit">Ограничивает, сколько кадров показывается (от 10 до 60 FPS). «Авто» ничего не ограничивает, и кадры идут в темпе самой игры. Скорость игры не меняется: более низкое ограничение только бережёт заряд и уменьшает нагрев.</string>
     <string name="settings_help_vsync">Показывает кадры в такт с экраном, чтобы изображение не разрывалось. В некоторых играх может снизить производительность: отключите, если там падает частота кадров.</string>
     <string name="settings_help_high_accuracy">Рисует точнее и может исправить графические ошибки, но обычно снижает производительность. Отключите, если игра идёт медленно, а без этого режима выглядит правильно.</string>
@@ -205,8 +205,6 @@
     <string name="settings_reset_toast">%1$s: восстановлено стандартное значение</string>
     <string name="settings_packages_not_selected">Папка не выбрана</string>
     <string name="settings_packages_selected">Выбрано: %1$s</string>
-    <string name="settings_show_live_area_screen">Показывать экран LiveArea</string>
-    <string name="settings_help_show_live_area_screen">При необходимости показывает экран LiveArea перед началом игры.\n\nИспользуйте это, когда хотите настроить интерфейс эмулятора или системное отображение в игре под себя. Оставляйте стандарт, если дополнительная информация или визуальное изменение не нужны.</string>
     <string name="settings_app_language">Язык приложения</string>
     <string name="settings_help_app_language">Язык интерфейса EmuCoreV. «По умолчанию» — язык вашего устройства. Язык самих игр не меняется.</string>
     <string name="settings_app_language_system">По умолчанию</string>
@@ -283,8 +281,6 @@
     <string name="settings_help_archive_install_log">Подробнее ведёт журнал, пока устанавливается игра или архив. Включайте, только если установка не удаётся и нужно выяснить почему.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Разрешает интеграцию статуса Discord, если она доступна.\n\nИспользуйте это, когда хотите настроить интерфейс эмулятора или системное отображение в игре под себя. Оставляйте стандарт, если дополнительная информация или визуальное изменение не нужны.</string>
-    <string name="settings_check_for_updates">Проверять наличие обновлений</string>
-    <string name="settings_help_check_for_updates">Сохраняет включённой проверку обновлений.\n\nИспользуйте это, когда хотите настроить интерфейс эмулятора или системное отображение в игре под себя. Оставляйте стандарт, если дополнительная информация или визуальное изменение не нужны.</string>
     <string name="settings_about_emucorev">О EmuCoreV</string>
     <string name="settings_emulation_core">Ядро эмуляции</string>
     <string name="settings_developer">Разработчик</string>
@@ -387,7 +383,6 @@
     <string name="emulation_tab_session">Сеанс</string>
     <string name="emulation_tab_overlay">Оверлей</string>
     <string name="emulation_tab_graphics">Графика</string>
-    <string name="emulation_tab_system">Система</string>
     <string name="emulation_menu_pause_desc">Приостановить или возобновить текущую игру, не выходя из неё.</string>
     <string name="emulation_menu_controls_desc">Показывает или скрывает экранные кнопки.</string>
     <string name="emulation_menu_hide_controls">Скрыть управление</string>
@@ -424,10 +419,7 @@
     <string name="emulation_exit_confirm_action">Выйти</string>
     <string name="emulation_exit_cancel_action">Отмена</string>
     <string name="emulation_menu_overlay_live">Эти изменения применяются сразу.</string>
-    <string name="emulation_menu_next_launch">Эти изменения подействуют при следующем запуске игры.</string>
     <string name="settings_resolution_multiplier">Множитель разрешения</string>
-    <string name="settings_stretch_display_area">Растянуть изображение на весь экран</string>
-    <string name="settings_pstv_mode">Режим PSTV</string>
     <string name="settings_app_language_spanish">Испанский</string>
     <string name="settings_app_language_french">Французский</string>
     <string name="settings_app_language_german">Немецкий</string>
@@ -621,8 +613,6 @@
     <string name="emulation_menu_section_display">Дисплей</string>
     <string name="emulation_menu_section_performance">Производительность</string>
     <string name="emulation_menu_section_performance_desc">Компромиссы между скоростью и точностью. Вступают в силу при следующем запуске.</string>
-    <string name="emulation_menu_section_system">Система</string>
-    <string name="emulation_menu_section_system_desc">Поведение при загрузке и флаги платформы. Вступают в силу при следующем запуске.</string>
     <string name="emulation_menu_section_session">Сеанс</string>
     <string name="emulation_menu_section_session_desc">Приостановить и выйти из текущей игры.</string>
     <string name="emulation_tab_game">Игра</string>
@@ -648,7 +638,6 @@
     <string name="settings_help_gamepad_vibration">Позволяет контроллерам с поддержкой вибрации вибрировать во время игры.</string>
     <string name="settings_help_gamepad_swap_sticks">Меняет местами левый и правый стики. Удобно для игр или контроллеров, где стики работают непривычно.</string>
     <string name="settings_help_gamepad_invert_y">Переворачивает движение стика по вертикали, например для камеры или прицеливания.</string>
-    <string name="emulation_tab_gamepad">Геймпад</string>
     <string name="emulation_menu_section_gamepad">Физический геймпад</string>
     <string name="emulation_menu_section_gamepad_desc">Мёртвая зона, переназначение, вибрация и стики подключённого контроллера.</string>
     <string name="emulation_menu_section_gamepad_disconnected">Подключите физический геймпад, чтобы изменить эти настройки.</string>
@@ -664,7 +653,6 @@
     <string name="game_manager_global_profile">Используются глобальные настройки по умолчанию, пока вы их не измените.</string>
     <string name="game_manager_reset_global">Использовать общие</string>
     <string name="game_manager_reset_short">Сбросить</string>
-    <string name="game_manager_system_performance">Система и производительность</string>
     <string name="game_manager_psn_signed_in">Имитировать вход в PSN</string>
     <string name="game_manager_invert_left_x">Инвертировать ось X левого стика</string>
     <string name="game_manager_invert_right_x">Инвертировать ось X правого стика</string>
@@ -1464,7 +1452,6 @@
     <string name="core_update_reset_action">Сбросить настройки</string>
     <string name="core_update_reset_keep">Оставить как есть</string>
     <string name="core_update_reset_done">Настройки сброшены</string>
-    <string name="emulation_tab_savestates">Сохранения</string>
     <string name="emulation_menu_section_savestates">Сохранения</string>
     <string name="emulation_menu_section_savestates_desc">Снимки эмулятора не зависят от внутриигровых сохранений. Быстрое сохранение и загрузка всегда доступны на панели.</string>
     <string name="emulation_savestate_slot_picker">Слот</string>
@@ -1738,7 +1725,6 @@
     <string name="shader_scope_game">Шейдер для игры</string>
     <string name="shader_scope_ingame">Шейдер в игре</string>
     <string name="shader_inherited">Используется общий шейдер</string>
-    <string name="shader_use_global">Как в общих настройках</string>
     <string name="shader_enabled">Цепочка шейдеров</string>
     <string name="shader_unsupported">Для шейдеров RetroArch нужны Vulkan и устройство, которое их поддерживает.</string>
     <string name="shader_choose_preset">Пресет</string>
@@ -2768,15 +2754,14 @@
     <string name="settings_look_tabs">Показать вкладками</string>
     <string name="settings_look_sections">Показать разделами</string>
     <string name="settings_sections_hint">Выберите раздел</string>
-    <string name="settings_section_general_desc">Языки, кнопка подтверждения, режим PS TV и другие основные параметры</string>
-    <string name="settings_section_customization_desc">Тема, вид библиотеки, фон главного экрана и шрифты</string>
+    <string name="settings_section_general_desc">Языки, тема, режим PS TV и другие основные параметры</string>
+    <string name="settings_section_customization_desc">Вид библиотеки, фон главного экрана, анимации и шрифты</string>
     <string name="settings_section_graphics_desc">Драйвер GPU, разрешение, фильтры, текстуры и шейдеры</string>
     <string name="settings_section_audio_desc">Громкость, обработка звука, звук трофеев и микрофон</string>
-    <string name="settings_section_overlay_desc">Статистика производительности и экранный геймпад</string>
+    <string name="settings_section_statistics_desc">Частота кадров, нагрузка и другие показатели поверх игры</string>
     <string name="settings_section_controls_desc">Кнопки на экране, геймпад и назначение кнопок</string>
     <string name="settings_section_camera_desc">Что видят передняя и задняя камеры консоли</string>
-    <string name="settings_section_system_desc">Прошивка, лимит кадров, сетевые функции и PSN</string>
-    <string name="settings_section_advanced_desc">Формат скриншотов и параметры для разработчиков</string>
+    <string name="settings_section_system_desc">Прошивка, лимит кадров, сеть, PSN и скриншоты</string>
     <string name="settings_section_storage_desc">Папка данных, резервные копии, Google Диск и кэш</string>
     <string name="settings_section_dual_screen_desc">Что показывать на втором экране</string>
     <string name="settings_section_updates_desc">Версия приложения и проверка обновлений</string>
@@ -2820,6 +2805,10 @@
     <string name="settings_frame_generation_off">Выключено</string>
     <string name="settings_frame_generation_performance">Производительность</string>
     <string name="settings_frame_generation_quality">Качество</string>
-    <string name="settings_frame_generation_global">Как в общих настройках</string>
     <string name="settings_help_frame_generation">Добавляет кадры между кадрами игры, поэтому движение выглядит плавнее: 30 к/с как 60. Для игр на 60 к/с нужен экран 120 Гц.\n\n«Производительность»: меньше нагружает графический чип, для слабых устройств. В быстрых сценах размытые следы заметнее.\n«Качество»: точнее следит за движением, картинка чище, но нагрузка выше.\n\nДобавляет небольшую задержку (около одного кадра), нужен V-Sync. Если чип не успевает, генерация сама приостанавливается, чтобы игра не замедлилась.\n\nСчётчик FPS 30 → 60: сколько даёт игра и сколько видно на экране.</string>
+    <string name="setting_auto_is_general">«Авто»: так, как выбрано в общих настройках.</string>
+    <string name="settings_home_swipes">Свайпы на главном экране</string>
+    <string name="settings_help_home_swipes">Открывает выбранный экран свайпом влево или вправо на главном экране. Боковое меню по-прежнему открывается свайпом от своего края, а ряд недавних игр листается как раньше.</string>
+    <string name="settings_home_swipe_left">Свайп влево</string>
+    <string name="settings_home_swipe_right">Свайп вправо</string>
 </resources>

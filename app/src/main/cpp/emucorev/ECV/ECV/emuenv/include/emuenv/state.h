@@ -38,7 +38,6 @@ struct SfoAppInfo;
 
 namespace renderer {
 struct State;
-struct VulkanDeviceInfo;
 } // namespace renderer
 
 namespace ngs {
@@ -150,7 +149,6 @@ public:
     uint32_t current_fps_offset = 0;
     uint32_t ms_per_frame = 0;
     RendererPtr renderer{};
-    std::unique_ptr<renderer::VulkanDeviceInfo> vulkan_device_info;
     bool drop_inputs{};
     // Warm-up of a loaded state: the guest runs with its clocks held back until its first frames need nothing more to be prepared
     // (savestate.cpp begin_load_warmup). apply(on) is set by the session controller (pause reason LoadWarmup).

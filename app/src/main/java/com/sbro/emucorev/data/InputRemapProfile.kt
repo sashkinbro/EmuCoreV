@@ -238,6 +238,11 @@ class InputRemapRepository(context: Context) {
         store.copy(feel = if (feel == null) store.feel - gameKey else store.feel + (gameKey to feel.sanitized()))
     }
 
+    /** The game has nothing of its own any more: remapped buttons, feel of the sticks, touches through the buttons. */
+    suspend fun followGlobal(gameKey: String) = update { store ->
+        store.copy(games = store.games - gameKey, feel = store.feel - gameKey, touchThrough = store.touchThrough - gameKey)
+    }
+
     suspend fun setGlobal(profile: InputRemapProfile) = update { it.copy(global = profile.sanitized()) }
 
     /** null removes the game's own profile so it follows the global one again. */

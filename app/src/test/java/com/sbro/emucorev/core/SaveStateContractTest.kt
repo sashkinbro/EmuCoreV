@@ -115,7 +115,6 @@ class SaveStateContractTest {
     fun everyLocaleContainsTheSaveStateStrings() {
         val resourceRoot = app.resolve("src/main/res")
         val required = listOf(
-            "emulation_tab_savestates",
             "emulation_menu_section_savestates",
             "emulation_savestate_saved_toast",
             "emulation_savestate_session_mismatch_toast",

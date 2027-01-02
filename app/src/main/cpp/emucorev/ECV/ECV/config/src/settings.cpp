@@ -17,18 +17,13 @@
 
 #include <config/settings.h>
 
-#include <config/functions.h>
 #include <config/profile_overrides.h>
 #include <config/title_defaults.h>
 
 #include <util/log.h>
 #include <util/fs.h>
-#include <util/vector_utils.h>
 
 #include <pugixml.hpp>
-
-#include <algorithm>
-#include <set>
 
 namespace config {
 
@@ -59,7 +54,7 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.audio_volume = cfg.audio_volume;
     current.ngs_enable = cfg.ngs_enable;
     current.pstv_mode = cfg.pstv_mode;
-    current.stretch_the_display_area = cfg.stretch_the_display_area;
+    current.aspect_ratio = cfg.aspect_ratio;
     current.file_loading_delay = cfg.file_loading_delay;
     current.psn_signed_in = cfg.psn_signed_in;
     current.sys_button = cfg.sys_button;
@@ -73,75 +68,14 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.tracy_advanced_profiling_modules = cfg.tracy_advanced_profiling_modules;
 }
 
-void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
-    cfg.cpu_opt = current.cpu_opt;
-    cfg.lle_modules = current.lle_modules;
-    cfg.gpu_idx = current.gpu_idx;
-#ifdef __ANDROID__
-    cfg.custom_driver_name = current.custom_driver_name;
-#endif
-    cfg.resolution_multiplier = current.resolution_multiplier;
-    cfg.msaa_samples_override = current.msaa_samples_override;
-    cfg.high_accuracy = current.high_accuracy;
-    cfg.memory_mapping = current.memory_mapping;
-    cfg.screen_filter = current.screen_filter;
-    cfg.frame_generation = current.frame_generation;
-    cfg.v_sync = current.v_sync;
-    cfg.anisotropic_filtering = current.anisotropic_filtering;
-    cfg.async_pipeline_compilation = current.async_pipeline_compilation;
-    cfg.show_compile_shaders = current.show_compile_shaders;
-    cfg.import_textures = current.import_textures;
-    cfg.export_textures = current.export_textures;
-    cfg.export_as_png = current.export_as_png;
-    cfg.shader_cache = current.shader_cache;
-    cfg.audio_volume = current.audio_volume;
-    cfg.ngs_enable = current.ngs_enable;
-    cfg.pstv_mode = current.pstv_mode;
-    cfg.stretch_the_display_area = current.stretch_the_display_area;
-    cfg.file_loading_delay = current.file_loading_delay;
-    cfg.psn_signed_in = current.psn_signed_in;
-    cfg.sys_button = current.sys_button;
-    cfg.sys_lang = current.sys_lang;
-    cfg.sys_date_format = current.sys_date_format;
-    cfg.sys_time_format = current.sys_time_format;
-    cfg.ime_langs = current.ime_langs;
-    cfg.log_active_shaders = current.log_active_shaders;
-    cfg.validation_layer = current.validation_layer;
-    cfg.tracy_primitive_impl = current.tracy_primitive_impl;
-    cfg.tracy_advanced_profiling_modules = current.tracy_advanced_profiling_modules;
-}
-
 } // namespace
-
-std::vector<RestartRequiredSetting> get_restart_required_settings(
-    const Config::CurrentConfig &before,
-    const Config::CurrentConfig &after) {
-    std::vector<RestartRequiredSetting> changed;
-
-    const auto append_if_changed = [&](bool has_changed, RestartRequiredSetting setting) {
-        if (has_changed)
-            changed.emplace_back(setting);
-    };
-
-    append_if_changed(before.cpu_opt != after.cpu_opt, RestartRequiredSetting::CpuOpt);
-    append_if_changed(before.gpu_idx != after.gpu_idx, RestartRequiredSetting::GraphicsDevice);
-#ifdef __ANDROID__
-    append_if_changed(before.custom_driver_name != after.custom_driver_name, RestartRequiredSetting::CustomDriver);
-#endif
-    append_if_changed(before.resolution_multiplier != after.resolution_multiplier, RestartRequiredSetting::ResolutionMultiplier);
-    append_if_changed(before.high_accuracy != after.high_accuracy, RestartRequiredSetting::HighAccuracy);
-    append_if_changed(before.memory_mapping != after.memory_mapping, RestartRequiredSetting::MemoryMapping);
-    append_if_changed(before.validation_layer != after.validation_layer, RestartRequiredSetting::ValidationLayer);
-
-    return changed;
-}
 
 static fs::path get_custom_config_path(const fs::path &config_path, const std::string &app_path) {
     return config_path / "config" / fmt::format("config_{}.xml", app_path);
 }
 
 // high_accuracy_pinned (optional) reports whether the profile lists highAccuracy among its user overrides.
-static bool load_custom_config_impl(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path, bool *high_accuracy_pinned) {
+static bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path, bool *high_accuracy_pinned) {
     if (app_path.empty())
         return false;
 
@@ -169,87 +103,6 @@ static bool load_custom_config_impl(Config::CurrentConfig &out, const fs::path &
     return true;
 }
 
-bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path) {
-    return load_custom_config_impl(out, config_path, app_path, nullptr);
-}
-
-bool save_custom_config(const Config::CurrentConfig &cc, const Config::CurrentConfig &global, const fs::path &config_path, const std::string &app_path) {
-    if (app_path.empty())
-        return false;
-
-    const auto dir = config_path / "config";
-    fs::create_directories(dir);
-    const auto custom_cfg_path = get_custom_config_path(config_path, app_path);
-
-    // Fields already pinned stay pinned; every field that now differs from the global settings is pinned too.
-    std::set<std::string> overrides = profile_overrides::changed(global, cc);
-    pugi::xml_document previous;
-    if (fs::exists(custom_cfg_path) && previous.load_file(custom_cfg_path.c_str()) && previous.child("config")) {
-        const auto pinned = profile_overrides::pinned_names(previous.child("config"));
-        overrides.insert(pinned.begin(), pinned.end());
-    }
-
-    pugi::xml_document doc;
-    auto decl = doc.append_child(pugi::node_declaration);
-    decl.append_attribute("version") = "1.0";
-    decl.append_attribute("encoding") = "utf-8";
-
-    auto config_child = doc.append_child("config");
-    profile_overrides::write_fields(config_child, cc);
-#ifdef __ANDROID__
-    config_child.child("gpu").append_attribute("custom-driver-name") = cc.custom_driver_name.c_str();
-#endif
-
-    // The app keeps its own settings (input mapping, driver mode) in this element: carry it over.
-    auto own = previous.child("config").child(profile_overrides::OWN_SECTION);
-    auto own_child = own ? config_child.append_copy(own) : config_child.append_child(profile_overrides::OWN_SECTION);
-    own_child.remove_attribute(profile_overrides::ATTRIBUTE);
-    own_child.append_attribute(profile_overrides::ATTRIBUTE) = profile_overrides::encode(overrides).c_str();
-
-    if (!doc.save_file(custom_cfg_path.c_str())) {
-        LOG_ERROR("Failed to save custom config xml for app path: {}", app_path);
-        return false;
-    }
-
-    return true;
-}
-
-bool delete_custom_config(const fs::path &config_path, const std::string &app_path) {
-    if (app_path.empty())
-        return false;
-
-    const auto custom_cfg_path = get_custom_config_path(config_path, app_path);
-    if (fs::exists(custom_cfg_path)) {
-        fs::remove(custom_cfg_path);
-        return true;
-    }
-    return false;
-}
-
-int delete_all_custom_configs(const fs::path &config_path) {
-    const auto config_dir = config_path / "config";
-    if (!fs::exists(config_dir) || !fs::is_directory(config_dir))
-        return 0;
-
-    int removed = 0;
-    for (const auto &entry : fs::directory_iterator(config_dir)) {
-        if (!entry.is_regular_file())
-            continue;
-
-        const auto file_name = entry.path().filename().string();
-        if (!entry.path().has_extension() || entry.path().extension() != ".xml")
-            continue;
-        if (file_name.rfind("config_", 0) != 0)
-            continue;
-
-        boost::system::error_code error;
-        if (fs::remove(entry.path(), error) && !error)
-            ++removed;
-    }
-
-    return removed;
-}
-
 bool has_custom_config(const fs::path &config_path, const std::string &app_path) {
     if (app_path.empty())
         return false;
@@ -264,53 +117,11 @@ void set_current_config(Config &cfg, const fs::path &config_path, const std::str
     current.high_accuracy = title_defaults::resolve_high_accuracy(cfg.high_accuracy, in_title_table, std::nullopt).value;
     bool pinned = false;
     if (!app_path.empty())
-        load_custom_config_impl(current, config_path, app_path, &pinned);
+        load_custom_config(current, config_path, app_path, &pinned);
     const auto resolved = title_defaults::resolve_high_accuracy(
         cfg.high_accuracy, in_title_table, pinned ? std::optional<bool>(current.high_accuracy) : std::nullopt);
     current.high_accuracy = resolved.value;
     current.high_accuracy_source = title_defaults::source_name(resolved.source);
-}
-
-void copy_current_config_to_global(Config &cfg) {
-    copy_current_to_global(cfg, cfg.current_config);
-}
-
-void save_current_config(Config &cfg, const fs::path &config_path, const std::string &app_path, bool create_custom_if_missing) {
-    if (!app_path.empty() && (create_custom_if_missing || has_custom_config(config_path, app_path))) {
-        Config::CurrentConfig global;
-        copy_global_to_current(global, cfg);
-        // the baseline a profile is compared with includes the title default: only a deviation is pinned
-        global.high_accuracy = title_defaults::resolve_high_accuracy(cfg.high_accuracy, title_defaults::high_accuracy(app_path), std::nullopt).value;
-        save_custom_config(cfg.current_config, global, config_path, app_path);
-    } else {
-        copy_current_config_to_global(cfg);
-    }
-    serialize_config(cfg, config_path);
-}
-
-std::vector<std::pair<std::string, bool>> get_modules_list(
-    const fs::path &vita_fs_path,
-    const std::vector<std::string> &lle_modules) {
-    std::vector<std::pair<std::string, bool>> modules;
-
-    const auto modules_path = vita_fs_path / "vs0/sys/external/";
-    if (fs::exists(modules_path) && !fs::is_empty(modules_path)) {
-        for (const auto &entry : fs::directory_iterator(modules_path)) {
-            if (entry.path().extension() == ".suprx")
-                modules.emplace_back(entry.path().filename().replace_extension().string(), false);
-        }
-
-        for (auto &m : modules)
-            m.second = std::ranges::contains(lle_modules, m.first);
-
-        std::sort(modules.begin(), modules.end(), [](const auto &a, const auto &b) {
-            if (a.second == b.second)
-                return a.first < b.first;
-            return a.second;
-        });
-    }
-
-    return modules;
 }
 
 } // namespace config

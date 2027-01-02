@@ -124,7 +124,6 @@
     <string name="game_manager_global_profile">設定を変更するまではグローバルデフォルトを使用します。</string>
     <string name="game_manager_reset_global">共通設定を使う</string>
     <string name="game_manager_reset_short">リセット</string>
-    <string name="game_manager_system_performance">システムとパフォーマンス</string>
     <string name="game_manager_psn_signed_in">PSNへのログインを再現</string>
     <string name="game_manager_invert_left_x">左スティックのX軸を反転</string>
     <string name="game_manager_invert_right_x">右スティックのX軸を反転</string>
@@ -345,15 +344,15 @@
     <string name="settings_screenshot_format_none">オフ</string>
     <string name="settings_screenshot_format_jpeg">JPEG</string>
     <string name="settings_screenshot_format_png">PNG</string>
-    <string name="settings_tab_advanced">詳細設定</string>
-    <string name="settings_tab_storage">ストレージ</string>
     <string name="settings_tab_about">このアプリについて</string>
     <string name="settings_tab_updates">アップデート</string>
     <string name="settings_core_graphics_title">グラフィック</string>
     <string name="settings_core_input_title">画面上のコントロール</string>
     <string name="settings_core_audio_title">音声</string>
     <string name="settings_core_pstv_mode">PSTVモード</string>
-    <string name="settings_core_stretch_display">映像を画面いっぱいに引き伸ばす</string>
+    <string name="settings_aspect_ratio">アスペクト比</string>
+    <string name="settings_aspect_ratio_auto">自動</string>
+    <string name="settings_aspect_ratio_stretch">全画面</string>
     <string name="settings_frame_limit">フレームレート制限</string>
     <string name="settings_frame_limit_auto">自動</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -447,7 +446,7 @@
     <string name="settings_help_dialog_label">設定ガイド</string>
     <string name="settings_help_dialog_tip">一度に1つのオプションだけ変更し、同じゲームシーンでテストすると、本当に改善された点を確認できます。</string>
     <string name="settings_help_pstv_mode">PlayStation TVで動いているとゲームに伝えます。必要なゲームでだけオンにしてください。ほかのゲームは調子が悪くなったり、起動しなくなったりすることがあります。</string>
-    <string name="settings_help_stretch_display">ゲームを画面いっぱいに表示します。黒い帯は消えますが、比率が変わるので、引き伸ばされて見えることがあります。</string>
+    <string name="settings_help_aspect_ratio">ゲームの映像を画面にどう表示するかを選びます。自動は、ゲームが作られたPS Vitaの比率を保ちます。ほかの比率では本来より横長や縦長に見え、全画面は黒い帯なしで画面いっぱいに表示します。</string>
     <string name="settings_help_frame_limit">表示するフレーム数を制限します（10〜60 FPS）。「自動」は制限せず、ゲームのペースに合わせます。ゲームの速さは変わりません。下げると、電力と発熱が減るだけです。</string>
     <string name="settings_help_vsync">画面の書き換えに合わせてフレームを表示し、映像のずれを防ぎます。一部のゲームでは重くなることがあります。フレームレートが下がるならオフにしてください。</string>
     <string name="settings_help_high_accuracy">より正確に描画します。表示の乱れが直ることがありますが、普通は重くなります。ゲームが遅く、オフでも正しく見えるならオフにしてください。</string>
@@ -477,8 +476,6 @@
     <string name="settings_reset_toast">%1$s: デフォルトに戻しました</string>
     <string name="settings_packages_not_selected">フォルダーが選択されていません</string>
     <string name="settings_packages_selected">選択中: %1$s</string>
-    <string name="settings_show_live_area_screen">ライブエリア画面を表示</string>
-    <string name="settings_help_show_live_area_screen">必要に応じて、ゲーム開始前にライブエリア画面を表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_app_language">アプリの言語</string>
     <string name="settings_help_app_language">EmuCoreVの表示言語です。「システムのデフォルト」では端末の言語を使います。ゲームの言語は変わりません。</string>
     <string name="settings_app_language_system">システムのデフォルト</string>
@@ -604,8 +601,6 @@
     <string name="settings_help_archive_install_log">ゲームや圧縮ファイルのインストール中、ログを詳しく残します。インストールに失敗し、原因を調べたいときだけオンにしてください。</string>
     <string name="settings_discord_rich_presence">Discordリッチプレゼンス</string>
     <string name="settings_help_discord_rich_presence">利用可能な場合にDiscordステータス連携を許可します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
-    <string name="settings_check_for_updates">更新を確認</string>
-    <string name="settings_help_check_for_updates">更新の確認を有効に保ちます。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_about_emucorev">EmuCoreVについて</string>
     <string name="settings_about_version">アプリのバージョン</string>
     <string name="settings_about_version_value">バージョン %1$s</string>
@@ -803,9 +798,7 @@
     <string name="emulation_tab_session">セッション</string>
     <string name="emulation_tab_overlay">オーバーレイ</string>
     <string name="emulation_tab_graphics">グラフィック</string>
-    <string name="emulation_tab_system">システム</string>
     <string name="emulation_tab_achievements">実績</string>
-    <string name="emulation_tab_gamepad">コントローラー</string>
     <string name="emulation_menu_pause_desc">現在のゲームを終了せずに一時停止または再開します。</string>
     <string name="emulation_quickbar_screenshot">スクリーンショット</string>
     <string name="emulation_quickbar_open_menu">メニューを開く</string>
@@ -818,8 +811,6 @@
     <string name="emulation_menu_section_display">表示</string>
     <string name="emulation_menu_section_performance">パフォーマンス</string>
     <string name="emulation_menu_section_performance_desc">速度と精度のトレードオフ。次回起動時に反映されます。</string>
-    <string name="emulation_menu_section_system">システム</string>
-    <string name="emulation_menu_section_system_desc">起動時の動作とプラットフォームフラグ。次回起動時に反映されます。</string>
     <string name="emulation_menu_section_session">セッション</string>
     <string name="emulation_menu_section_session_desc">現在のゲームを一時停止して終了します。</string>
     <string name="emulation_menu_section_gamepad">外付けコントローラー</string>
@@ -853,10 +844,7 @@
     <string name="emulation_exit_confirm_action">終了</string>
     <string name="emulation_exit_cancel_action">キャンセル</string>
     <string name="emulation_menu_overlay_live">これらの変更はすぐに適用されます。</string>
-    <string name="emulation_menu_next_launch">これらの変更は、次にゲームを起動したときに反映されます。</string>
     <string name="settings_resolution_multiplier">解像度倍率</string>
-    <string name="settings_stretch_display_area">映像を画面いっぱいに引き伸ばす</string>
-    <string name="settings_pstv_mode">PSTVモード</string>
     <string name="settings_tab_customization">カスタマイズ</string>
     <string name="customization_preview_title">プレビュー</string>
     <string name="customization_preview_subtitle">ライブラリを自分好みに</string>
@@ -1462,7 +1450,6 @@
     <string name="controls_editor_group_buttons">アクションボタン</string>
     <string name="controls_editor_opacity_value">不透明度 %1$d%%</string>
     <!-- Save states -->
-    <string name="emulation_tab_savestates">セーブデータ</string>
     <string name="emulation_menu_section_savestates">セーブデータ</string>
     <string name="emulation_menu_section_savestates_desc">エミュレーターのスナップショットはゲーム内セーブとは独立しています。クイックセーブ/読み込みは常にクイックバーから利用できます。</string>
     <string name="emulation_savestate_slot_picker">スロット</string>
@@ -1736,7 +1723,6 @@
     <string name="shader_scope_game">ゲーム別のシェーダー</string>
     <string name="shader_scope_ingame">ゲーム中のシェーダー</string>
     <string name="shader_inherited">共通のシェーダーを使用中</string>
-    <string name="shader_use_global">共通の設定を使う</string>
     <string name="shader_enabled">シェーダーチェーン</string>
     <string name="shader_unsupported">RetroArchのシェーダーを使うには、Vulkanと、対応する端末が必要です。</string>
     <string name="shader_choose_preset">プリセット</string>
@@ -2754,15 +2740,14 @@
     <string name="settings_look_tabs">タブで表示</string>
     <string name="settings_look_sections">セクションで表示</string>
     <string name="settings_sections_hint">セクションを選んでください</string>
-    <string name="settings_section_general_desc">言語、決定ボタン、PS TVモードなどの基本設定</string>
-    <string name="settings_section_customization_desc">テーマ、ライブラリの見た目、ホームの背景、フォント</string>
+    <string name="settings_section_general_desc">言語、テーマ、PS TVモードなどの基本設定</string>
+    <string name="settings_section_customization_desc">ライブラリの見た目、ホームの背景、アニメーション、フォント</string>
     <string name="settings_section_graphics_desc">GPUドライバー、解像度、フィルター、テクスチャ、シェーダー</string>
     <string name="settings_section_audio_desc">音量、音声処理、トロフィーの音、マイク</string>
-    <string name="settings_section_overlay_desc">パフォーマンス統計と画面上のコントローラー</string>
+    <string name="settings_section_statistics_desc">ゲーム上に表示するフレームレートや負荷などの数値</string>
     <string name="settings_section_controls_desc">画面上のボタン、コントローラー、ボタンの割り当て</string>
     <string name="settings_section_camera_desc">本体の前面・背面カメラに映すもの</string>
-    <string name="settings_section_system_desc">ファームウェア、フレーム制限、ネットワーク機能、PSN</string>
-    <string name="settings_section_advanced_desc">スクリーンショットの形式と開発者向けオプション</string>
+    <string name="settings_section_system_desc">ファームウェア、フレーム制限、ネットワーク、PSN、スクリーンショット</string>
     <string name="settings_section_storage_desc">データフォルダー、バックアップ、Googleドライブ、キャッシュ</string>
     <string name="settings_section_dual_screen_desc">2つ目の画面に表示する内容</string>
     <string name="settings_section_updates_desc">アプリのバージョンとアップデートの確認</string>
@@ -2806,6 +2791,10 @@
     <string name="settings_frame_generation_off">オフ</string>
     <string name="settings_frame_generation_performance">パフォーマンス</string>
     <string name="settings_frame_generation_quality">品質</string>
-    <string name="settings_frame_generation_global">全体設定に従う</string>
     <string name="settings_help_frame_generation">ゲームのフレームの間に追加のフレームを入れ、動きをより滑らかに見せます（30fpsが60のように見えます）。60fpsのゲームには120Hzの画面が必要です。\n\n「パフォーマンス」：GPUの負荷が軽く、性能の低い端末向けです。速い場面ではにじみが目立ちやすくなります。\n「品質」：動きをより正確に追い、映像がきれいになりますが、負荷は高くなります。\n\nわずかな遅延（約1フレーム）が加わり、V-Syncが必要です。GPUの処理が追いつかないときは、ゲームが遅くならないよう自動で一時停止します。\n\nFPSカウンターの 30 → 60：ゲームのフレーム数と画面に表示されるフレーム数です。</string>
+    <string name="setting_auto_is_general">「自動」：全体設定で選んだ内容に従います。</string>
+    <string name="settings_home_swipes">ホーム画面のスワイプ</string>
+    <string name="settings_help_home_swipes">ホーム画面で左または右にスワイプすると、選んだ画面を開きます。サイドメニューはこれまでどおり端からのスワイプで開き、最近のゲームの列もこれまでどおりスクロールします。</string>
+    <string name="settings_home_swipe_left">左へスワイプ</string>
+    <string name="settings_home_swipe_right">右へスワイプ</string>
 </resources>

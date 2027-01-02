@@ -3,6 +3,9 @@
 
 package com.sbro.emucorev.navigation
 
+import com.sbro.emucorev.ui.library.HomeSwipeArea
+import com.sbro.emucorev.data.DrawerItemId
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.core.MotionKind
 import com.sbro.emucorev.core.AppMotion
 import androidx.navigation.NavBackStackEntry
@@ -627,32 +630,50 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onInstallFirmware = null,
                     onInstallContent = openInstallChoiceDialog
                 ) { openDrawer ->
-                    LibraryScreen(
-                        onOpenTranslations = { titleId -> navController.navigate(translationsRoute(titleId)) { launchSingleTop = true } },
-                        shelfMode = shelfMode && !com.sbro.emucorev.core.vita.NativeLibraryMode.available(context),
-                        onShelfModeChanged = {
-                            shelfMode = it
-                            libraryUiPreferences.edit().putBoolean("shelf_mode", it).commit()
-                            if (it && com.sbro.emucorev.core.vita.NativeLibraryMode.available(context)) {
-                                context.startActivity(com.sbro.emucorev.core.vita.NativeLibraryMode.intent(context))
-                            }
-                        },
-                        onLaunchGame = launchInstalledGame,
-                        onOpenSaveManager = { titleId ->
-                            navController.navigate(saveManagerRoute(titleId)) { launchSingleTop = true }
-                        },
-                        onOpenSaveStates = { titleId ->
-                            navController.navigate(saveStatesRoute(titleId)) { launchSingleTop = true }
-                        },
-                        onOpenGameManager = { titleId -> navigateGameManager(titleId) },
-                        onOpenPlayTime = { titleId -> navigatePlayTime(titleId) },
-                        onOpenAchievements = { titleId -> navigateAchievements(titleId) },
-                        onOpenProSettings = {
-                            navController.navigate(settingsRoute(SettingsTab.Pro)) { launchSingleTop = true }
-                        },
-                        onMenuClick = openDrawer,
-                        onInstallGame = openInstallChoiceDialog
-                    )
+                    val swipes by remember(preferences) { preferences.homeSwipesFlow }.collectAsState(initial = preferences.homeSwipes)
+                    val tv = LocalTvUiEnvironment.current.enabled
+                    val openVitaMode = LocalOpenVitaMode.current
+                    val swiped = { target: DrawerItemId? ->
+                        when (target) {
+                            DrawerItemId.APP_SETTINGS -> ({ navController.navigate(settingsRoute()) { launchSingleTop = true } })
+                            DrawerItemId.VITA_MODE -> openVitaMode
+                            DrawerItemId.GAME_MANAGER -> ({ navigateGameManager(null) })
+                            DrawerItemId.ACHIEVEMENTS -> navigateAchievementsRoot
+                            DrawerItemId.CATALOG_SEARCH -> ({ navController.navigate(ROUTE_CATALOG) { launchSingleTop = true } })
+                            DrawerItemId.SAVE_STATES -> ({ navController.navigate(saveStatesRoute()) { launchSingleTop = true } })
+                            DrawerItemId.PLAY_TIME -> ({ navigatePlayTime(null) })
+                            DrawerItemId.PROFILE -> navigateProfile
+                            else -> null
+                        }.takeIf { swipes.on && !shelfMode && !tv }
+                    }
+                    HomeSwipeArea(onLeft = swiped(swipes.left), onRight = swiped(swipes.right), drawer = openDrawer != null) {
+                        LibraryScreen(
+                            onOpenTranslations = { titleId -> navController.navigate(translationsRoute(titleId)) { launchSingleTop = true } },
+                            shelfMode = shelfMode && !com.sbro.emucorev.core.vita.NativeLibraryMode.available(context),
+                            onShelfModeChanged = {
+                                shelfMode = it
+                                libraryUiPreferences.edit().putBoolean("shelf_mode", it).commit()
+                                if (it && com.sbro.emucorev.core.vita.NativeLibraryMode.available(context)) {
+                                    context.startActivity(com.sbro.emucorev.core.vita.NativeLibraryMode.intent(context))
+                                }
+                            },
+                            onLaunchGame = launchInstalledGame,
+                            onOpenSaveManager = { titleId ->
+                                navController.navigate(saveManagerRoute(titleId)) { launchSingleTop = true }
+                            },
+                            onOpenSaveStates = { titleId ->
+                                navController.navigate(saveStatesRoute(titleId)) { launchSingleTop = true }
+                            },
+                            onOpenGameManager = { titleId -> navigateGameManager(titleId) },
+                            onOpenPlayTime = { titleId -> navigatePlayTime(titleId) },
+                            onOpenAchievements = { titleId -> navigateAchievements(titleId) },
+                            onOpenProSettings = {
+                                navController.navigate(settingsRoute(SettingsTab.Pro)) { launchSingleTop = true }
+                            },
+                            onMenuClick = openDrawer,
+                            onInstallGame = openInstallChoiceDialog
+                        )
+                    }
                 }
             }
             composable(

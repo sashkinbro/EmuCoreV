@@ -108,7 +108,6 @@
     <string name="game_manager_global_profile">يتم استخدام الإعدادات الافتراضية العامة حتى تقوم بتغيير إعداد ما.</string>
     <string name="game_manager_reset_global">استخدام الإعدادات العامة</string>
     <string name="game_manager_reset_short">إعادة ضبط</string>
-    <string name="game_manager_system_performance">النظام والأداء</string>
     <string name="game_manager_psn_signed_in">محاكاة تسجيل الدخول إلى PSN</string>
     <string name="game_manager_invert_left_x">عكس المحور X للعصا اليسرى</string>
     <string name="game_manager_invert_right_x">عكس المحور X للعصا اليمنى</string>
@@ -264,15 +263,15 @@
     <string name="settings_screenshot_format_none">متوقف</string>
     <string name="settings_screenshot_format_jpeg">JPEG</string>
     <string name="settings_screenshot_format_png">PNG</string>
-    <string name="settings_tab_advanced">متقدم</string>
-    <string name="settings_tab_storage">التخزين</string>
     <string name="settings_tab_about">حول التطبيق</string>
     <string name="settings_tab_updates">التحديثات</string>
     <string name="settings_core_graphics_title">الرسومات</string>
     <string name="settings_core_input_title">أزرار التحكم على الشاشة</string>
     <string name="settings_core_audio_title">الصوت</string>
     <string name="settings_core_pstv_mode">وضع PSTV</string>
-    <string name="settings_core_stretch_display">تمديد الصورة إلى كامل الشاشة</string>
+    <string name="settings_aspect_ratio">نسبة الأبعاد</string>
+    <string name="settings_aspect_ratio_auto">تلقائي</string>
+    <string name="settings_aspect_ratio_stretch">ملء الشاشة</string>
     <string name="settings_frame_limit">حد معدل الإطارات</string>
     <string name="settings_frame_limit_auto">تلقائي</string>
     <string name="settings_frame_limit_value">%1$d FPS</string>
@@ -344,7 +343,7 @@
     <string name="settings_help_dialog_label">دليل الإعدادات</string>
     <string name="settings_help_dialog_tip">قم بتغيير خيار واحد في كل مرة، ثم اختبر نفس المشهد في اللعبة حتى تتمكن من رؤية ما تحسن بالفعل.</string>
     <string name="settings_help_pstv_mode">يخبر الألعاب بأنها تعمل على PlayStation TV. فعّله فقط للألعاب التي تحتاج إليه: قد تعمل الأخرى بشكل أسوأ أو لا تبدأ.</string>
-    <string name="settings_help_stretch_display">يملأ الشاشة كلها بالصورة. تختفي الأشرطة السوداء، لكن الصورة قد تبدو ممدودة لأن نسب أبعادها تتغير.</string>
+    <string name="settings_help_aspect_ratio">كيف تظهر صورة اللعبة على الشاشة. الوضع التلقائي يحافظ على أبعاد PS Vita كما صُممت اللعبة. مع الخيارات الأخرى تصبح الصورة أعرض أو أضيق مما يجب، وخيار ملء الشاشة يشغل الشاشة كلها بلا أشرطة سوداء.</string>
     <string name="settings_help_frame_limit">يحدّ عدد الإطارات المعروضة (من 10 إلى 60 FPS). «تلقائي» لا يضع حدًا وتأتي الإطارات بإيقاع اللعبة نفسها. لا تتغير سرعة اللعبة؛ الحد الأقل يوفر البطارية ويقلل السخونة فقط.</string>
     <string name="settings_help_vsync">يعرض الإطارات بالتزامن مع الشاشة فلا تتمزق الصورة. قد يخفض الأداء في بعض الألعاب: أوقفه هناك إذا انخفض معدل الإطارات.</string>
     <string name="settings_help_high_accuracy">يرسم الصورة بدقة أكبر وقد يصلح الأخطاء الرسومية، لكنه يخفض الأداء عادة. أوقفه إذا كانت اللعبة بطيئة وتظهر سليمة بدونه.</string>
@@ -370,8 +369,6 @@
     <string name="settings_reset_toast">%1$s: استُعيدت القيمة الافتراضية</string>
     <string name="settings_packages_not_selected">لم يتم اختيار أي مجلد</string>
     <string name="settings_packages_selected">تم اختيار: %1$s</string>
-    <string name="settings_show_live_area_screen">إظهار شاشة LiveArea</string>
-    <string name="settings_help_show_live_area_screen">يُظهر شاشة LiveArea قبل بدء اللعبة عند الحاجة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_app_language">لغة التطبيق</string>
     <string name="settings_help_app_language">لغة واجهة EmuCoreV. «افتراضي النظام» يتبع لغة جهازك. لا تتغير لغة الألعاب نفسها.</string>
     <string name="settings_app_language_system">افتراضي النظام</string>
@@ -483,8 +480,6 @@
     <string name="settings_help_archive_install_log">يكتب في السجل تفاصيل أكثر أثناء تثبيت لعبة أو ملف مضغوط. فعّله فقط إذا فشل التثبيت وأردت معرفة السبب.</string>
     <string name="settings_discord_rich_presence">حالة Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">يسمح بتكامل حالة Discord عند توفرها.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
-    <string name="settings_check_for_updates">التحقق من وجود تحديثات</string>
-    <string name="settings_help_check_for_updates">يُبقي التحقق من التحديثات مُمكّناً.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_about_emucorev">حول EmuCoreV</string>
     <string name="settings_about_version">إصدار التطبيق</string>
     <string name="settings_about_version_value">الإصدار %1$s</string>
@@ -631,8 +626,6 @@
     <string name="emulation_tab_session">الجلسة</string>
     <string name="emulation_tab_overlay">التراكب</string>
     <string name="emulation_tab_graphics">الرسومات</string>
-    <string name="emulation_tab_system">النظام</string>
-    <string name="emulation_tab_gamepad">يد التحكم</string>
     <string name="emulation_menu_pause_desc">إيقاف مؤقت أو استئناف اللعبة الحالية دون مغادرتها.</string>
     <string name="emulation_quickbar_screenshot">لقطة شاشة</string>
     <string name="emulation_quickbar_open_menu">فتح القائمة</string>
@@ -645,8 +638,6 @@
     <string name="emulation_menu_section_display">العرض</string>
     <string name="emulation_menu_section_performance">الأداء</string>
     <string name="emulation_menu_section_performance_desc">موازنات السرعة والدقة. تدخل حيز التنفيذ في التشغيل القادم.</string>
-    <string name="emulation_menu_section_system">النظام</string>
-    <string name="emulation_menu_section_system_desc">سلوك الإقلاع وعلامات المنصة. تدخل حيز التنفيذ في التشغيل القادم.</string>
     <string name="emulation_menu_section_session">الجلسة</string>
     <string name="emulation_menu_section_session_desc">إيقاف مؤقت والخروج من اللعبة الحالية.</string>
     <string name="emulation_menu_section_gamepad">يد تحكم خارجية</string>
@@ -687,10 +678,7 @@
     <string name="emulation_exit_confirm_action">خروج</string>
     <string name="emulation_exit_cancel_action">إلغاء</string>
     <string name="emulation_menu_overlay_live">تنطبق هذه التغييرات على الفور.</string>
-    <string name="emulation_menu_next_launch">تسري هذه التغييرات عند تشغيل اللعبة في المرة القادمة.</string>
     <string name="settings_resolution_multiplier">مضاعف الدقة</string>
-    <string name="settings_stretch_display_area">تمديد الصورة إلى كامل الشاشة</string>
-    <string name="settings_pstv_mode">وضع PSTV</string>
     <string name="settings_app_language_arabic">العربية</string>
     <string name="settings_app_language_czech">التشيكية</string>
     <string name="settings_app_language_polish">البولندية</string>
@@ -1466,7 +1454,6 @@
     <string name="core_update_reset_action">إعادة تعيين الإعدادات</string>
     <string name="core_update_reset_keep">الاحتفاظ بالإعدادات</string>
     <string name="core_update_reset_done">أُعيد ضبط الإعدادات</string>
-    <string name="emulation_tab_savestates">ملفات الحفظ</string>
     <string name="emulation_menu_section_savestates">ملفات الحفظ</string>
     <string name="emulation_menu_section_savestates_desc">لقطات المحاكي مستقلة عن حفظ اللعبة. الحفظ والتحميل السريعان متاحان دائمًا من الشريط السريع.</string>
     <string name="emulation_savestate_slot_picker">الفتحة</string>
@@ -1740,7 +1727,6 @@
     <string name="shader_scope_game">شيدر اللعبة</string>
     <string name="shader_scope_ingame">الشيدر أثناء اللعب</string>
     <string name="shader_inherited">يُستخدم الشيدر العام</string>
-    <string name="shader_use_global">استخدام الإعداد العام</string>
     <string name="shader_enabled">سلسلة شيدر</string>
     <string name="shader_unsupported">يحتاج شيدر RetroArch إلى Vulkan وجهاز يدعمه.</string>
     <string name="shader_choose_preset">القالب</string>
@@ -2778,15 +2764,14 @@
     <string name="settings_look_tabs">عرض كعلامات تبويب</string>
     <string name="settings_look_sections">عرض كأقسام</string>
     <string name="settings_sections_hint">اختر قسمًا</string>
-    <string name="settings_section_general_desc">اللغات وزر التأكيد ووضع PS TV وخيارات أساسية أخرى</string>
-    <string name="settings_section_customization_desc">السمة وشكل المكتبة وخلفية الشاشة الرئيسية والخطوط</string>
+    <string name="settings_section_general_desc">اللغات والسمة ووضع PS TV وخيارات أساسية أخرى</string>
+    <string name="settings_section_customization_desc">شكل المكتبة وخلفية الشاشة الرئيسية والحركات والخطوط</string>
     <string name="settings_section_graphics_desc">تعريف GPU والدقة والفلاتر والخامات والشيدر</string>
     <string name="settings_section_audio_desc">مستوى الصوت ومعالجته وصوت الكؤوس والميكروفون</string>
-    <string name="settings_section_overlay_desc">إحصاءات الأداء ويد التحكم على الشاشة</string>
+    <string name="settings_section_statistics_desc">معدل الإطارات والحمل وأرقام أخرى فوق اللعبة</string>
     <string name="settings_section_controls_desc">أزرار الشاشة ويد التحكم وتعيين الأزرار</string>
     <string name="settings_section_camera_desc">ما تراه الكاميرتان الأمامية والخلفية للجهاز</string>
-    <string name="settings_section_system_desc">البرنامج الثابت وحد الإطارات وميزات الشبكة وPSN</string>
-    <string name="settings_section_advanced_desc">تنسيق لقطات الشاشة وخيارات المطورين</string>
+    <string name="settings_section_system_desc">البرنامج الثابت وحد الإطارات والشبكة وPSN ولقطات الشاشة</string>
     <string name="settings_section_storage_desc">مجلد البيانات والنسخ الاحتياطية وGoogle Drive وذاكرة التخزين المؤقت</string>
     <string name="settings_section_dual_screen_desc">ما يظهر على الشاشة الثانية</string>
     <string name="settings_section_updates_desc">إصدار التطبيق والبحث عن تحديثات</string>
@@ -2830,6 +2815,10 @@
     <string name="settings_frame_generation_off">إيقاف</string>
     <string name="settings_frame_generation_performance">الأداء</string>
     <string name="settings_frame_generation_quality">الجودة</string>
-    <string name="settings_frame_generation_global">كما في الإعدادات العامة</string>
     <string name="settings_help_frame_generation">يضيف إطارات بين إطارات اللعبة فتبدو الحركة أكثر سلاسة: 30 إطارًا في الثانية مثل 60. واللعبة التي تعمل بمعدل 60 إطارًا تحتاج إلى شاشة 120 هرتز.\n\n«الأداء»: حمل أقل على معالج الرسومات، للأجهزة الأضعف. تكون الآثار الضبابية أوضح في المشاهد السريعة.\n«الجودة»: يتتبع الحركة بدقة أكبر والصورة أنقى، لكن الحمل أعلى.\n\nيضيف تأخيرًا بسيطًا (نحو إطار واحد) ويتطلب V-Sync. إذا لم يلحق معالج الرسومات يتوقف مؤقتًا من تلقاء نفسه حتى لا تتباطأ اللعبة.\n\nعداد FPS ⁦30 → 60⁩: ما تقدمه اللعبة ثم ما يظهر على الشاشة.</string>
+    <string name="setting_auto_is_general">«تلقائي»: كما هو محدد في الإعدادات العامة.</string>
+    <string name="settings_home_swipes">السحب على الشاشة الرئيسية</string>
+    <string name="settings_help_home_swipes">يفتح شاشة تختارها بالسحب إلى اليسار أو إلى اليمين على الشاشة الرئيسية. تبقى القائمة الجانبية تُفتح بالسحب من حافتها، ويبقى صف الألعاب الأخيرة يتحرك كما كان.</string>
+    <string name="settings_home_swipe_left">السحب إلى اليسار</string>
+    <string name="settings_home_swipe_right">السحب إلى اليمين</string>
 </resources>

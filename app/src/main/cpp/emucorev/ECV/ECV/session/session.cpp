@@ -114,8 +114,6 @@ bool Session::init(const fs::path &storage_path, const fs::path &vita_path) {
             return false;
         }
 
-        emuenv->vulkan_device_info = std::make_unique<renderer::VulkanDeviceInfo>(renderer::enumerate_vulkan_devices());
-
         if (emuenv->cfg.controller_binds.empty() || emuenv->cfg.controller_binds.size() != 15
             || emuenv->cfg.controller_axis_binds.empty() || emuenv->cfg.controller_axis_binds.size() != 6) {
             app::reset_controller_binding(*emuenv);

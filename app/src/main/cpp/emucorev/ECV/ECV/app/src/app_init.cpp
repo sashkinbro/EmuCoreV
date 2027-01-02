@@ -204,58 +204,6 @@ static overlay::button_states poll_overlay_input(EmuEnvState &emuenv) {
     return states;
 }
 
-static bool applies_to_active_profile(const EmuEnvState &emuenv, const std::string &scope_app_path) {
-    if (!scope_app_path.empty())
-        return scope_app_path == emuenv.io.app_path;
-
-    return emuenv.io.app_path.empty()
-        || !config::has_custom_config(emuenv.config_path, emuenv.io.app_path);
-}
-
-static Config::CurrentConfig get_effective_current_config(const Config &cfg, const fs::path &config_path, const std::string &app_path) {
-    Config effective_cfg;
-    effective_cfg = cfg;
-    config::set_current_config(effective_cfg, config_path, app_path);
-    return effective_cfg.current_config;
-}
-
-static Config::CurrentConfig get_runtime_current_config_after_save(
-    const Config::CurrentConfig &previous_current,
-    const Config::CurrentConfig &effective_current,
-    const std::vector<config::RestartRequiredSetting> &restart_required_settings) {
-    Config::CurrentConfig runtime_current = effective_current;
-
-    for (const auto setting : restart_required_settings) {
-        switch (setting) {
-        case config::RestartRequiredSetting::CpuOpt:
-            runtime_current.cpu_opt = previous_current.cpu_opt;
-            break;
-        case config::RestartRequiredSetting::GraphicsDevice:
-            runtime_current.gpu_idx = previous_current.gpu_idx;
-            break;
-#ifdef __ANDROID__
-        case config::RestartRequiredSetting::CustomDriver:
-            runtime_current.custom_driver_name = previous_current.custom_driver_name;
-            break;
-#endif
-        case config::RestartRequiredSetting::HighAccuracy:
-            runtime_current.high_accuracy = previous_current.high_accuracy;
-            break;
-        case config::RestartRequiredSetting::MemoryMapping:
-            runtime_current.memory_mapping = previous_current.memory_mapping;
-            break;
-        case config::RestartRequiredSetting::ResolutionMultiplier:
-            runtime_current.resolution_multiplier = previous_current.resolution_multiplier;
-            break;
-        case config::RestartRequiredSetting::ValidationLayer:
-            runtime_current.validation_layer = previous_current.validation_layer;
-            break;
-        }
-    }
-
-    return runtime_current;
-}
-
 void set_current_config(EmuEnvState &emuenv, const std::string &app_path) {
     config::set_current_config(emuenv.cfg, emuenv.config_path, app_path);
     if (config::standard_picture_wanted.load(std::memory_order_relaxed)) {
@@ -476,7 +424,7 @@ void apply_renderer_config(EmuEnvState &emuenv) {
     r.set_screen_filter(cc.screen_filter);
     r.frame_generation = static_cast<int>(renderer::frame_gen::mode_from_name(cc.frame_generation));
     r.set_anisotropic_filtering(cc.anisotropic_filtering);
-    r.set_stretch_display(cc.stretch_the_display_area);
+    r.picture_ratio = renderer::screen_area::ratio_of(cc.aspect_ratio);
     r.set_async_compilation(cc.async_pipeline_compilation);
     r.get_texture_cache()->set_replacement_state(cc.import_textures, cc.export_textures, cc.export_as_png);
 
@@ -571,98 +519,13 @@ void apply_runtime_settings(EmuEnvState &emuenv) {
     r.set_screen_filter(cc.screen_filter);
     r.frame_generation = static_cast<int>(renderer::frame_gen::mode_from_name(cc.frame_generation));
     r.set_anisotropic_filtering(cc.anisotropic_filtering);
-    r.set_stretch_display(cc.stretch_the_display_area);
+    r.picture_ratio = renderer::screen_area::ratio_of(cc.aspect_ratio);
     r.set_async_compilation(cc.async_pipeline_compilation);
     r.get_texture_cache()->set_replacement_state(cc.import_textures, cc.export_textures, cc.export_as_png);
     r.sys_date_format = cc.sys_date_format;
     r.sys_lang = cc.sys_lang;
     r.sys_button = cc.sys_button;
     r.show_compile_shaders = cc.show_compile_shaders;
-}
-
-SettingsCommitResult commit_settings(EmuEnvState &emuenv, const Config &desired_cfg, const std::string &scope_app_path) {
-    SettingsCommitResult result;
-    const bool scope_is_custom = !scope_app_path.empty();
-    const bool active_profile = applies_to_active_profile(emuenv, scope_app_path);
-    const bool running_game = !emuenv.io.app_path.empty();
-    const std::string active_app_path = running_game ? emuenv.io.app_path : std::string();
-
-    result.affected_running_game = running_game && active_profile;
-    result.active_source_is_custom = scope_is_custom
-        || (!active_app_path.empty() && config::has_custom_config(emuenv.config_path, active_app_path));
-
-    const auto previous_current = emuenv.cfg.current_config;
-
-    if (scope_is_custom) {
-        const bool had_custom_config = config::has_custom_config(emuenv.config_path, scope_app_path);
-
-        Config persisted_cfg;
-        persisted_cfg = emuenv.cfg;
-        persisted_cfg.current_config = desired_cfg.current_config;
-        config::save_current_config(persisted_cfg, emuenv.config_path, scope_app_path, true);
-
-        result.custom_config_created = !had_custom_config;
-        result.active_source_is_custom = true;
-
-        if (active_profile) {
-            const auto effective_current = get_effective_current_config(persisted_cfg, emuenv.config_path, active_app_path);
-            if (result.affected_running_game)
-                result.restart_required_settings = config::get_restart_required_settings(previous_current, effective_current);
-            emuenv.cfg.current_config = result.affected_running_game
-                ? get_runtime_current_config_after_save(previous_current, effective_current, result.restart_required_settings)
-                : effective_current;
-            apply_runtime_settings(emuenv);
-            result.runtime_settings_applied = true;
-        }
-
-        return result;
-    }
-
-    Config persisted_cfg;
-    persisted_cfg = emuenv.cfg;
-    persisted_cfg = desired_cfg;
-    persisted_cfg.current_config = desired_cfg.current_config;
-    // The built-in title default of the running game is not a global setting: unless the user changed the option
-    // here, the global value stays as it was.
-    if (running_game && config::title_defaults::high_accuracy(active_app_path)
-        && desired_cfg.current_config.high_accuracy == previous_current.high_accuracy)
-        persisted_cfg.current_config.high_accuracy = emuenv.cfg.high_accuracy;
-    config::save_current_config(persisted_cfg, emuenv.config_path, {}, false);
-    emuenv.cfg = persisted_cfg;
-
-    if (!active_profile) {
-        emuenv.cfg.current_config = previous_current;
-        result.active_source_is_custom = true;
-        return result;
-    }
-
-    result.active_source_is_custom = false;
-    const auto effective_current = get_effective_current_config(emuenv.cfg, emuenv.config_path, active_app_path);
-    if (result.affected_running_game)
-        result.restart_required_settings = config::get_restart_required_settings(previous_current, effective_current);
-    emuenv.cfg.current_config = result.affected_running_game
-        ? get_runtime_current_config_after_save(previous_current, effective_current, result.restart_required_settings)
-        : effective_current;
-    apply_runtime_settings(emuenv);
-    result.runtime_settings_applied = true;
-    return result;
-}
-
-SettingsCommitResult delete_custom_settings(EmuEnvState &emuenv, const std::string &scope_app_path) {
-    SettingsCommitResult result;
-    if (scope_app_path.empty())
-        return result;
-
-    if (!config::delete_custom_config(emuenv.config_path, scope_app_path))
-        return result;
-
-    if (emuenv.io.app_path != scope_app_path)
-        return result;
-
-    Config desired_cfg;
-    desired_cfg = emuenv.cfg;
-    config::set_current_config(desired_cfg, emuenv.config_path, {});
-    return commit_settings(emuenv, desired_cfg, {});
 }
 
 // need to remove this function completely, waiting for gdb refactor

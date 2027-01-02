@@ -278,32 +278,8 @@ void SinglePassScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_im
             .extent = screen.extent
         };
         screen.current_cmd_buffer.setScissor(0, vk_scissor);
-        vk::Viewport vk_viewport{
-            .minDepth = 0.0f,
-            .maxDepth = 1.0f
-        };
-        // compute viewport now
-        const float window_aspect = static_cast<float>(screen.extent.width) / screen.extent.height;
-        constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-        if (screen.state.stretch_the_display_area) {
-            // Match the aspect ratio to the screen size.
-            vk_viewport.width = static_cast<float>(screen.extent.width);
-            vk_viewport.height = static_cast<float>(screen.extent.height);
-            vk_viewport.x = 0.0f;
-            vk_viewport.y = 0.0f;
-        } else if (window_aspect > vita_aspect) {
-            // Window is wide. Pin top and bottom.
-            vk_viewport.width = screen.extent.height * vita_aspect;
-            vk_viewport.height = static_cast<float>(screen.extent.height);
-            vk_viewport.x = (screen.extent.width - vk_viewport.width) / 2.0f;
-            vk_viewport.y = 0.0f;
-        } else {
-            // Window is tall. Pin left and right.
-            vk_viewport.width = static_cast<float>(screen.extent.width);
-            vk_viewport.height = screen.extent.width / vita_aspect;
-            vk_viewport.x = 0.0f;
-            vk_viewport.y = (screen.extent.height - vk_viewport.height) / 2;
-        }
+        const auto area = screen_area::area_of(static_cast<float>(screen.extent.width), static_cast<float>(screen.extent.height), screen.state.picture_ratio);
+        const vk::Viewport vk_viewport{ area.x, area.y, area.width, area.height, 0.0f, 1.0f };
         screen.current_cmd_buffer.setViewport(0, vk_viewport);
     }
 
@@ -514,27 +490,12 @@ void FSRScreenFilter::init() {
 
 void FSRScreenFilter::on_resize() {
     // compute the extent
-    const float window_aspect = static_cast<float>(screen.extent.width) / screen.extent.height;
-    const float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-    if (screen.state.stretch_the_display_area) {
-        // Match the aspect ratio to the screen size.
-        output_size.width = static_cast<float>(screen.extent.width);
-        output_size.height = static_cast<float>(screen.extent.height);
-        output_offset.width = 0.0f;
-        output_offset.height = 0.0f;
-    } else if (window_aspect > vita_aspect) {
-        // Window is wide. Pin top and bottom.
-        output_size.width = static_cast<uint32_t>(std::round(screen.extent.height * vita_aspect));
-        output_size.height = screen.extent.height;
-        output_offset.width = static_cast<uint32_t>(std::round((screen.extent.width - output_size.width) / 2.0f));
-        output_offset.height = 0.0;
-    } else {
-        // Window is tall. Pin left and right.
-        output_size.width = screen.extent.width;
-        output_size.height = static_cast<uint32_t>(std::round(screen.extent.width / vita_aspect));
-        output_offset.width = 0.0f;
-        output_offset.height = static_cast<uint32_t>(std::round((screen.extent.height - output_size.height) / 2.0f));
-    }
+    used_ratio = screen.state.picture_ratio;
+    const auto area = screen_area::area_of(static_cast<float>(screen.extent.width), static_cast<float>(screen.extent.height), used_ratio);
+    output_size.width = static_cast<uint32_t>(std::round(area.width));
+    output_size.height = static_cast<uint32_t>(std::round(area.height));
+    output_offset.width = static_cast<uint32_t>(std::round(area.x));
+    output_offset.height = static_cast<uint32_t>(std::round(area.y));
 
     // recreate the intermediate images
     for (auto &img : intermediate_images) {
@@ -592,6 +553,12 @@ void FSRScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::
     if (!is_pre_renderpass)
         // we are using compute shaders
         return;
+
+    // the proportions were changed in the middle of the game: the images get another size together with the swapchain, when nothing uses them
+    if (screen.state.picture_ratio != used_ratio) {
+        screen.need_rebuild = true;
+        screen.rebuild_reason = "the proportions of the picture changed";
+    }
 
     // update descriptor set, (only the easu src)
     vk::DescriptorImageInfo descr_image_info{

@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,7 +34,7 @@ struct Current {
     bool export_textures = false;
     bool export_as_png = true;
     bool shader_cache = true;
-    bool stretch_the_display_area = false;
+    std::string aspect_ratio = "auto";
     int file_loading_delay = 0;
     bool psn_signed_in = false;
     int sys_button = 1;
@@ -44,6 +45,24 @@ struct Current {
     bool log_active_shaders = false;
     bool validation_layer = false;
 };
+
+// The names of the fields of the table that differ.
+std::set<std::string> changed(const Current &before, const Current &after) {
+    std::set<std::string> names;
+    const auto compare = [&](const char *name, const char *, const char *, const auto &a, const auto &b) {
+        if (a != b)
+            names.emplace(name);
+    };
+    config::profile_overrides::visit_shared_fields(compare, before, after);
+    config::profile_overrides::visit_native_fields(compare, before, after);
+    return names;
+}
+
+// Another value than the default one.
+void alter(bool &v) { v = !v; }
+void alter(int &v) { v += 3; }
+void alter(float &v) { v += 1.5f; }
+void alter(std::string &v) { v += "-x"; }
 
 // An old profile written with stale values for options whose defaults have since changed.
 constexpr const char *STALE_FIELDS = R"(<config>
@@ -78,7 +97,7 @@ TEST(ProfileOverrides, EmptyListPinsNothing) {
     pugi::xml_document doc;
     Current out;
     config::profile_overrides::apply(out, load(doc, R"(<emucorev user-overrides=""/>)"));
-    EXPECT_EQ(config::profile_overrides::changed(Current{}, out).size(), 0u);
+    EXPECT_EQ(changed(Current{}, out).size(), 0u);
 }
 
 TEST(ProfileOverrides, LegacyProfilePinsOnlyTheGpuIndex) {
@@ -86,34 +105,59 @@ TEST(ProfileOverrides, LegacyProfilePinsOnlyTheGpuIndex) {
     Current out;
     config::profile_overrides::apply(out, load(doc, R"(<emucorev gpu-driver-mode="global"/>)"));
     EXPECT_EQ(out.gpu_idx, 1);
-    const auto changed = config::profile_overrides::changed(Current{}, out);
-    EXPECT_EQ(changed, (std::set<std::string>{ "gpuIdx" }));
+    EXPECT_EQ(changed(Current{}, out), (std::set<std::string>{ "gpuIdx" }));
 
     pugi::xml_document bare;
     Current no_own_section;
     config::profile_overrides::apply(no_own_section, load(bare, ""));
-    EXPECT_EQ(config::profile_overrides::changed(Current{}, no_own_section), changed);
+    EXPECT_EQ(changed(Current{}, no_own_section), (std::set<std::string>{ "gpuIdx" }));
 }
 
-TEST(ProfileOverrides, WriteThenApplyRoundTripsEveryField) {
-    Current written;
-    written.audio_volume = 42;
-    written.resolution_multiplier = 1.5f;
-    written.high_accuracy = true;
-    written.screen_filter = "Nearest";
-    written.gpu_idx = 2;
-    written.lle_modules = { "libnet", "libnetctl" };
-    written.ime_langs = { 1, 2 };
+TEST(ProfileOverrides, EveryFieldOfTheTableIsRead) {
+    Current wanted;
     pugi::xml_document doc;
     auto root = doc.append_child("config");
-    config::profile_overrides::write_fields(root, written);
-    const auto names = config::profile_overrides::changed(Current{}, written);
-    root.append_child("emucorev").append_attribute("user-overrides") = config::profile_overrides::encode(names).c_str();
+    std::string names = "lleModules,imeLangs";
+    const auto write = [&](const char *name, const char *section, const char *attribute, auto &member) {
+        alter(member);
+        auto node = root.child(section) ? root.child(section) : root.append_child(section);
+        if constexpr (requires { member.c_str(); })
+            node.append_attribute(attribute) = member.c_str();
+        else
+            node.append_attribute(attribute) = member;
+        names += std::string(",") + name;
+    };
+    config::profile_overrides::visit_shared_fields(write, wanted);
+    config::profile_overrides::visit_native_fields(write, wanted);
+    auto modules = root.append_child("core").append_child("lle-modules");
+    for (const char *module : { "libnet", "libnetctl" })
+        modules.append_child("module").text() = module;
+    auto langs = root.child("system").append_child("ime-langs");
+    for (const int lang : { 1, 2 })
+        langs.append_child("lang").text() = lang;
+    root.append_child("emucorev").append_attribute("user-overrides") = names.c_str();
 
     Current out;
     config::profile_overrides::apply(out, root);
-    EXPECT_TRUE(config::profile_overrides::changed(written, out).empty());
-    EXPECT_EQ(config::profile_overrides::decode(config::profile_overrides::encode(names)), names);
+    EXPECT_EQ(changed(wanted, out), std::set<std::string>{});
+    EXPECT_EQ(changed(Current{}, out).size() + 2, config::profile_overrides::decode(names).size());
+    EXPECT_EQ(out.lle_modules, (std::vector<std::string>{ "libnet", "libnetctl" }));
+    EXPECT_EQ(out.ime_langs, (std::vector<uint64_t>{ 1, 2 }));
+}
+
+TEST(ProfileOverrides, TheOldStretchSwitchIsAProportionNow) {
+    const auto of = [](const char *stretch, const char *names) {
+        pugi::xml_document doc;
+        EXPECT_TRUE(doc.load_string((std::string("<config><emulator ") + stretch + "/><emucorev user-overrides=\"" + names + "\"/></config>").c_str()));
+        Current out;
+        out.aspect_ratio = "4-3"; // the general setting
+        config::profile_overrides::apply(out, doc.child("config"));
+        return out.aspect_ratio;
+    };
+    EXPECT_EQ(of("stretch-the-display-area=\"true\"", "stretchDisplayArea"), "stretch");
+    EXPECT_EQ(of("stretch-the-display-area=\"false\"", "stretchDisplayArea"), "auto");
+    EXPECT_EQ(of("stretch-the-display-area=\"true\"", ""), "4-3");
+    EXPECT_EQ(of("stretch-the-display-area=\"true\" aspect-ratio=\"21-9\"", "aspectRatio,stretchDisplayArea"), "21-9");
 }
 
 } // namespace

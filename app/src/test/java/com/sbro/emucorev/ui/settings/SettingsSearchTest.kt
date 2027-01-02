@@ -82,7 +82,7 @@ class SettingsSearchTest {
         // Texts and pictures with nothing to set.
         val silent = setOf("driver-status", "about", "state", "created", "unavailable", "pro-promo", "preview", "touch-store")
         val call = Regex("""\b(?:row|block)\(\s*"([\w-]+)"""")
-        val named = Regex("""(?:\btitle = |\b(?:Toggle|Chips|SliderRow)\(\s*)stringResource\(R\.string\.(\w+)\)""")
+        val named = Regex("""(?:\btitle = |\b(?:Toggle|Chips|SliderRow|BadgeRow)\(\s*)stringResource\(R\.string\.(\w+)\)""")
         val resource = Regex("""R\.string\.(\w+)""")
         var rows = 0
         for (file in listOf("SettingsTabContent.kt", "CustomizationTab.kt")) {

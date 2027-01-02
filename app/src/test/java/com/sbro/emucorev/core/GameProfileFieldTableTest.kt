@@ -89,7 +89,7 @@ class GameProfileFieldTableTest {
         // the driver (always applied, resolved per launch) and app-only values.
         val appOnly = setOf("custom-driver-name", "frame-limit")
         val repository = VitaGameSettingsRepository(context)
-        repository.saveOverrides(titleId, repository.loadProfile(titleId).config.copy(stretchDisplayArea = true), setOf("stretchDisplayArea"))
+        repository.saveOverrides(titleId, repository.loadProfile(titleId).config.copy(aspectRatio = "4-3"), setOf("aspectRatio"))
         val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(repository.customConfigFile(titleId)).documentElement
         val known = (shared + native).map { it.section to it.attribute }.toSet()

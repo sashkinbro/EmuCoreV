@@ -43,8 +43,17 @@ class CoverArtRepository private constructor(context: Context) {
     }
 
     private val cache = CoverDiskCache(File(app.cacheDir, "vita-managed-covers-v2"), CoverAssetFetcher { asset, target, limit ->
-        download(asset, target, limit)
+        // VitaCoverAsset validates every path and constructs the sole permitted remote host.
+        download(asset.url, target, limit)
     }, ::validImageFile)
+
+    private val catalogCovers = CatalogCoverCache(File(app.cacheDir, "catalog-covers")) { url, target ->
+        try {
+            download(url, target, CoverDiskCache.MAX_BYTES) == CoverFetchResult.DOWNLOADED && validImageFile(target)
+        } catch (_: java.io.IOException) {
+            false
+        }
+    }
 
     private val gameArtwork = GameCoverComposer(File(app.cacheDir, "vita-managed-covers-v2/game"))
 
@@ -142,6 +151,12 @@ class CoverArtRepository private constructor(context: Context) {
                           fallbackIconPath: String?, style: VitaCoverStyle): ResolvedVitaCover? =
         resolvedPaths.get(Request(titleId, igdbId, candidatePath, fallbackIconPath, style, cacheVersion.value))
 
+    /** Where the cover of a game of the catalogue is kept, without looking whether it is there. */
+    fun catalogCoverPath(link: String?): String? = catalogCovers.fileOf(link)?.absolutePath
+
+    /** The same cover, downloaded from IGDB the first time. */
+    suspend fun loadCatalogCover(link: String?): String? = catalogCovers.load(link)?.absolutePath
+
     /** Stable shareable URL without fetching; local custom artwork is never uploaded. */
     suspend fun buildPublicCoverUrl(
         titleId: String? = null,
@@ -158,6 +173,7 @@ class CoverArtRepository private constructor(context: Context) {
     suspend fun clearManagedCache(): CoverCacheClearResult = try {
         cache.clear()
     } finally {
+        catalogCovers.clear()
         // Also notify after a cancelled/partially completed clear so existing cards
         // cannot retain a disk-backed bitmap whose file may already be gone.
         resolvedPaths.evictAll()
@@ -176,9 +192,8 @@ class CoverArtRepository private constructor(context: Context) {
         validBounds(bounds)
     }.getOrDefault(false)
 
-    private suspend fun download(asset: VitaCoverAsset, target: File, maxBytes: Long): CoverFetchResult {
-        // VitaCoverAsset validates every path and constructs the sole permitted remote host.
-        var connection = openCoverConnection(asset.url)
+    private suspend fun download(url: String, target: File, maxBytes: Long): CoverFetchResult {
+        var connection = openCoverConnection(url)
         try {
             var redirects = 0
             var status = connection.responseCode

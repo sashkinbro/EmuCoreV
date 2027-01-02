@@ -99,10 +99,9 @@ fun TouchLayoutEditorScreen(
             } else {
                 layoutRepository.clearForGame(titleId)
             }
-            val resetConfig = profileConfig.copy(
-                overlayScale = DEFAULT_OVERLAY_SCALE,
-                overlayOpacity = 100
-            )
+            // A game goes back to the general size and opacity, the general settings to the built-in ones.
+            val usual = if (titleId == null) VitaCoreConfig() else globalConfigRepository.load()
+            val resetConfig = profileConfig.copy(overlayScale = usual.overlayScale, overlayOpacity = usual.overlayOpacity)
             if (titleId == null) globalConfigRepository.save(resetConfig)
             else gameSettingsRepository.save(titleId, resetConfig)
             profileConfig = resetConfig
@@ -137,5 +136,3 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
-
-private const val DEFAULT_OVERLAY_SCALE = 0.9f

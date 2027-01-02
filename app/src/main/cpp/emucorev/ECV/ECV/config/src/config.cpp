@@ -86,10 +86,6 @@ struct convert<input::PhysicalKeyCode> {
 
 namespace config {
 
-static void sync_update_preferences(Config &self) {
-    self.check_for_updates = self.check_for_updates_mode != static_cast<int>(UPDATE_STARTUP_OFF);
-}
-
 // Update the members of the Config object based on the YAML node.
 // Use this function when the YAML file is updated before the members.
 static void update_members(Config &self, const YAML::Node &p_yaml_node) {
@@ -103,13 +99,6 @@ static void update_members(Config &self, const YAML::Node &p_yaml_node) {
     CONFIG_LIST(UPDATE_MEMBERS)
 #undef UPDATE_MEMBERS
 
-    if (!p_yaml_node["check-for-updates-mode"].IsDefined() && p_yaml_node["check-for-updates"].IsDefined()) {
-        self.check_for_updates_mode = p_yaml_node["check-for-updates"].as<bool>()
-            ? static_cast<int>(UPDATE_STARTUP_PROMPT)
-            : static_cast<int>(UPDATE_STARTUP_OFF);
-    }
-
-    sync_update_preferences(self);
 #ifdef TRACY_ENABLE
     tracy_module_utils::cleanup(self.tracy_advanced_profiling_modules);
     tracy_module_utils::load_from(self.tracy_advanced_profiling_modules);
@@ -135,7 +124,6 @@ static void update_members(Config &self, const Config &rhs) {
 
     CONFIG_LIST(UPDATE_MEMBERS)
 #undef UPDATE_MEMBERS
-    sync_update_preferences(self);
 #ifdef TRACY_ENABLE
     tracy_module_utils::cleanup(self.tracy_advanced_profiling_modules);
     tracy_module_utils::load_from(self.tracy_advanced_profiling_modules);
@@ -196,7 +184,6 @@ static void merge(Config &self, const Config &rhs) {
 #undef COMBINE_VECTOR
 
     check_members(self, rhs);
-    sync_update_preferences(self);
 }
 
 // Generate a YAML node based on the current values of the members.
@@ -208,8 +195,6 @@ static YAML::Node get(const Config &self) {
 
     CONFIG_LIST(GEN_VALUES)
 #undef GEN_VALUES
-
-    out.remove("check-for-updates");
 
     return out;
 }
@@ -225,8 +210,6 @@ static YAML::Node get_non_default(const Config &self) {
 
     CONFIG_LIST(GEN_NON_DEFAULT_VALUES)
 #undef GEN_NON_DEFAULT_VALUES
-
-    out.remove("check-for-updates");
 
     return out;
 }
@@ -336,6 +319,45 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
     boost::system::error_code error;
     fs::rename(fresh, output, error);
     return error ? InvalidApplicationPath : Success;
+}
+
+// The settings as they stand in the file now; without a file every setting has its default.
+static ExitCode read_stored(Config &stored, const Config &running) {
+    const auto path = check_path(running.config_path);
+    if (path.empty())
+        return InvalidApplicationPath;
+    if (fs::exists(path)) {
+        try {
+            if (load_new_config(stored, path))
+                reset_keyboard_bindings(stored);
+        } catch (const YAML::Exception &exception) {
+            LOG_ERROR("Config file can't be loaded: Error: {}", exception.what());
+            return FileNotFound;
+        }
+    }
+    stored.user_id = running.user_id;
+    stored.vita_fs_path = running.vita_fs_path;
+    if (stored.controller_binds.empty())
+        stored.controller_binds = running.controller_binds;
+    if (stored.controller_axis_binds.empty())
+        stored.controller_axis_binds = running.controller_axis_binds;
+    return Success;
+}
+
+ExitCode reload_config(Config &cfg) {
+    Config stored;
+    if (const auto result = read_stored(stored, cfg); result != Success)
+        return result;
+    update_members(cfg, stored);
+    return Success;
+}
+
+ExitCode store_active_user(Config &cfg, const std::string &user_id) {
+    cfg.user_id = user_id;
+    Config stored;
+    if (const auto result = read_stored(stored, cfg); result != Success)
+        return result;
+    return serialize_config(stored, cfg.config_path);
 }
 
 ExitCode init_config(Config &cfg, int argc, char **argv, const Root &root_paths, bool portable) {

@@ -57,7 +57,7 @@ data class PerformanceStatsSettings(
         })
 }
 
-/** Global defaults and full per-title snapshots; absent game overrides inherit live defaults. */
+/** Global settings, and for a game only what differs from them: the rest, and what is set back, follows the global settings. */
 class PerformanceStatsPreferences(context: Context, titleId: String? = null) : Closeable {
     // Length-prefixing keeps arbitrary homebrew title keys unambiguous in one file.
     private val prefix = titleId?.trim()?.takeIf { it.isNotEmpty() }?.let { "game:${it.length}:$it:" }.orEmpty()
@@ -89,12 +89,25 @@ class PerformanceStatsPreferences(context: Context, titleId: String? = null) : C
 
     fun update(transform: (PerformanceStatsSettings) -> PerformanceStatsSettings) {
         synchronized(writeLock) {
-            val next = transform(read()).normalized()
-            prefs.edit().putString(key("mode"), next.mode.name).remove(key("enabled"))
-                .putInt(key("position"), next.position.ordinal).putInt(key("scale"), next.scalePercent)
-                .putString(key("remembered_mode"), next.rememberedMode.name)
-                .remove(key("text_opacity")).remove(key("background_opacity"))
-                .putInt(key("metrics"), next.metricMask).apply()
+            val before = read()
+            val next = transform(before).normalized()
+            val global = if (prefix.isEmpty()) null else readValues(prefs.all, "", PerformanceStatsSettings())
+            val edit = prefs.edit().remove(key("enabled")).remove(key("text_opacity")).remove(key("background_opacity"))
+            fun store(name: String, value: (PerformanceStatsSettings) -> Any) {
+                val wanted = value(next)
+                when {
+                    global != null && wanted == value(before) -> Unit
+                    global != null && wanted == value(global) -> edit.remove(key(name))
+                    wanted is Int -> edit.putInt(key(name), wanted)
+                    else -> edit.putString(key(name), wanted.toString())
+                }
+            }
+            store("mode") { it.mode.name }
+            store("position") { it.position.ordinal }
+            store("scale") { it.scalePercent }
+            store("remembered_mode") { it.rememberedMode.name }
+            store("metrics") { it.metricMask }
+            edit.apply()
             mutableSettings.value = next
         }
     }
@@ -134,8 +147,7 @@ class PerformanceStatsPreferences(context: Context, titleId: String? = null) : C
     private fun read(): PerformanceStatsSettings {
         val values = prefs.all
         val global = readValues(values, "", PerformanceStatsSettings())
-        return if (prefix.isEmpty() || !values.containsKey(key("mode"))) global
-            else readValues(values, prefix, global)
+        return if (prefix.isEmpty()) global else readValues(values, prefix, global)
     }
 
     private fun readValues(values: Map<String, *>, scope: String, defaults: PerformanceStatsSettings): PerformanceStatsSettings =
