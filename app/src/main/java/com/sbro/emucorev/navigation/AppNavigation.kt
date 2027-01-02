@@ -602,9 +602,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     libraryUiPreferences.registerOnSharedPreferenceChangeListener(listener)
                     onDispose { libraryUiPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
                 }
+                // Without games the library only says so, and needs its side menu for that.
+                var libraryEmpty by remember { mutableStateOf(false) }
+                val shelfShown = shelfMode && !libraryEmpty && !com.sbro.emucorev.core.vita.NativeLibraryMode.available(context)
                 AdaptiveShell(
                     selected = PrimaryDestination.Library,
-                    immersiveContent = shelfMode && !com.sbro.emucorev.core.vita.NativeLibraryMode.available(context),
+                    immersiveContent = shelfShown,
                     onNavigateSetup = {
                         navController.navigate(ROUTE_SETUP) { launchSingleTop = true }
                     },
@@ -644,12 +647,13 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                             DrawerItemId.PLAY_TIME -> ({ navigatePlayTime(null) })
                             DrawerItemId.PROFILE -> navigateProfile
                             else -> null
-                        }.takeIf { swipes.on && !shelfMode && !tv }
+                        }.takeIf { swipes.on && !shelfShown && !tv }
                     }
                     HomeSwipeArea(onLeft = swiped(swipes.left), onRight = swiped(swipes.right), drawer = openDrawer != null) {
                         LibraryScreen(
                             onOpenTranslations = { titleId -> navController.navigate(translationsRoute(titleId)) { launchSingleTop = true } },
-                            shelfMode = shelfMode && !com.sbro.emucorev.core.vita.NativeLibraryMode.available(context),
+                            shelfMode = shelfShown,
+                            onLibraryEmpty = { libraryEmpty = it },
                             onShelfModeChanged = {
                                 shelfMode = it
                                 libraryUiPreferences.edit().putBoolean("shelf_mode", it).commit()

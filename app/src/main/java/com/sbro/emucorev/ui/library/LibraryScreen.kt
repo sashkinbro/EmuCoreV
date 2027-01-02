@@ -3,6 +3,7 @@
 
 package com.sbro.emucorev.ui.library
 
+import androidx.compose.runtime.LaunchedEffect
 import com.sbro.emucorev.ui.common.AppAlertDialog
 import com.sbro.emucorev.ui.theme.style.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.FilledTonalButton
@@ -177,6 +178,7 @@ fun LibraryScreen(
     onInstallGame: (() -> Unit)? = null,
     shelfMode: Boolean = false,
     onShelfModeChanged: (Boolean) -> Unit = {},
+    onLibraryEmpty: (Boolean) -> Unit = {},
     viewModel: LibraryViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -256,6 +258,9 @@ fun LibraryScreen(
         )
     }
     BackHandler(enabled = shelfMode) { onShelfModeChanged(false) }
+    LaunchedEffect(uiState.isLoading, uiState.items.isEmpty()) {
+        if (!uiState.isLoading) onLibraryEmpty(uiState.items.isEmpty())
+    }
     val libraryState = rememberLazyListState()
     val coverPrefetchWindow = remember(uiState.items, layoutMode, gridColumns) {
         val rowSize = if (layoutMode == LibraryLayoutMode.LIST) 1 else gridColumns.coerceAtLeast(1)
